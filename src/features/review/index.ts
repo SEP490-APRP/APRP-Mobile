@@ -5,6 +5,7 @@ export {
   averageRating,
   reviewKeys,
   useCreateReview,
+  useMyReviews,
   useProductReviews,
   useReactToReview,
   useShopReviews,
