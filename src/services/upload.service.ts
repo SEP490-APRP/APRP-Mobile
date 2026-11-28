@@ -11,10 +11,23 @@ export const uploadService = {
    * Tải ảnh lên Cloudinary qua endpoint Backend `POST /upload/image`, trả về URL CDN ở `result.url`.
    * Nhận { uri, name, type } từ expo-image-picker; `appendFile` lo phần khác nhau giữa điện thoại và trình duyệt.
    */
-  async uploadImage(file: UploadFile, folder: string = 'products'): Promise<ApiResponse<UploadResponse>> {
+  async uploadImage(
+    file: UploadFile,
+    folder: string = 'products',
+    options?: { moderate?: boolean; productName?: string; categoryId?: number },
+  ): Promise<ApiResponse<UploadResponse>> {
     const formData = new FormData()
     await appendFile(formData, 'file', file)
     formData.append('folder', folder)
+    if (options?.moderate) {
+      formData.append('moderate', 'true')
+      if (options.productName) {
+        formData.append('productName', options.productName)
+      }
+      if (options.categoryId !== undefined) {
+        formData.append('categoryId', String(options.categoryId))
+      }
+    }
 
     const response = await axiosInstance.post<ApiResponse<UploadResponse>>('/upload/image', formData, {
       headers: multipartHeaders(),
