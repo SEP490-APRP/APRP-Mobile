@@ -360,7 +360,20 @@ export default function CheckoutScreen() {
               ))}
               {shopPreview && (
                 <View className="mt-1 gap-1 border-t border-line pt-2">
-                  <Line label="Phí giao từ nhà vườn" value={money(shopPreview.shippingFee)} />
+                  <Line
+                    label={
+                      shopPreview.totalWeightKg && shopPreview.totalWeightKg > 0
+                        ? `Phí giao từ nhà vườn (${Number(shopPreview.totalWeightKg).toLocaleString('vi-VN')} kg)`
+                        : 'Phí giao từ nhà vườn'
+                    }
+                    value={money(shopPreview.shippingFee)}
+                  />
+                  {Number(shopPreview.weightSurcharge ?? 0) > 0 && (
+                    <AppText className="text-[11px] text-amber-700">
+                      Cước đường {money(Number(shopPreview.baseDistanceFee ?? 0))} + phụ phí hàng nặng{' '}
+                      {money(Number(shopPreview.weightSurcharge ?? 0))}
+                    </AppText>
+                  )}
                   {shopPreview.voucherDiscount > 0 && (
                     <Line label="Voucher shop" value={`-${money(shopPreview.voucherDiscount)}`} tone="sale" />
                   )}
@@ -453,6 +466,16 @@ export default function CheckoutScreen() {
             label="Phí vận chuyển"
             value={preview.isFetching && shipping == null ? '…' : shipping == null ? 'Chọn địa chỉ để tính' : money(shipping)}
           />
+          {(() => {
+            const totalSurcharge = (p?.shopOrders ?? []).reduce((s, o) => s + Number(o.weightSurcharge ?? 0), 0)
+            const totalKg = (p?.shopOrders ?? []).reduce((s, o) => s + Number(o.totalWeightKg ?? 0), 0)
+            if (totalSurcharge <= 0) return null
+            return (
+              <AppText className="text-[11px] text-amber-700">
+                ↳ Đã gồm phụ phí hàng nặng ({totalKg.toLocaleString('vi-VN')} kg): +{money(totalSurcharge)}
+              </AppText>
+            )
+          })()}
           {discount > 0 && <Line label="Giảm giá voucher" value={`-${money(discount)}`} tone="sale" />}
           {voucherBreakdown.length > 0 && (
             <View className="my-1 gap-1.5 border-l-2 border-red-300 pl-3">

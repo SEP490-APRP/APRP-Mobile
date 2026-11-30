@@ -247,11 +247,23 @@ export default function ShipperEarnings() {
           />
         }
       >
-        <View className="gap-0.5">
-          <AppText weight="extrabold" className="text-2xl">
-            Thu nhập
-          </AppText>
-          <AppText className="text-sm text-ink-muted">Phí giao hàng từ các chuyến bạn đã chạy</AppText>
+        <View className="flex-row items-start justify-between gap-3">
+          <View className="flex-1 gap-0.5">
+            <AppText weight="extrabold" className="text-2xl">
+              Thu nhập
+            </AppText>
+            <AppText className="text-sm text-ink-muted">Phí giao hàng từ các chuyến bạn đã chạy</AppText>
+          </View>
+          <Pressable
+            onPress={() => router.push('/shipper/delivering?tab=history' as any)}
+            className="flex-row items-center gap-1 rounded-full border border-leaf-300 bg-leaf-50 px-3 py-1.5 active:bg-leaf-100"
+          >
+            <ReceiptText size={14} color={colors.leaf800} />
+            <AppText weight="bold" className="text-xs text-leaf-800">
+              Xem lịch sử đơn
+            </AppText>
+            <ChevronRight size={14} color={colors.leaf800} />
+          </Pressable>
         </View>
 
         <View className="flex-row rounded-full border border-line bg-white p-1" accessibilityRole="radiogroup">

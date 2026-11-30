@@ -6,6 +6,7 @@ import { AppText } from '@/components/ui'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
 import { useShipperLocation } from '../hooks/useShipperLocation'
+import { haversineMeters } from '../utils/routeResample'
 import {
   formatEta,
   bearing,
@@ -58,12 +59,21 @@ export function ShipperTrackingView({
   const [demoRoute, setDemoRoute] = useState<{ phase: 'TO_SHOP' | 'TO_BUYER'; points: LatLng[] } | null>(null)
   const heading = useRef(0)
   const lastPos = useRef<LatLng | null>(null)
+  const prevPhaseRef = useRef<string | null>(null)
 
   const { shop, dest } = resolveEndpoints(data, initial)
   const pos = shipperPosition(data)
   const phase = effectivePhase(data, pos, shop, dest)
   const visible = !!pos && isShipperVisible(role, phase, data?.trackingActive, data?.orderStatus)
   const routes = routesForRole(role)
+
+  useEffect(() => {
+    if (prevPhaseRef.current && prevPhaseRef.current !== phase) {
+      setFollow(true)
+      setRecenter((n) => n + 1)
+    }
+    prevPhaseRef.current = phase
+  }, [phase])
 
   if (pos && lastPos.current && (pos.lat !== lastPos.current.lat || pos.lng !== lastPos.current.lng)) {
     heading.current = bearing(lastPos.current, pos)
@@ -190,12 +200,23 @@ export function ShipperTrackingView({
       {/* Thẻ trạng thái */}
       <SafeAreaView edges={['bottom']} className="-mt-7 max-h-[58%] rounded-t-[28px] bg-white shadow-lg">
         <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerClassName="gap-3 px-4 pb-5 pt-4">
-          <View className="flex-row items-center gap-2 rounded-2xl bg-leaf-50 px-3 py-2.5">
-            <View className="h-2.5 w-2.5 rounded-full bg-leaf-600" />
-            <AppText weight="bold" className="flex-1 text-sm text-leaf-800">
-              {journeyText(role, phase)}
-            </AppText>
-          </View>
+          {(() => {
+            const targetPoint = phase === 'TO_SHOP' || phase === 'RETURN_TO_SHOP' ? shop : dest
+            const arrived =
+              role === 'SHIPPER' &&
+              !!pos &&
+              typeof targetPoint?.lat === 'number' &&
+              typeof targetPoint?.lng === 'number' &&
+              haversineMeters(pos, targetPoint) <= 80
+            return (
+              <View className={cn('flex-row items-center gap-2 rounded-2xl px-3 py-2.5', arrived ? 'border border-sky-200 bg-sky-50' : 'bg-leaf-50')}>
+                <View className={cn('h-2.5 w-2.5 rounded-full', arrived ? 'bg-sky-600' : 'bg-leaf-600')} />
+                <AppText weight="bold" className={cn('flex-1 text-sm', arrived ? 'text-sky-900' : 'text-leaf-800')}>
+                  {arrived ? '📍 Đã tới gần điểm mục tiêu — Bấm xác nhận bên dưới' : journeyText(role, phase)}
+                </AppText>
+              </View>
+            )
+          })()}
           {visible && formatEta(data?.distanceKm, data?.estimatedMinutes) && (
             <AppText weight="extrabold" className="px-1 text-base text-leaf-700">
               {formatEta(data?.distanceKm, data?.estimatedMinutes)}
