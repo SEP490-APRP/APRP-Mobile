@@ -1,4 +1,7 @@
 export { ShipperTrackingView } from './components/ShipperTrackingView'
 export { DemoGpsControl } from './components/DemoGpsControl'
+export { CampaignTrackingMap } from './components/CampaignTrackingMap'
+export { CampaignDemoGpsControl } from './components/CampaignDemoGpsControl'
+export type { CampaignMapEvent, CampaignMapState, CampaignStopPoint } from './components/campaignMapHtml'
 export { trackingKeys, useShipperLocation } from './hooks/useShipperLocation'
 export * from './utils/trackingRules'

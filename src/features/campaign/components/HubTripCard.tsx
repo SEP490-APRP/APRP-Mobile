@@ -1,5 +1,6 @@
+import { router } from 'expo-router'
 import { Image } from 'expo-image'
-import { Ban, CalendarClock, Check, CheckCircle2, Navigation, PackageCheck, Undo2 } from 'lucide-react-native'
+import { Ban, CalendarClock, Check, CheckCircle2, Map, Navigation, PackageCheck, Undo2 } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
@@ -248,6 +249,14 @@ export function HubTripCard({ t }: { t: HubTrip }) {
         </View>
 
         {!t.confirmed && t.status === 'OPEN' && <Notice>Kế hoạch dự kiến, chốt sau khi cân hàng.</Notice>}
+        {t.status !== 'DELIVERED' && (
+          <Button
+            title="Xem bản đồ tuyến"
+            variant="outline"
+            icon={Map}
+            onPress={() => router.push({ pathname: '/shipper/campaign-map' as any, params: { mode: 'trip', tripId: String(t.tripId) } })}
+          />
+        )}
         {actions}
       </View>
 

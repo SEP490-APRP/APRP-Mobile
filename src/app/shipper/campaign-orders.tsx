@@ -1,8 +1,9 @@
-import { ChevronDown, ChevronUp } from 'lucide-react-native'
+import { router } from 'expo-router'
+import { ChevronDown, ChevronUp, Map } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Skeleton } from '@/components/ui'
+import { AppText, Button, Skeleton } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import {
   DeliveringActions,
@@ -164,6 +165,14 @@ export default function ShipperCampaignOrdersScreen() {
           ) : (
             <>
               {waiting.length + delivering.length === 0 && <Empty text="Bạn chưa giữ đơn nào. Qua tab Nhận đơn để chọn." />}
+              {waiting.length + delivering.length > 0 && (
+                <Button
+                  title={`Xem bản đồ lộ trình (${waiting.length + delivering.length} điểm)`}
+                  variant="outline"
+                  icon={Map}
+                  onPress={() => router.push({ pathname: '/shipper/campaign-map' as any, params: { mode: 'orders' } })}
+                />
+              )}
               {waiting.length > 0 && (
                 <Group title="Cần lấy ở hub">
                   {groupByHub(waiting).map((hub) => (
