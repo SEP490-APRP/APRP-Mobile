@@ -68,25 +68,32 @@ export function getTransactionTitle(tx: WalletTransactionResponse): string {
   if (tx.type === 'WITHDRAW_REFUNDED') {
     return 'Hoàn tiền lệnh rút bị từ chối'
   }
-  if (
-    tx.hold ||
-    tx.type === 'SHOP_INCOME_HOLD' ||
-    tx.type === 'PLATFORM_INCOME_HOLD' ||
-    tx.type === 'SHIPPER_INCOME_HOLD'
-  ) {
-    if (tx.amount < 0) {
-      return 'Admin điều chỉnh tạm giữ'
-    }
-    return 'Admin tạm giữ tiền'
+  if (tx.type === 'SHOP_INCOME_HOLD') {
+    return 'Tạm giữ tiền hàng (24h)'
+  }
+  if (tx.type === 'SHIPPER_INCOME_HOLD') {
+    return 'Tạm giữ cước giao hàng'
+  }
+  if (tx.type === 'PLATFORM_INCOME_HOLD') {
+    return 'Tạm giữ phí sàn (24h)'
   }
   if (tx.type === 'HOLD_RELEASED') {
     return 'Giải ngân tiền tạm giữ'
   }
-  if (tx.type === 'SHOP_INCOME' || tx.type === 'SHIPPER_INCOME') {
-    return 'Tiền được cộng vào ví'
+  if (tx.type === 'HOLD_CANCELLED') {
+    return 'Hủy tạm giữ tiền'
+  }
+  if (tx.type === 'SHOP_INCOME') {
+    return 'Tiền hàng về ví'
+  }
+  if (tx.type === 'SHIPPER_INCOME') {
+    return 'Cước giao hàng về ví'
   }
   if (tx.type === 'SHOP_RETURN_SHIPPING_DEDUCT') {
     return 'Thanh toán cước ship hoàn'
+  }
+  if (tx.type === 'SHOP_RETURN_SHIPPING_REFUND') {
+    return 'Hoàn cước ship hoàn'
   }
   if (tx.type === 'COD_RESERVED') {
     return 'Ký quỹ nhận đơn COD'
@@ -94,10 +101,28 @@ export function getTransactionTitle(tx: WalletTransactionResponse): string {
   if (tx.type === 'COD_RESERVE_RELEASED') {
     return 'Hoàn trả ký quỹ đơn COD'
   }
+  if (tx.type === 'PLATFORM_FARMER_FEE') {
+    return 'Phí dịch vụ nông dân'
+  }
+  if (tx.type === 'PLATFORM_SHIPPER_FEE') {
+    return 'Phí dịch vụ giao hàng'
+  }
+  if (tx.type === 'PLATFORM_VOUCHER_SUBSIDY') {
+    return 'Sàn bù voucher giảm giá'
+  }
+  if (tx.type === 'PLATFORM_FREESHIP_SUBSIDY') {
+    return 'Sàn bù voucher freeship'
+  }
+  if (WALLET_TX_LABEL[tx.type]) {
+    return WALLET_TX_LABEL[tx.type]
+  }
+  if (tx.hold) {
+    return tx.amount < 0 ? 'Điều chỉnh tạm giữ' : 'Tạm giữ tiền'
+  }
   if (tx.amount >= 0) {
     return 'Tiền được cộng vào ví'
   }
-  return WALLET_TX_LABEL[tx.type] ?? tx.description ?? 'Giao dịch ví'
+  return tx.description ?? 'Giao dịch ví'
 }
 
 function formatTxDate(raw?: unknown): string {
