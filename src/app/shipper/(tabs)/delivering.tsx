@@ -1,7 +1,7 @@
-import { router } from 'expo-router'
-import { CircleCheck, CircleX, Map, Navigation, PackageCheck, Phone, Truck } from 'lucide-react-native'
-import { useState } from 'react'
-import { Alert, Linking, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { router, useLocalSearchParams } from 'expo-router'
+import { ChevronRight, CircleCheck, CircleX, Map, Navigation, PackageCheck, Phone, Search, Truck, X } from 'lucide-react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { Alert, Linking, Platform, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
 import { NotificationBellButton } from '@/features/notification'
@@ -12,6 +12,11 @@ import {
   codToCollect,
   DeliveryResultSheet,
   directionsUrl,
+  isCod,
+  isDelivered,
+  isPaidTrip,
+  itemsSummary,
+  netShipperFee,
   ShipperOrderCard,
   ShipperReturnActions,
   ShipperReturnCard,
@@ -21,16 +26,19 @@ import {
   useBroadcastState,
   useCurrentPosition,
   useDeliveryAction,
+  useShipperHistory,
   useShipperMyReturns,
   useShipperPickupReturn,
   useShipperDeliverReturn,
   useShipperFailReturn,
+  workDate,
   type BroadcastState,
   type DeliveryAction,
   type DeliveryProof,
 } from '@/features/shipper'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
+import { fontFamily } from '@/theme/fonts'
 import type { OrderResponse } from '@/types/order.types'
 import type { ReturnRequestResponse } from '@/services/return.types'
 import { cn } from '@/utils/helpers'
@@ -54,9 +62,27 @@ const ASK: Record<DeliveryAction, { title: string; confirm: string; done: string
   },
 }
 
-/** Đơn đang giao (cả đơn thường và đơn hoàn trả), chuyển từ tab Đang giao. */
+const HISTORY_FILTERS: { key: 'ALL' | 'DELIVERED' | 'RETURN' | 'FAILED'; label: string }[] = [
+  { key: 'ALL', label: 'Tất cả' },
+  { key: 'DELIVERED', label: 'Đã giao' },
+  { key: 'RETURN', label: 'Hoàn hàng' },
+  { key: 'FAILED', label: 'Thất bại' },
+]
+
+/** Đơn đang giao và lịch sử đã giao (cả đơn thường và đơn hoàn trả), chuyển từ tab Đang giao. */
 export default function ShipperDelivering() {
+  const params = useLocalSearchParams<{ tab?: string }>()
+  const [subTab, setSubTab] = useState<'active' | 'history'>(params.tab === 'history' ? 'history' : 'active')
+  const [historyFilter, setHistoryFilter] = useState<'ALL' | 'DELIVERED' | 'RETURN' | 'FAILED'>('ALL')
+  const [historyQuery, setHistoryQuery] = useState('')
+
+  useEffect(() => {
+    if (params.tab === 'history') setSubTab('history')
+    else if (params.tab === 'active') setSubTab('active')
+  }, [params.tab])
+
   const active = useActiveOrders()
+  const history = useShipperHistory()
   const returns = useShipperMyReturns()
   const gps = useCurrentPosition()
   const act = useDeliveryAction()
@@ -166,8 +192,55 @@ export default function ShipperDelivering() {
   const returnList = (returns.data ?? []).filter(
     (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
   )
-  const isPending = active.isPending || returns.isPending
-  const isError = active.isError && returns.isError
+  const historyOrders = useMemo(() => {
+    const forwardDone = (history.data ?? []).filter((o) =>
+      ['DELIVERED', 'COMPLETED', 'RETURNED_TO_SHOP', 'FAILED'].includes(o.status),
+    )
+    const returnDone: OrderResponse[] = (returns.data ?? [])
+      .filter((r) => ['COMPLETED', 'RETURN_DELIVERED', 'RETURN_FAILED', 'DISPUTED'].includes(r.status))
+      .map((r) => ({
+        id: r.orderId,
+        orderId: r.orderId,
+        status: r.status === 'RETURN_FAILED' || r.status === 'DISPUTED' ? 'FAILED' : 'COMPLETED',
+        recipientName: r.buyerName || 'Khách hàng',
+        recipientPhone: r.buyerPhone || '',
+        shippingAddress: r.buyerAddress || '',
+        paymentMethod: r.shippingPaymentMethod || 'WALLET',
+        note: `__RETURN__:${r.id}:${r.status}`,
+        totalAmount: Number(r.refundAmount ?? 0),
+        shippingFee: Number(r.returnShippingFee ?? 0),
+        shopName: r.shopName,
+        createdAt: r.createdAt,
+        deliveredAt: r.returnedAt || r.updatedAt || r.createdAt,
+        items: [{ productName: r.productName, quantity: r.quantity ?? 1, unitPrice: Number(r.unitPrice ?? 0) }],
+      }))
+    return [...forwardDone, ...returnDone].sort(
+      (a, b) => (workDate(b)?.getTime() ?? 0) - (workDate(a)?.getTime() ?? 0),
+    )
+  }, [history.data, returns.data])
+
+  const filteredHistory = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase().replace(/^#/, '')
+    return historyOrders.filter((o) => {
+      const isReturnReq = Boolean(o.note?.startsWith('__RETURN__:'))
+      const isReturnToShop = o.status === 'RETURNED_TO_SHOP' || (o.status === 'FAILED' && Boolean(o.shipperPaidAt || o.returnConfirmedAt))
+      const isReturnAny = isReturnReq || isReturnToShop
+      const ok = isDelivered(o) && !isReturnReq
+
+      if (historyFilter === 'DELIVERED' && !ok) return false
+      if (historyFilter === 'RETURN' && !isReturnAny) return false
+      if (historyFilter === 'FAILED' && (ok || isReturnAny)) return false
+
+      if (!q) return true
+      const idStr = String(isReturnReq ? o.note!.split(':')[1] : orderIdOf(o))
+      const buyer = (o.recipientName || o.buyerName || '').toLowerCase()
+      const shop = (o.shopName || '').toLowerCase()
+      return idStr.includes(q) || buyer.includes(q) || shop.includes(q)
+    })
+  }, [historyOrders, historyFilter, historyQuery])
+
+  const isPending = subTab === 'active' ? active.isPending || returns.isPending : history.isPending || returns.isPending
+  const isError = subTab === 'active' ? active.isError && returns.isError : history.isError && returns.isError
   const isEmpty = list.length === 0 && returnList.length === 0
 
   const askMessage = (() => {
@@ -183,24 +256,52 @@ export default function ShipperDelivering() {
   const refreshAll = () => {
     void active.refetch()
     void returns.refetch()
+    void history.refetch()
   }
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
-      <View className="flex-row items-center justify-between border-b border-line px-4 pb-3 pt-2">
-        <View className="flex-1">
-          <AppText accessibilityRole="header" weight="extrabold" className="text-2xl">
-            Đang giao
-          </AppText>
-          <AppText className="text-xs text-ink-muted">Mỗi lần nhận một nhiệm vụ, giao xong mới nhận tiếp</AppText>
+      <View className="gap-3 border-b border-line px-4 pb-3 pt-2">
+        <View className="flex-row items-center justify-between">
+          <View className="flex-1">
+            <AppText accessibilityRole="header" weight="extrabold" className="text-2xl">
+              Đang giao
+            </AppText>
+            <AppText className="text-xs text-ink-muted">Mỗi lần nhận một nhiệm vụ, giao xong mới nhận tiếp</AppText>
+          </View>
+          <NotificationBellButton role="shipper" variant="default" size={18} />
         </View>
-        <NotificationBellButton role="shipper" variant="default" size={18} />
+
+        <View className="flex-row rounded-xl bg-slate-200/70 p-1">
+          <Pressable
+            onPress={() => setSubTab('active')}
+            className={cn('flex-1 items-center rounded-lg py-2', subTab === 'active' && 'bg-white shadow-xs')}
+          >
+            <AppText
+              weight={subTab === 'active' ? 'bold' : 'regular'}
+              className={cn('text-xs', subTab === 'active' ? 'text-leaf-800' : 'text-ink-muted')}
+            >
+              Đang thực hiện ({list.length + returnList.length})
+            </AppText>
+          </Pressable>
+          <Pressable
+            onPress={() => setSubTab('history')}
+            className={cn('flex-1 items-center rounded-lg py-2', subTab === 'history' && 'bg-white shadow-xs')}
+          >
+            <AppText
+              weight={subTab === 'history' ? 'bold' : 'regular'}
+              className={cn('text-xs', subTab === 'history' ? 'text-leaf-800' : 'text-ink-muted')}
+            >
+              Đã giao / Lịch sử ({historyOrders.length})
+            </AppText>
+          </Pressable>
+        </View>
       </View>
       <ScrollView
         contentContainerClassName="gap-4 p-4 pb-8"
         refreshControl={
           <RefreshControl
-            refreshing={active.isRefetching || returns.isRefetching}
+            refreshing={active.isRefetching || returns.isRefetching || history.isRefetching}
             onRefresh={refreshAll}
             tintColor={colors.leaf700}
             colors={[colors.leaf700]}
@@ -211,6 +312,59 @@ export default function ShipperDelivering() {
           <Skeleton className="h-80 rounded-panel" />
         ) : isError ? (
           <ErrorState onRetry={refreshAll} />
+        ) : subTab === 'history' ? (
+          <View className="gap-3">
+            <View className="flex-row items-center gap-2 rounded-xl border border-line bg-white px-3 py-2">
+              <Search size={16} color={colors.inkMuted} />
+              <TextInput
+                placeholder="Tìm mã đơn #123, tên khách, nhà vườn..."
+                value={historyQuery}
+                onChangeText={setHistoryQuery}
+                className="flex-1 p-0 text-sm text-ink"
+                style={{ fontFamily: fontFamily.regular }}
+                placeholderTextColor={colors.inkSubtle}
+              />
+              {Boolean(historyQuery) && (
+                <Pressable onPress={() => setHistoryQuery('')} hitSlop={8}>
+                  <X size={16} color={colors.inkMuted} />
+                </Pressable>
+              )}
+            </View>
+
+            <View className="flex-row gap-2">
+              {HISTORY_FILTERS.map((f) => {
+                const activeChip = historyFilter === f.key
+                return (
+                  <Pressable
+                    key={f.key}
+                    onPress={() => setHistoryFilter(f.key)}
+                    className={cn(
+                      'rounded-full border px-3 py-1.5',
+                      activeChip ? 'border-leaf-700 bg-leaf-700' : 'border-line bg-white',
+                    )}
+                  >
+                    <AppText weight="bold" className={cn('text-xs', activeChip ? 'text-white' : 'text-ink-muted')}>
+                      {f.label}
+                    </AppText>
+                  </Pressable>
+                )
+              })}
+            </View>
+
+            {filteredHistory.length === 0 ? (
+              <EmptyState
+                icon={<Truck size={30} color={colors.leaf600} />}
+                title="Chưa có đơn nào trong mục này"
+                description="Các đơn đã giao thành công, hoàn về Shop hoặc hoàn trả sẽ hiển thị tại đây."
+              />
+            ) : (
+              <View className="gap-3">
+                {filteredHistory.map((o) => (
+                  <CompletedTripCard key={`${o.note ?? 'ord'}-${orderIdOf(o)}`} order={o} />
+                ))}
+              </View>
+            )}
+          </View>
         ) : isEmpty ? (
           <EmptyState
             icon={<Truck size={30} color={colors.leaf600} />}
@@ -520,6 +674,100 @@ const SHARING: Record<BroadcastState, { text: string; dot: string; box: string; 
     tone: 'text-rose-800',
   },
   off: { text: 'Chưa chia sẻ vị trí', dot: 'bg-gray-400', box: 'bg-white', tone: 'text-ink-muted' },
+}
+
+function formatShortDateTime(date: Date | null): string {
+  if (!date || Number.isNaN(date.getTime())) return ''
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  const mo = String(date.getMonth() + 1).padStart(2, '0')
+  return `${hh}:${mm} · ${dd}/${mo}`
+}
+
+function CompletedTripCard({ order }: { order: OrderResponse }) {
+  const isReturnReq = Boolean(order.note?.startsWith('__RETURN__:'))
+  const returnParts = isReturnReq ? order.note!.split(':') : []
+  const returnId = isReturnReq ? Number(returnParts[1]) : null
+  const rawReturnStatus = isReturnReq ? returnParts[2] : null
+  const paid = isPaidTrip(order) && (!isReturnReq || rawReturnStatus === 'COMPLETED' || rawReturnStatus === 'RETURN_DELIVERED')
+  const ok = isDelivered(order) && !isReturnReq
+  const isReturnedToShop = order.status === 'RETURNED_TO_SHOP' || (order.status === 'FAILED' && Boolean(order.shipperPaidAt || order.returnConfirmedAt))
+  const netFee = netShipperFee(Number(order.shippingFee ?? 0))
+  const doneTime = formatShortDateTime(workDate(order))
+
+  const badge = isReturnReq
+    ? rawReturnStatus === 'COMPLETED' || rawReturnStatus === 'RETURN_DELIVERED'
+      ? { text: 'Hoàn trả thành công', bg: 'bg-sky-50', color: 'text-sky-800' }
+      : { text: 'Hoàn trả thất bại', bg: 'bg-rose-50', color: 'text-rose-700' }
+    : isReturnedToShop
+      ? { text: order.status === 'RETURNED_TO_SHOP' ? 'Chờ Shop xác nhận hoàn' : 'Hoàn về Shop (có cước)', bg: 'bg-amber-50', color: 'text-amber-800' }
+      : ok
+        ? { text: 'Giao thành công', bg: 'bg-leaf-50', color: 'text-leaf-800' }
+        : { text: 'Giao thất bại', bg: 'bg-rose-50', color: 'text-rose-700' }
+
+  return (
+    <Pressable
+      onPress={() =>
+        isReturnReq && returnId
+          ? router.push({ pathname: '/shipper/return/[id]' as any, params: { id: String(returnId) } })
+          : router.push(`/shipper/order/${orderIdOf(order)}` as any)
+      }
+      className="gap-2.5 rounded-panel border border-line bg-white p-4 active:bg-slate-50"
+    >
+      <View className="flex-row items-center justify-between gap-2">
+        <View className="flex-row items-center gap-2">
+          <View className={cn('h-8 w-8 items-center justify-center rounded-full', paid ? 'bg-leaf-50' : 'bg-rose-50')}>
+            {paid ? <CircleCheck size={16} color={colors.leaf700} /> : <CircleX size={16} color={colors.sale} />}
+          </View>
+          <View>
+            <AppText weight="extrabold" className="text-sm">
+              {isReturnReq ? `Đơn hoàn trả #${returnId}` : `Đơn #${orderIdOf(order)}`}
+            </AppText>
+            {!!doneTime && <AppText className="text-[11px] text-ink-subtle">{doneTime}</AppText>}
+          </View>
+        </View>
+        <View className="items-end">
+          <AppText weight="extrabold" className={cn('text-sm', paid ? 'text-leaf-700' : 'text-ink-subtle')}>
+            {paid ? `+${money(netFee)}` : money(0)}
+          </AppText>
+          <AppText className="text-[10px] text-ink-muted">Cước thực nhận</AppText>
+        </View>
+      </View>
+
+      <View className="gap-0.5 rounded-xl bg-paper px-3 py-2">
+        <AppText numberOfLines={1} className="text-xs text-ink">
+          <AppText weight="bold">Khách:</AppText> {order.recipientName || order.buyerName || 'Khách hàng'}
+        </AppText>
+        <AppText numberOfLines={1} className="text-xs text-ink-muted">
+          <AppText weight="bold">Từ:</AppText> {order.shopName || 'Nhà vườn'} · {itemsSummary(order)}
+        </AppText>
+      </View>
+
+      <View className="flex-row items-center justify-between gap-2">
+        <View className="flex-row flex-wrap items-center gap-1.5">
+          <View className={cn('rounded-full px-2.5 py-0.5', badge.bg)}>
+            <AppText weight="semibold" className={cn('text-xs', badge.color)}>
+              {badge.text}
+            </AppText>
+          </View>
+          {isCod(order) && ok && (
+            <View className="rounded-full bg-amber-100 px-2 py-0.5">
+              <AppText weight="semibold" className="text-xs text-amber-800">
+                Thu COD {money(Number(order.codAmount ?? order.totalAmount ?? 0))}
+              </AppText>
+            </View>
+          )}
+        </View>
+        <View className="flex-row items-center gap-0.5">
+          <AppText weight="semibold" className="text-xs text-leaf-700">
+            Chi tiết
+          </AppText>
+          <ChevronRight size={14} color={colors.leaf700} />
+        </View>
+      </View>
+    </Pressable>
+  )
 }
 
 function SharingChip({ state }: { state: BroadcastState }) {
