@@ -105,7 +105,7 @@ export function OrderSettlementCard({ orderId, viewer }: { orderId: number; view
           {s.platformFreeshipDiscount > 0 && (
             <Row label="Freeship sàn (sàn bù)" value={money(s.platformFreeshipDiscount)} />
           )}
-          <Row label={`Phí dịch vụ shipper ${pct(s.shipperFeeRate)}`} value={`-${money(s.shipperFee)}`} tone="minus" />
+          <Row label={`Phí dịch vụ giao hàng ${pct(s.shipperFeeRate)}`} value={`-${money(s.shipperFee)}`} tone="minus" />
           <Row
             label={s.shipper?.name ? `Shipper nhận (${s.shipper.name})` : 'Shipper nhận'}
             value={money(s.shipperReceive)}

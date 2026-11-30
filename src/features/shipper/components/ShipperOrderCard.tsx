@@ -121,6 +121,13 @@ export function ShipperOrderCard({
 
         <View className="flex-row flex-wrap gap-2 px-4 pb-4">
           <Chip icon={<Package size={13} color={colors.inkMuted} />} text={itemsSummary(order)} />
+          {Number(order.totalWeightKg ?? 0) > 0 && (
+            <Chip
+              tone={Number(order.totalWeightKg) > 35 ? 'amber' : undefined}
+              icon={<Package size={13} color={Number(order.totalWeightKg) > 35 ? '#92400e' : colors.inkMuted} />}
+              text={`~${Number(order.totalWeightKg).toLocaleString('vi-VN')} kg`}
+            />
+          )}
           {legs.total != null && (
             <Chip icon={<Navigation size={13} color={colors.inkMuted} />} text={`Tổng ~${formatKm(legs.total)}`} />
           )}
