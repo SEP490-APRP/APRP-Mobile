@@ -5,7 +5,7 @@ import { Alert, Linking, Platform, Pressable, RefreshControl, ScrollView, TextIn
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
 import { NotificationBellButton } from '@/features/notification'
-import { orderIdOf, pickupCode } from '@/features/order/utils/orderStatus'
+import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { PickupCodeTag } from '@/features/order/components/PickupCodeTag'
 import { money } from '@/features/product'
 import {
@@ -105,7 +105,7 @@ export default function ShipperDelivering() {
         orderId: orderIdOf(order),
         action,
         proof,
-        coords: action === 'deliver' || action === 'return_shop' ? actionCoords : undefined,
+        coords: actionCoords,
       },
       {
         onSuccess: () => showToast(ASK[action].done),
@@ -242,16 +242,6 @@ export default function ShipperDelivering() {
   const isPending = subTab === 'active' ? active.isPending || returns.isPending : history.isPending || returns.isPending
   const isError = subTab === 'active' ? active.isError && returns.isError : history.isError && returns.isError
   const isEmpty = list.length === 0 && returnList.length === 0
-
-  const askMessage = (() => {
-    if (!ask) return undefined
-    const cod = codToCollect(ask.order)
-    if (ask.action === 'deliver')
-      return cod > 0 ? `Xác nhận bạn đã thu đủ ${money(cod)} của khách.` : 'Khách đã trả trước, không cần thu tiền.'
-    if (ask.action === 'fail') return 'Dùng khi không liên lạc được khách hoặc khách không nhận. Đơn sẽ bị huỷ giao.'
-    const code = pickupCode(orderIdOf(ask.order))
-    return `Kiểm tra mã trên túi hàng trùng ${code}, rồi bấm khi đã nhận đủ hàng của ${ask.order.shopName || 'nhà vườn'}.`
-  })()
 
   const refreshAll = () => {
     void active.refetch()
@@ -495,9 +485,9 @@ export default function ShipperDelivering() {
         )}
       </ScrollView>
 
-      {/* Giao thành công / thất bại đơn thường: cần ảnh bằng chứng */}
+      {/* Lấy hàng / Giao thành công / Thất bại đơn thường: cần ảnh bằng chứng & Geofence <= 500m */}
       <DeliveryResultSheet
-        visible={ask != null && ask.action !== 'pickup'}
+        visible={ask != null}
         orderId={ask ? orderIdOf(ask.order) : 0}
         failed={ask?.action === 'fail'}
         codAmount={ask ? codToCollect(ask.order) : 0}
@@ -506,18 +496,6 @@ export default function ShipperDelivering() {
         loading={act.isPending}
         onSubmit={(proof) => run(proof)}
         onClose={() => setAsk(null)}
-      />
-
-      <ConfirmDialog
-        visible={ask?.action === 'pickup'}
-        title={ask ? ASK[ask.action].title : ''}
-        message={askMessage}
-        confirmLabel={ask ? ASK[ask.action].confirm : undefined}
-        cancelLabel="Chưa"
-        destructive={ask?.action === 'fail'}
-        loading={act.isPending}
-        onConfirm={() => run()}
-        onCancel={() => setAsk(null)}
       />
 
       {/* Xác nhận đơn hoàn trả */}
