@@ -114,11 +114,37 @@ function useInvalidateListings() {
     ])
 }
 
-/** Tải ảnh lên Cloudinary rồi gắn vào sản phẩm (BE chạy AI kiểm duyệt ảnh ngầm). */
+/** Tải ảnh lên Cloudinary kèm kiểm duyệt AI trước khi tạo sản phẩm. */
+async function uploadAndModerateImage(
+  file: UploadFile,
+  meta: { productName?: string; categoryId?: number },
+): Promise<string> {
+  const url = (
+    await uploadService.uploadImage(file, 'products', {
+      moderate: true,
+      productName: meta.productName,
+      categoryId: meta.categoryId,
+    })
+  ).result?.url
+  if (!url) throw new Error('Không nhận được đường dẫn ảnh từ máy chủ')
+  return url
+}
+
+/** Gắn URL ảnh đã kiểm duyệt vào sản phẩm. */
+async function attachModeratedImage(
+  productId: number,
+  imageUrl: string,
+  isPrimary: boolean,
+  displayOrder: number,
+) {
+  return (await productService.addImage(productId, { imageUrl, isPrimary, displayOrder })).result
+}
+
+/** Tải ảnh lên Cloudinary rồi gắn vào sản phẩm đã tồn tại (BE chạy AI kiểm duyệt ảnh ngầm). */
 async function attachImage(productId: number, file: UploadFile, isPrimary: boolean, displayOrder: number) {
   const url = (await uploadService.uploadImage(file, 'products')).result?.url
   if (!url) throw new Error('Không nhận được đường dẫn ảnh từ máy chủ')
-  return (await productService.addImage(productId, { imageUrl: url, isPrimary, displayOrder })).result
+  return attachModeratedImage(productId, url, isPrimary, displayOrder)
 }
 
 export interface FailedImageUpload {
@@ -142,19 +168,29 @@ export interface CreateProductWithImagesResult {
 export interface ProductImageAttachDeps {
   createProduct: typeof productService.createProduct
   deleteProduct: typeof productService.deleteProduct
-  uploadAndAttach: (productId: number, file: UploadFile, isPrimary: boolean, displayOrder: number) => Promise<unknown>
+  uploadAndModerate: (
+    file: UploadFile,
+    meta: { productName?: string; categoryId?: number },
+  ) => Promise<string>
+  attachImageUrl: (
+    productId: number,
+    imageUrl: string,
+    isPrimary: boolean,
+    displayOrder: number,
+  ) => Promise<unknown>
 }
 
 const DEFAULT_CREATE_DEPS: ProductImageAttachDeps = {
   createProduct: (req) => productService.createProduct(req),
   deleteProduct: (id) => productService.deleteProduct(id),
-  uploadAndAttach: attachImage,
+  uploadAndModerate: uploadAndModerateImage,
+  attachImageUrl: attachModeratedImage,
 }
 
 /**
- * Tạo sản phẩm (PENDING) rồi tuần tự tải + thẩm định AI từng ảnh (ảnh chính đầu tiên).
- * Nếu ảnh đầu tiên không qua kiểm duyệt bước đầu (hoặc lỗi ngay ảnh đầu), tự động rollback xoá
- * bản ghi sản phẩm vừa tạo để không để sót sản phẩm ở trạng thái "Chờ duyệt".
+ * Tải lên + thẩm định AI từng ảnh trước khi gọi API tạo sản phẩm (ảnh chính đầu tiên).
+ * Nếu ảnh chính rớt kiểm duyệt bước đầu, dừng ngay trước khi tạo sản phẩm để không phát sinh
+ * bản ghi rác/trùng lặp trong danh sách chờ duyệt.
  */
 export async function createProductWithImages(
   { request, images, primaryIndex = 0, onProgress }: CreateProductWithImagesParams,
@@ -165,6 +201,31 @@ export async function createProductWithImages(
     throw new Error('Vui lòng thêm ít nhất 1 ảnh nông sản trước khi đăng bán.')
   }
 
+  const passedImages: { file: UploadFile; url: string }[] = []
+  const failedImages: FailedImageUpload[] = []
+
+  // Bước 1: Pre-upload & kiểm duyệt AI trước khi tạo sản phẩm trong DB
+  for (let i = 0; i < ordered.length; i += 1) {
+    const file = ordered[i]
+    onProgress?.(i + 1, ordered.length)
+    try {
+      const url = await deps.uploadAndModerate(file, {
+        productName: request.productName,
+        categoryId: request.categoryId,
+      })
+      passedImages.push({ file, url })
+    } catch (err) {
+      const reason = imageUploadMessage(err, getErrorMessage(err, 'Chưa tải được ảnh lên.'))
+      if (i === 0) {
+        throw new Error(
+          `Ảnh đại diện chưa đạt kiểm duyệt: ${reason} Sản phẩm chưa được gửi duyệt, bạn vui lòng chọn ảnh nông sản khác nhé.`,
+        )
+      }
+      failedImages.push({ name: file.name, reason })
+    }
+  }
+
+  // Bước 2: Chỉ tạo sản phẩm khi ảnh chính đã qua kiểm duyệt
   const product = (await deps.createProduct(request)).result
   const productId = Number(product?.productId ?? product?.id)
   if (!(productId > 0)) {
@@ -172,16 +233,13 @@ export async function createProductWithImages(
   }
 
   let uploadedCount = 0
-  const failedImages: FailedImageUpload[] = []
-
-  for (let i = 0; i < ordered.length; i += 1) {
-    const file = ordered[i]
-    onProgress?.(i + 1, ordered.length)
+  for (let i = 0; i < passedImages.length; i += 1) {
+    const item = passedImages[i]
     try {
-      await deps.uploadAndAttach(productId, file, i === 0, i)
+      await deps.attachImageUrl(productId, item.url, i === 0, i)
       uploadedCount += 1
     } catch (err) {
-      const reason = imageUploadMessage(err, getErrorMessage(err, 'Chưa tải được ảnh lên.'))
+      const reason = imageUploadMessage(err, getErrorMessage(err, 'Chưa gắn được ảnh vào sản phẩm.'))
       if (i === 0) {
         let rolledBack = false
         try {
@@ -191,11 +249,11 @@ export async function createProductWithImages(
           rolledBack = false
         }
         const suffix = rolledBack
-          ? ' Sản phẩm chưa được gửi duyệt, bạn vui lòng chọn ảnh nông sản khác nhé.'
+          ? ' Sản phẩm chưa được gửi duyệt, bạn vui lòng thử lại nhé.'
           : ' Hệ thống chưa huỷ được bản nháp tự động, bạn vui lòng kiểm tra lại mục Chờ duyệt.'
-        throw new Error(`Ảnh đại diện chưa đạt kiểm duyệt: ${reason}${suffix}`)
+        throw new Error(`Không gắn được ảnh đại diện: ${reason}${suffix}`)
       }
-      failedImages.push({ name: file.name, reason })
+      failedImages.push({ name: item.file.name, reason })
     }
   }
 

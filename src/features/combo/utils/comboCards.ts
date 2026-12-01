@@ -45,6 +45,24 @@ const MEAL_LABELS: Record<string, string> = {
 
 export const mealLabel = (meal?: string | null) => (meal ? (MEAL_LABELS[meal] ?? meal) : undefined)
 
+const REGION_LABELS: Record<string, string> = {
+  MIEN_BAC: 'Miền Bắc',
+  NORTH: 'Miền Bắc',
+  MIEN_TRUNG: 'Miền Trung',
+  CENTRAL: 'Miền Trung',
+  DA_LAT: 'Miền Trung',
+  MIEN_NAM: 'Miền Nam',
+  SOUTH: 'Miền Nam',
+  MIEN_TAY: 'Miền Tây',
+  WEST: 'Miền Tây',
+}
+
+export const regionLabel = (region?: string | null) => {
+  const trimmed = (region ?? '').trim()
+  if (!trimmed) return undefined
+  return REGION_LABELS[trimmed.toUpperCase()] ?? trimmed
+}
+
 export function comboToCard(c: BuildCombo): ComboCard {
   const price = Number(c.price) || 0
   return {
@@ -53,7 +71,7 @@ export function comboToCard(c: BuildCombo): ComboCard {
     kind: 'BUILD_COMBO',
     name: c.comboName || c.name || 'Combo nông sản',
     imageUrl: c.imageUrl,
-    tag: c.region || 'Combo mùa vụ',
+    tag: regionLabel(c.region) || 'Combo mùa vụ',
     portion: mealLabel(c.mealType) || 'Gia đình 3–4 người',
     description: c.description || 'Gói nông sản dinh dưỡng tươi ngon từ vườn liên kết',
     price,

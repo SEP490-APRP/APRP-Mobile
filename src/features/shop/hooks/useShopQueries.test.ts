@@ -18,7 +18,7 @@ const IMAGES: UploadFile[] = [
 ]
 
 describe('createProductWithImages', () => {
-  it('đưa ảnh đại diện lên đầu và gắn toàn bộ ảnh khi đều qua kiểm duyệt', async () => {
+  it('kiểm duyệt trước rồi đưa ảnh đại diện lên đầu và gắn toàn bộ ảnh khi đều qua kiểm duyệt', async () => {
     const attached: { name: string; isPrimary: boolean; order: number }[] = []
     const deleteProduct = jest.fn()
 
@@ -27,8 +27,9 @@ describe('createProductWithImages', () => {
       {
         createProduct: async () => ({ code: 1000, result: { id: 99, productId: 99 } as any }),
         deleteProduct,
-        uploadAndAttach: async (_pid, file, isPrimary, displayOrder) => {
-          attached.push({ name: file.name, isPrimary, order: displayOrder })
+        uploadAndModerate: async (file) => `https://cdn.example/${file.name}`,
+        attachImageUrl: async (_pid, url, isPrimary, displayOrder) => {
+          attached.push({ name: url.replace('https://cdn.example/', ''), isPrimary, order: displayOrder })
         },
       },
     )
@@ -42,33 +43,40 @@ describe('createProductWithImages', () => {
     ])
   })
 
-  it('tự động xoá sản phẩm vừa tạo (rollback) nếu ảnh chính rớt kiểm duyệt AI bước đầu', async () => {
-    const deleteProduct = jest.fn(async () => ({ code: 1000 }))
-    const uploadAndAttach = jest.fn(async () => {
+  it('dừng ngay trước khi tạo sản phẩm (không sinh bản ghi rác) nếu ảnh chính rớt kiểm duyệt AI', async () => {
+    const createProduct = jest.fn()
+    const deleteProduct = jest.fn()
+    const uploadAndModerate = jest.fn(async () => {
       throw { data: { code: 3022, message: 'Ảnh không phải nông sản' }, message: 'Ảnh không phải nông sản' }
     })
+    const attachImageUrl = jest.fn()
 
     await expect(
       createProductWithImages(
         { request: REQUEST, images: IMAGES, primaryIndex: 0 },
         {
-          createProduct: async () => ({ code: 1000, result: { id: 77, productId: 77 } as any }),
+          createProduct,
           deleteProduct,
-          uploadAndAttach,
+          uploadAndModerate,
+          attachImageUrl,
         },
       ),
     ).rejects.toThrow(/Sản phẩm chưa được gửi duyệt/)
 
-    expect(uploadAndAttach).toHaveBeenCalledTimes(1)
-    expect(deleteProduct).toHaveBeenCalledWith(77)
+    expect(uploadAndModerate).toHaveBeenCalledTimes(1)
+    expect(createProduct).not.toHaveBeenCalled()
+    expect(deleteProduct).not.toHaveBeenCalled()
+    expect(attachImageUrl).not.toHaveBeenCalled()
   })
 
-  it('vẫn giữ sản phẩm và báo danh sách ảnh phụ lỗi nếu ảnh chính đạt nhưng ảnh phụ bị AI từ chối', async () => {
+  it('chỉ gắn các ảnh hợp lệ và báo danh sách ảnh phụ lỗi nếu ảnh chính đạt nhưng ảnh phụ bị AI từ chối', async () => {
     const deleteProduct = jest.fn()
-    const uploadAndAttach = jest.fn(async (_pid, file) => {
+    const attached: string[] = []
+    const uploadAndModerate = jest.fn(async (file) => {
       if (file.name === 'b.jpg') {
         throw { data: { code: 3022, message: 'Not agricultural' }, message: 'Not agricultural' }
       }
+      return `https://cdn.example/${file.name}`
     })
 
     const res = await createProductWithImages(
@@ -76,13 +84,17 @@ describe('createProductWithImages', () => {
       {
         createProduct: async () => ({ code: 1000, result: { id: 88, productId: 88 } as any }),
         deleteProduct,
-        uploadAndAttach,
+        uploadAndModerate,
+        attachImageUrl: async (_pid, url) => {
+          attached.push(url)
+        },
       },
     )
 
     expect(deleteProduct).not.toHaveBeenCalled()
     expect(res.productId).toBe(88)
     expect(res.uploadedCount).toBe(2)
+    expect(attached).toEqual(['https://cdn.example/a.jpg', 'https://cdn.example/c.jpg'])
     expect(res.failedImages).toHaveLength(1)
     expect(res.failedImages[0].name).toBe('b.jpg')
   })

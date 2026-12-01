@@ -5,6 +5,7 @@ import {
   Check,
   CreditCard,
   MapPin,
+  MessageSquare,
   Navigation,
   NotebookPen,
   PackageCheck,
@@ -19,7 +20,7 @@ import {
 import { useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, CapNongLoading, ConfirmDialog, ErrorState } from '@/components/ui'
+import { AppText, BottomSheet, Button, CapNongLoading, ConfirmDialog, ErrorState } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import {
   canCancelOrder,
@@ -41,8 +42,9 @@ import {
   usePayOrder,
 } from '@/features/order'
 import { money } from '@/features/product'
-import { ReviewSheet } from '@/features/review'
+import { ReviewSheet, useMyReviews } from '@/features/review'
 import { failReasonLabel } from '@/features/shipper/utils/deliveryProof'
+import type { ReviewResponse } from '@/services/review.types'
 import { canTrackOrder } from '@/features/tracking'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
@@ -67,6 +69,8 @@ export default function OrderDetailScreen() {
 
   // Review Sheet State
   const [reviewItem, setReviewItem] = useState<OrderItem | null>(null)
+  const [viewingReview, setViewingReview] = useState<{ item: OrderItem; review: ReviewResponse } | null>(null)
+  const myReviewsQuery = useMyReviews()
   // Return Request Sheet State
   const [returnItem, setReturnItem] = useState<OrderItem | null>(null)
 
@@ -279,7 +283,7 @@ export default function OrderDetailScreen() {
             const hasRequestedReturn = it.isRequestedReturn
             const showReturnBtn = canRequestReturn(order.status) && !hasRequestedReturn
             const isReviewed = it.isReviewed
-            const showReviewBtn = canReviewItem(order.status, isReviewed)
+            const showReviewBtn = canReviewItem(order.status, isReviewed, hasRequestedReturn, order.deliveredAt)
 
             return (
               <View key={i} className={cn('gap-2 py-3', i > 0 && 'border-t border-line')}>
@@ -330,13 +334,43 @@ export default function OrderDetailScreen() {
                       </Pressable>
                     )}
 
-                    {isReviewed && (
-                      <View className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1">
-                        <AppText weight="semibold" className="text-xs text-emerald-700">
-                          ✓ Đã đánh giá
-                        </AppText>
-                      </View>
-                    )}
+                    {isReviewed &&
+                      (() => {
+                        const myReview = it.orderDetailId
+                          ? (myReviewsQuery.data ?? []).find((r) => r.orderDetailId === it.orderDetailId)
+                          : undefined
+                        if (!myReview) {
+                          return (
+                            <View className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1">
+                              <AppText weight="semibold" className="text-xs text-emerald-700">
+                                ✓ Đã đánh giá
+                              </AppText>
+                            </View>
+                          )
+                        }
+                        return (
+                          <Pressable
+                            onPress={() => setViewingReview({ item: it, review: myReview })}
+                            className="flex-row items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 active:bg-emerald-100"
+                            accessibilityRole="button"
+                          >
+                            <AppText weight="semibold" className="text-xs text-emerald-700">
+                              ✓ Đã đánh giá
+                            </AppText>
+                            {!!myReview.replyFromShop && (
+                              <View className="flex-row items-center gap-0.5">
+                                <AppText weight="bold" className="text-xs text-emerald-800">
+                                  ·
+                                </AppText>
+                                <MessageSquare size={11} color="#065f46" />
+                                <AppText weight="bold" className="text-xs text-emerald-800">
+                                  Có phản hồi
+                                </AppText>
+                              </View>
+                            )}
+                          </Pressable>
+                        )
+                      })()}
 
                     {showReviewBtn && (
                       <Pressable
@@ -451,6 +485,91 @@ export default function OrderDetailScreen() {
         onClose={() => setReviewItem(null)}
         onSuccess={() => void orderQuery.refetch()}
       />
+
+      {/* Tấm xem lại đánh giá & phản hồi từ Nhà vườn */}
+      <BottomSheet
+        visible={viewingReview != null}
+        title="Đánh giá của bạn"
+        onClose={() => setViewingReview(null)}
+      >
+        {viewingReview && (
+          <View className="gap-3 pb-4">
+            <View className="flex-row items-center gap-3 rounded-2xl border border-line bg-paper p-3">
+              {viewingReview.item.imageUrl ? (
+                <Image
+                  source={{ uri: viewingReview.item.imageUrl }}
+                  style={{ width: 48, height: 48, borderRadius: 10 }}
+                  contentFit="cover"
+                />
+              ) : null}
+              <View className="flex-1">
+                <AppText weight="bold" className="text-sm" numberOfLines={1}>
+                  {viewingReview.item.itemName ||
+                    viewingReview.item.productName ||
+                    viewingReview.item.mysteryBoxType ||
+                    'Sản phẩm'}
+                </AppText>
+                <View className="mt-1 flex-row items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star
+                      key={s}
+                      size={14}
+                      color={s <= Number(viewingReview.review.ratingStar || 0) ? '#f59e0b' : '#d6d3d1'}
+                      fill={s <= Number(viewingReview.review.ratingStar || 0) ? '#f59e0b' : 'none'}
+                    />
+                  ))}
+                  <AppText weight="semibold" className="ml-1 text-xs text-ink-muted">
+                    {viewingReview.review.ratingStar}/5
+                  </AppText>
+                </View>
+              </View>
+            </View>
+
+            {!!viewingReview.review.comment && (
+              <View className="rounded-2xl border border-line bg-white p-3.5">
+                <AppText className="text-sm leading-relaxed">{viewingReview.review.comment}</AppText>
+              </View>
+            )}
+
+            {((viewingReview.review.imageUrls && viewingReview.review.imageUrls.length > 0) ||
+              viewingReview.review.evidence) && (
+              <View className="flex-row flex-wrap gap-2">
+                {(viewingReview.review.imageUrls?.length
+                  ? viewingReview.review.imageUrls
+                  : viewingReview.review.evidence
+                    ? [viewingReview.review.evidence]
+                    : []
+                ).map((url, idx) => (
+                  <Image
+                    key={idx}
+                    source={{ uri: url }}
+                    style={{ width: 76, height: 76, borderRadius: 12 }}
+                    contentFit="cover"
+                  />
+                ))}
+              </View>
+            )}
+
+            {viewingReview.review.replyFromShop ? (
+              <View className="gap-1 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5">
+                <View className="flex-row items-center gap-1.5">
+                  <Store size={14} color="#065f46" />
+                  <AppText weight="bold" className="text-xs text-emerald-800">
+                    Phản hồi từ Nhà vườn
+                  </AppText>
+                </View>
+                <AppText className="text-sm leading-relaxed text-emerald-950">
+                  {viewingReview.review.replyFromShop}
+                </AppText>
+              </View>
+            ) : (
+              <AppText className="px-1 text-xs italic text-ink-muted">
+                Nhà vườn chưa phản hồi đánh giá này.
+              </AppText>
+            )}
+          </View>
+        )}
+      </BottomSheet>
 
       {/* Tấm yêu cầu trả hàng / hoàn tiền */}
       <ReturnRequestSheet

@@ -117,8 +117,17 @@ export const canCompleteOrder = (status?: string | null) => status === 'DELIVERE
 export const canRequestReturn = (status?: string | null) => status === 'DELIVERED' || status === 'COMPLETED'
 
 /** Người mua có thể đánh giá sản phẩm sau khi đơn hoàn thành */
-export const canReviewItem = (orderStatus?: string | null, isReviewed?: boolean) =>
-  orderStatus === 'COMPLETED' && !isReviewed
+export const canReviewItem = (
+  orderStatus?: string | null,
+  isReviewed?: boolean,
+  isRequestedReturn?: boolean,
+  deliveredAt?: string | null,
+) => {
+  if (isReviewed || isRequestedReturn) return false
+  if (orderStatus === 'DELIVERED' || orderStatus === 'COMPLETED' || orderStatus === 'REFUND_REQUESTED') return true
+  if (orderStatus === 'REFUNDED') return deliveredAt != null && deliveredAt !== ''
+  return false
+}
 
 export const paymentMethodLabel = (method?: string) => {
   const m = (method || '').toUpperCase()
