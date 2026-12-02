@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
-import { CalendarClock, TicketPercent } from 'lucide-react-native'
-import { useState } from 'react'
+import { AlertTriangle, Calculator, CalendarClock, CheckCircle2, Info, TicketPercent } from 'lucide-react-native'
+import { useMemo, useState } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, Checkbox, ChoiceChips, TextField } from '@/components/ui'
@@ -10,13 +10,16 @@ import {
   addDays,
   digitsOnly,
   emptyVoucherForm,
+  estimateShopVoucherRevenue,
   normalizeVoucherCode,
   useCreateShopVoucher,
   validateVoucher,
+  VOUCHER_TARGET_OPTIONS,
   VOUCHER_TYPE_OPTIONS,
   type VoucherFormErrors,
   type VoucherFormValues,
 } from '@/features/shop'
+import type { VoucherTarget } from '@/services/voucher.types'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { getErrorMessage } from '@/utils/errors'
@@ -42,10 +45,13 @@ export default function NewShopVoucher() {
   }
 
   const percent = v.type === 'PERCENTAGE'
-  const freeShip = v.type === 'FREE_SHIPPING'
+  const shippingTarget = v.target === 'SHIPPING'
   const value = Number(v.discountValue) || 0
-  const preview = freeShip
-    ? `Miễn phí vận chuyển${value ? ` tới ${money(value)}` : ''}`
+  const estimate = useMemo(() => estimateShopVoucherRevenue(v), [v])
+  const preview = shippingTarget
+    ? percent
+      ? `Giảm ${value}% phí ship${v.maxDiscount ? `, tối đa ${money(Number(v.maxDiscount))}` : ''}`
+      : `Giảm phí ship ${money(value)}`
     : percent
       ? `Giảm ${value}%${v.maxDiscount ? `, tối đa ${money(Number(v.maxDiscount))}` : ''}`
       : `Giảm ${money(value)}`
@@ -114,15 +120,22 @@ export default function NewShopVoucher() {
             onChange={(t) =>
               change({
                 type: t as VoucherFormValues['type'],
-                discountValue: t === 'PERCENTAGE' ? '10' : t === 'FREE_SHIPPING' ? '30000' : '10000',
+                discountValue: t === 'PERCENTAGE' ? '10' : '10000',
                 maxDiscount: '',
               })
             }
           />
 
+          <ChoiceChips
+            label="Mục tiêu áp dụng"
+            options={VOUCHER_TARGET_OPTIONS}
+            value={v.target}
+            onChange={(t) => change({ target: t as VoucherTarget })}
+          />
+
           <View className="flex-row gap-3">
             <TextField
-              label={percent ? 'Giảm (%) *' : freeShip ? 'Hỗ trợ ship tới (đ) *' : 'Giảm (đ) *'}
+              label={percent ? 'Giảm (%) *' : 'Giảm (đ) *'}
               value={v.discountValue}
               onChangeText={(t) => change({ discountValue: digitsOnly(t).slice(0, percent ? 3 : 9) })}
               keyboardType="number-pad"
@@ -159,6 +172,118 @@ export default function NewShopVoucher() {
               error={errors.minOrderValue}
             />
           )}
+
+          {/* Dự toán thực nhận của Shop (thiết kế gọn cho màn hình mobile) */}
+          <View
+            className={cn(
+              'gap-2.5 rounded-card border p-3.5',
+              estimate.status === 'ZERO'
+                ? 'border-rose-200 bg-rose-50/70'
+                : estimate.status === 'HIGH_DISCOUNT'
+                  ? 'border-amber-200 bg-amber-50/70'
+                  : 'border-emerald-200 bg-emerald-50/70',
+            )}
+          >
+            <View className="flex-row items-center justify-between gap-2">
+              <View className="flex-row items-center gap-1.5 flex-1">
+                <Calculator
+                  size={15}
+                  color={
+                    estimate.status === 'ZERO'
+                      ? '#be123c'
+                      : estimate.status === 'HIGH_DISCOUNT'
+                        ? '#b45309'
+                        : '#15803d'
+                  }
+                />
+                <AppText weight="bold" className="text-xs text-ink">
+                  Dự toán thực nhận Shop
+                </AppText>
+              </View>
+              <View
+                className={cn(
+                  'rounded-full px-2 py-0.5',
+                  estimate.status === 'ZERO'
+                    ? 'bg-rose-600'
+                    : estimate.status === 'HIGH_DISCOUNT'
+                      ? 'bg-amber-600'
+                      : 'bg-emerald-700',
+                )}
+              >
+                <AppText weight="bold" className="text-[10px] text-white">
+                  {estimate.status === 'ZERO'
+                    ? 'Thực nhận 0đ'
+                    : estimate.status === 'HIGH_DISCOUNT'
+                      ? 'Giảm sâu ≥ 50%'
+                      : 'Mức giảm an toàn'}
+                </AppText>
+              </View>
+            </View>
+
+            <View className="flex-row gap-2 rounded-lg border border-black/5 bg-white p-2.5">
+              <View className="flex-1">
+                <AppText className="text-[10px] text-ink-muted">Đơn tối thiểu</AppText>
+                <AppText weight="bold" className="text-xs text-ink mt-0.5">
+                  {money(estimate.minOrder)}
+                </AppText>
+              </View>
+              <View className="flex-1 border-l border-line pl-2">
+                <AppText className="text-[10px] text-ink-muted">
+                  {shippingTarget ? 'Hỗ trợ ship' : 'Shop tự giảm'}
+                </AppText>
+                <AppText weight="bold" className="text-xs text-rose-600 mt-0.5">
+                  -{money(estimate.appliedDiscount)}
+                </AppText>
+              </View>
+              <View className="flex-1 border-l border-line pl-2">
+                <AppText className="text-[10px] text-ink-muted">Thực nhận</AppText>
+                <AppText
+                  weight="bold"
+                  className={cn(
+                    'text-xs mt-0.5',
+                    estimate.status === 'ZERO'
+                      ? 'text-rose-700'
+                      : estimate.status === 'HIGH_DISCOUNT'
+                        ? 'text-amber-700'
+                        : 'text-emerald-700',
+                  )}
+                >
+                  +{money(estimate.shopReceive)}
+                </AppText>
+                {estimate.minOrder > 0 && (
+                  <AppText className="text-[10px] text-ink-muted">
+                    ({estimate.receivePercent}%)
+                  </AppText>
+                )}
+              </View>
+            </View>
+
+            <View className="flex-row items-start gap-1.5">
+              {estimate.status === 'ZERO' ? (
+                <AlertTriangle size={14} color="#be123c" style={{ marginTop: 2 }} />
+              ) : estimate.status === 'HIGH_DISCOUNT' ? (
+                <Info size={14} color="#b45309" style={{ marginTop: 2 }} />
+              ) : (
+                <CheckCircle2 size={14} color="#15803d" style={{ marginTop: 2 }} />
+              )}
+              <AppText
+                className={cn(
+                  'flex-1 text-[11px] leading-4',
+                  estimate.status === 'ZERO'
+                    ? 'text-rose-800'
+                    : estimate.status === 'HIGH_DISCOUNT'
+                      ? 'text-amber-900'
+                      : 'text-emerald-900',
+                )}
+              >
+                {estimate.status === 'ZERO'
+                  ? 'Cảnh báo: Mức giảm bằng hoặc vượt đơn tối thiểu, Shop sẽ thực nhận 0đ trên đơn này.'
+                  : estimate.status === 'HIGH_DISCOUNT'
+                    ? 'Lưu ý: Mã giảm hơn 50% đơn tối thiểu. Hãy cân nhắc biên lợi nhuận sau chi phí.'
+                    : `Hợp lý: Shop thực nhận ${money(estimate.shopReceive)} cho đơn từ ${money(estimate.minOrder)} (chưa trừ 10% phí sàn).`}
+              </AppText>
+            </View>
+          </View>
 
           <View className="flex-row gap-3">
             <TextField
