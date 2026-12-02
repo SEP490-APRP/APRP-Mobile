@@ -67,6 +67,7 @@ export function DemoGpsControl({
       setCurrentStep(0)
       setTotalSteps(0)
       routeRef.current = []
+      onRouteReady?.(null)
       setStage('TO_BUYER')
       setStatusText('📦 Đã lấy hàng · Sẵn sàng giao khách')
     } else if (orderStatus === 'RETURNING_TO_SHOP' && stageRef.current === 'TO_BUYER') {
@@ -76,10 +77,11 @@ export function DemoGpsControl({
       setCurrentStep(0)
       setTotalSteps(0)
       routeRef.current = []
+      onRouteReady?.(null)
       setStage('TO_SHOP')
-      setStatusText('↩️ Đang hoàn hàng · Chọn chạy hoặc Tới Vườn ngay')
+      setStatusText('↩️ Đang hoàn hàng · Chọn chạy hoặc Về Vườn ngay')
     }
-  }, [orderStatus])
+  }, [orderStatus, onRouteReady])
 
   useEffect(() => {
     return () => {

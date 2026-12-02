@@ -133,7 +133,7 @@ export function ShipperDeliveryActions({
 
   return (
     <View className="gap-2.5">
-      {!picked && <PickupCodeTag orderId={id} variant="shipper" />}
+      {!picked && !returning && <PickupCodeTag orderId={id} variant="shipper" />}
 
       {showQuickContact && (Boolean(contactPhone) || Boolean(dirUrl)) && (
         <View className="flex-row gap-2">

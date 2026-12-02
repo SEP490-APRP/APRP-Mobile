@@ -14,6 +14,7 @@ export default function ShipperTrackingScreen() {
     <ShipperTrackingView
       orderId={orderId}
       role="SHIPPER"
+      overrideOrderStatus={order?.status}
       initial={{
         shop: { lat: order?.shopLatitude, lng: order?.shopLongitude },
         dest: { lat: order?.shippingLatitude, lng: order?.shippingLongitude },
