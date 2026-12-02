@@ -73,6 +73,28 @@ export function mapMysteryBoxToCard(
   }
 }
 
+function formatComboRegion(region?: string | null): string {
+  const trimmed = (region ?? '').trim()
+  if (!trimmed) return ''
+  switch (trimmed.toUpperCase()) {
+    case 'MIEN_BAC':
+    case 'NORTH':
+      return 'Miền Bắc'
+    case 'MIEN_TRUNG':
+    case 'CENTRAL':
+    case 'DA_LAT':
+      return 'Miền Trung'
+    case 'MIEN_NAM':
+    case 'SOUTH':
+      return 'Miền Nam'
+    case 'MIEN_TAY':
+    case 'WEST':
+      return 'Miền Tây'
+    default:
+      return trimmed
+  }
+}
+
 export function mapComboToCard(
   combo: {
     comboId?: number
@@ -100,7 +122,7 @@ export function mapComboToCard(
     name: combo.comboName || 'Combo nông sản',
     image: combo.imageUrl || fallbackImage,
     badgeDiscount: '',
-    badgeWeight: combo.region || '',
+    badgeWeight: formatComboRegion(combo.region),
     badgeHighlight: normalizeComboCategory(combo.type || combo.mealType || 'combo'),
     category: 'Combo',
     portion: combo.mealType || '',

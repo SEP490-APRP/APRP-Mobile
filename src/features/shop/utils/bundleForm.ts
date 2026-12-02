@@ -53,6 +53,42 @@ export const COMBO_TYPE_OPTIONS = [
   { value: 'Tráng Miệng', label: 'Tráng Miệng' },
 ] as const
 
+export const COMBO_REGION_OPTIONS = [
+  { value: 'MIEN_BAC', label: 'Miền Bắc' },
+  { value: 'MIEN_TRUNG', label: 'Miền Trung (gồm Đà Lạt)' },
+  { value: 'MIEN_NAM', label: 'Miền Nam' },
+  { value: 'MIEN_TAY', label: 'Miền Tây' },
+] as const
+
+export function normalizeComboRegion(raw?: string | null): string {
+  const trimmed = (raw ?? '').trim()
+  if (!trimmed) return 'MIEN_TRUNG'
+  if (trimmed.toUpperCase() === 'DA_LAT') return 'MIEN_TRUNG'
+  return trimmed
+}
+
+export function formatComboRegionLabel(region?: string | null): string {
+  const trimmed = (region ?? '').trim()
+  if (!trimmed) return ''
+  switch (trimmed.toUpperCase()) {
+    case 'MIEN_BAC':
+    case 'NORTH':
+      return 'Miền Bắc'
+    case 'MIEN_TRUNG':
+    case 'CENTRAL':
+    case 'DA_LAT':
+      return 'Miền Trung'
+    case 'MIEN_NAM':
+    case 'SOUTH':
+      return 'Miền Nam'
+    case 'MIEN_TAY':
+    case 'WEST':
+      return 'Miền Tây'
+    default:
+      return trimmed
+  }
+}
+
 export const BUNDLE_NAME_MAX: Record<BundleKind, number> = { COMBO: 100, MYSTERY_BOX: 50 }
 
 export const BUNDLE_LABEL: Record<BundleKind, string> = { COMBO: 'combo', MYSTERY_BOX: 'túi mù' }
@@ -65,7 +101,7 @@ export function emptyBundleForm(kind: BundleKind): BundleFormValues {
         totalQuantity: '20',
         mealType: 'DINNER',
         type: '',
-        region: 'Đà Lạt & Lâm Đồng',
+        region: 'MIEN_TRUNG',
         note: '',
         description: '',
       }
@@ -88,7 +124,7 @@ export function comboToBundleForm(c: BuildCombo): BundleFormValues {
     totalQuantity: String(c.totalQuantity ?? ''),
     mealType: c.mealType || 'DINNER',
     type: c.type ?? '',
-    region: c.region ?? '',
+    region: normalizeComboRegion(c.region),
     note: '',
     description: c.description ?? '',
   }

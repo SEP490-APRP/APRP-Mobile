@@ -70,7 +70,7 @@ describe('bundleForm', () => {
       totalQuantity: 20,
       mealType: 'DINNER',
       type: 'Món lẩu',
-      region: 'Đà Lạt & Lâm Đồng',
+      region: 'MIEN_TRUNG',
       description: undefined,
       imageUrl: 'u',
       items: [
@@ -86,11 +86,12 @@ describe('bundleForm', () => {
   })
 
   it('đọc lại gói đã có', () => {
-    expect(comboToBundleForm({ comboId: 7, comboName: 'Combo', price: 99000, totalQuantity: 5 })).toMatchObject({
+    expect(comboToBundleForm({ comboId: 7, comboName: 'Combo', price: 99000, totalQuantity: 5, region: 'DA_LAT' })).toMatchObject({
       name: 'Combo',
       price: '99000',
       totalQuantity: '5',
       mealType: 'DINNER',
+      region: 'MIEN_TRUNG',
     })
     expect(
       bundleItemsFrom(
