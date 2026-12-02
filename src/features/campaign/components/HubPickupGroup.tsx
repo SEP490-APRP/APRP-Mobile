@@ -1,4 +1,4 @@
-import { Navigation, PackageCheck, Phone, Truck, Warehouse } from 'lucide-react-native'
+import { AlertTriangle, Navigation, PackageCheck, Phone, Truck, Warehouse } from 'lucide-react-native'
 import { useState } from 'react'
 import { Alert, Linking, Pressable, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
@@ -11,6 +11,7 @@ import { directionsUrl, hubConfirmText } from '../utils/campaignFormat'
 import { crateTotals, isBoxFull } from '../utils/crates'
 import type { HubGroup } from '../utils/hubRun'
 import { CrateSheet } from './CrateSheet'
+import { IssuePhotoSheet } from './IssuePhotoSheet'
 import { ShipperPreOrderCard } from './ShipperPreOrderCard'
 
 /** Thùng shipper đã kiểm, theo mã đơn; giữ ở màn hình để đóng màn kiểm không mất */
@@ -18,11 +19,12 @@ export type CrateTicks = Record<number, number[]>
 
 /** Đơn đã nhận ở cùng một hub: kiểm đủ thùng của đơn nào thì đơn đó được lấy đi giao, hoặc bỏ nhận */
 export function HubPickupGroup({ hub, ticks, onTick }: { hub: HubGroup; ticks: CrateTicks; onTick: (orderId: number, crates: number[]) => void }) {
-  const { pickup, release } = useShipperPreOrderAction()
+  const { pickup, release, rejectAtHub } = useShipperPreOrderAction()
   const showToast = useUiStore((s) => s.showToast)
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [rejectOrder, setRejectOrder] = useState<PreOrderResponse | null>(null)
 
   const info = hub.orders[0]
   const waiting = (o: PreOrderResponse) => o.hubId != null && !o.hubReceivedAt
@@ -35,6 +37,7 @@ export function HubPickupGroup({ hub, ticks, onTick }: { hub: HubGroup; ticks: C
       hubName: o.hubName,
       crateKg: o.crateKg,
       crates: o.crateQuantity,
+      crateWeights: o.crateWeights,
       loaded: ticks[o.preOrderId] ?? [],
       qrCode: o.qrCode,
     }))
@@ -116,7 +119,21 @@ export function HubPickupGroup({ hub, ticks, onTick }: { hub: HubGroup; ticks: C
                   </AppText>
                 )
               )}
-              <Button title="Bỏ nhận" variant="ghost" loading={release.isPending && release.variables === o.preOrderId} onPress={() => drop(o)} />
+              <View className="flex-row gap-2">
+                {!waiting(o) && (
+                  <View className="flex-1">
+                    <Button
+                      title="Báo hàng không hợp lệ"
+                      variant="outline"
+                      icon={AlertTriangle}
+                      onPress={() => setRejectOrder(o)}
+                    />
+                  </View>
+                )}
+                <View className="flex-1">
+                  <Button title="Bỏ nhận" variant="ghost" loading={release.isPending && release.variables === o.preOrderId} onPress={() => drop(o)} />
+                </View>
+              </View>
             </View>
           }
         />
@@ -144,6 +161,31 @@ export function HubPickupGroup({ hub, ticks, onTick }: { hub: HubGroup; ticks: C
           }
         />
       )}
+
+      <IssuePhotoSheet
+        visible={!!rejectOrder}
+        title={rejectOrder ? `Báo hàng không hợp lệ · ${rejectOrder.code}` : 'Báo hàng không hợp lệ'}
+        description="Chụp ảnh thùng hàng bị hư/thiếu ngay lúc nhận tại hub để xác minh. Bạn sẽ được gỡ ký quỹ và không chịu trách nhiệm bồi thường."
+        noteLabel="Lý do từ chối nhận hàng *"
+        notePlaceholder="VD: Thùng bị rách, rau củ dập nát không thể giao cho khách..."
+        submitLabel="Xác nhận từ chối nhận"
+        photoRequired
+        busy={rejectAtHub.isPending}
+        onClose={() => setRejectOrder(null)}
+        onSubmit={(reason, photoUrl) => {
+          if (!rejectOrder) return
+          rejectAtHub.mutate(
+            { id: rejectOrder.preOrderId, reason, photoUrl },
+            {
+              onSuccess: () => {
+                setRejectOrder(null)
+                showToast('Đã báo hàng không hợp lệ tại hub và gỡ ký quỹ cho bạn.')
+              },
+              onError: (e) => showToast(getErrorMessage(e, 'Không gửi được báo cáo.')),
+            },
+          )
+        }}
+      />
     </View>
   )
 }

@@ -126,6 +126,10 @@ export const shipperHubTripService = {
   async loadBoxes(id: number, orderId: number, loaded: number[]): Promise<HubTrip> {
     return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/boxes`, { orderId, loaded }))
   },
+  /** Báo thiếu hàng tại điểm tập kết (chụp ảnh + ghi chú) để Admin xử lý */
+  async reportShortage(id: number, note: string, photoUrl: string): Promise<HubTrip> {
+    return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/report-shortage`, { note, photoUrl }))
+  },
   /** Đã lấy hàng tại điểm tập kết, bắt đầu chở ra hub */
   async start(id: number, photoUrl: string): Promise<HubTrip> {
     return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/start`, { photoUrl }))
@@ -164,6 +168,10 @@ export const shipperPreOrderService = {
   /** Bỏ nhận đơn chưa lấy khỏi hub */
   async release(id: number): Promise<PreOrderResponse> {
     return unwrap(await axiosInstance.put(`/shipper/pre-orders/${id}/release`))
+  },
+  /** Báo hàng không hợp lệ / hư hỏng ngay lúc nhận tại hub */
+  async rejectAtHub(id: number, reason: string, photoUrl?: string): Promise<PreOrderResponse> {
+    return unwrap(await axiosInstance.put(`/shipper/pre-orders/${id}/reject-at-hub`, { reason, photoUrl }))
   },
   async deliver(id: number, podImageUrl?: string): Promise<PreOrderResponse> {
     return unwrap(await axiosInstance.put(`/shipper/pre-orders/${id}/deliver`, { podImageUrl }))

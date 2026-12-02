@@ -32,13 +32,65 @@ export const progressOf = (c: Pick<CampaignResponse, 'progressPercent'>) =>
   Math.max(0, Math.min(100, Number(c.progressPercent ?? 0)))
 
 /**
- * Chia số kg người mua nhập thành thùng (khớp CrateSplitter ở máy chủ): thùng lớn nhất 15 / 10 / 5 kg mà số kg chia hết.
+ * Chia số kg người mua nhập thành thùng chuẩn 50 -> 20 -> 10 -> 5 kg (khớp CrateSplitter ở máy chủ).
  * Không phải bội số của 5 thì trả null.
  */
-export function splitCrates(kg: number): { crateKg: number; quantity: number } | null {
+export function splitCrates(kg: number): {
+  crateKg: number
+  quantity: number
+  weights: number[]
+  summary: string
+} | null {
   if (!Number.isInteger(kg) || kg < 5 || kg % 5 !== 0) return null
-  const crateKg = [15, 10, 5].find((s) => kg % s === 0)!
-  return { crateKg, quantity: kg / crateKg }
+  const weights: number[] = []
+  let rem = kg
+  for (const s of [50, 20, 10, 5] as const) {
+    while (rem >= s) {
+      weights.push(s)
+      rem -= s
+    }
+  }
+  if (rem !== 0 || !weights.length) return null
+  return {
+    crateKg: weights[0],
+    quantity: weights.length,
+    weights,
+    summary: formatCrateBreakdown({ crateWeights: weights, crateKg: weights[0], crateQuantity: weights.length }),
+  }
+}
+
+export function crateWeightList(item: {
+  crateWeights?: number[] | null
+  crateKg: number
+  crateQuantity?: number
+  crates?: number
+}): number[] {
+  if (item.crateWeights && item.crateWeights.length > 0) return item.crateWeights
+  const qty = Math.max(0, item.crateQuantity ?? item.crates ?? 0)
+  return Array.from({ length: qty }, () => item.crateKg)
+}
+
+export function crateKgAt(
+  item: { crateWeights?: number[] | null; crateKg: number; crateQuantity?: number; crates?: number },
+  index1Based: number,
+): number {
+  const list = crateWeightList(item)
+  if (index1Based >= 1 && index1Based <= list.length) return list[index1Based - 1]
+  return item.crateKg
+}
+
+export function formatCrateBreakdown(item: {
+  crateWeights?: number[] | null
+  crateKg: number
+  crateQuantity?: number
+  crates?: number
+}): string {
+  const counts = new Map<number, number>()
+  for (const w of crateWeightList(item)) counts.set(w, (counts.get(w) ?? 0) + 1)
+  const parts = Array.from(counts.entries()).sort((a, b) => b[0] - a[0])
+  if (!parts.length) return '0 thùng'
+  if (parts.length === 1) return `${parts[0][1]} thùng × ${parts[0][0]} kg`
+  return parts.map(([kg, q]) => `${q}×${kg}kg`).join(' + ')
 }
 
 export const CAMPAIGN_STATUS_LABEL: Record<CampaignResponse['status'], string> = {
