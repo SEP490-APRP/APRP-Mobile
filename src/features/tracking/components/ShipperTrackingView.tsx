@@ -63,8 +63,16 @@ export function ShipperTrackingView({
 
   const { shop, dest } = resolveEndpoints(data, initial)
   const pos = shipperPosition(data)
-  const phase = effectivePhase(data, pos, shop, dest)
-  const visible = !!pos && isShipperVisible(role, phase, data?.trackingActive, data?.orderStatus)
+  const basePhase = effectivePhase(data, pos, shop, dest)
+  const phase =
+    overrideOrderStatus === 'SHIPPING'
+      ? 'TO_SHOP'
+      : overrideOrderStatus === 'PICKED_UP'
+        ? 'TO_BUYER'
+        : overrideOrderStatus === 'RETURNING_TO_SHOP'
+          ? 'RETURN_TO_SHOP'
+          : basePhase
+  const visible = !!pos && isShipperVisible(role, phase, data?.trackingActive, overrideOrderStatus ?? data?.orderStatus)
   const routes = routesForRole(role)
 
   useEffect(() => {
@@ -287,9 +295,18 @@ export function ShipperTrackingView({
 
           <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1">
             {routes.toShop && (
-              <Legend color="#EA580C" label={mode === 'RETURN' ? 'Shipper ➔ Khách lấy hàng' : 'Shipper ➔ Nhà vườn'} />
+              <Legend
+                color="#EA580C"
+                label={
+                  mode === 'RETURN'
+                    ? 'Shipper ➔ Khách lấy hàng'
+                    : phase === 'RETURN_TO_SHOP'
+                      ? 'Shipper ➔ Nhà vườn (Hoàn hàng)'
+                      : 'Shipper ➔ Nhà vườn'
+                }
+              />
             )}
-            {routes.toBuyer && (
+            {routes.toBuyer && phase !== 'RETURN_TO_SHOP' && (
               <Legend color="#00B14F" label={mode === 'RETURN' ? 'Khách ➔ Nhà vườn' : 'Nhà vườn ➔ Người nhận'} />
             )}
           </View>

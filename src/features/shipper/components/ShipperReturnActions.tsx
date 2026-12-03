@@ -4,6 +4,8 @@ import { View } from 'react-native'
 import { Button } from '@/components/ui'
 import type { ReturnRequestResponse } from '@/services/return.types'
 import { useUiStore } from '@/stores'
+import { useBroadcastState } from '../hooks/useBroadcastLocation'
+import { useCurrentPosition } from '../hooks/useCurrentPosition'
 import {
   useShipperDeliverReturn,
   useShipperFailReturn,
@@ -23,6 +25,7 @@ export interface ShipperReturnActionsProps {
  */
 export function ShipperReturnActions({ returnItem, onSuccess }: ShipperReturnActionsProps) {
   const showToast = useUiStore((s) => s.showToast)
+  const gps = useCurrentPosition()
   const pickupReturn = useShipperPickupReturn()
   const deliverReturn = useShipperDeliverReturn()
   const failReturn = useShipperFailReturn()
@@ -38,6 +41,13 @@ export function ShipperReturnActions({ returnItem, onSuccess }: ShipperReturnAct
     if (!ask) return
     const action = ask
     const id = returnItem.id
+    const { fakeGpsActive, fakeCoords } = useBroadcastState.getState()
+    const actionCoords = fakeGpsActive && fakeCoords ? fakeCoords : gps.position
+    const body = {
+      ...payload,
+      latitude: actionCoords?.latitude,
+      longitude: actionCoords?.longitude,
+    }
 
     const onDone = (msg: string) => {
       setAsk(null)
@@ -50,23 +60,23 @@ export function ShipperReturnActions({ returnItem, onSuccess }: ShipperReturnAct
 
     if (action === 'pickup') {
       pickupReturn.mutate(
-        { id, data: payload },
+        { id, data: body },
         {
-          onSuccess: () => onDone(`Đã lấy hàng hoàn #${id} từ khách. Giao về nhà vườn nhé!`),
+          onSuccess: () => onDone(`Đã lấy hàng hoàn #${id} từ khách. Giao về Farmer nhé!`),
           onError: onErr,
         },
       )
     } else if (action === 'deliver') {
       deliverReturn.mutate(
-        { id, data: payload },
+        { id, data: body },
         {
-          onSuccess: () => onDone(`Đã giao hàng hoàn #${id} về nhà vườn thành công!`),
+          onSuccess: () => onDone(`Đã giao hàng hoàn #${id} về Farmer thành công!`),
           onError: onErr,
         },
       )
     } else {
       failReturn.mutate(
-        { id, data: payload },
+        { id, data: body },
         {
           onSuccess: () =>
             onDone(isPickedUp ? `Đã báo giao về Shop thất bại đơn hoàn #${id}.` : `Đã báo không lấy được hàng hoàn #${id}.`),

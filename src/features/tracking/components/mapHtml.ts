@@ -259,7 +259,7 @@ export const MAP_HTML = `<!doctype html>
     if (!shopMarker) shopMarker = L.marker([s.shop.lat, s.shop.lng], { icon: pin('shop', '🏪') }).addTo(map);
     else shopMarker.setLatLng([s.shop.lat, s.shop.lng]);
 
-    if (s.routes.toBuyer) {
+    if (s.routes.toBuyer && s.phase !== 'RETURN_TO_SHOP') {
       if (!destMarker) destMarker = L.marker([s.dest.lat, s.dest.lng], { icon: pin('home', '🏠') }).addTo(map);
       else destMarker.setLatLng([s.dest.lat, s.dest.lng]);
 
@@ -282,6 +282,13 @@ export const MAP_HTML = `<!doctype html>
         } else {
           trimBuyerLine(s.shipper ? shown : null);
         }
+      }
+    } else {
+      buyerKey = '';
+      buyerPts = null;
+      if (buyerLine) { map.removeLayer(buyerLine); buyerLine = null; }
+      if (s.phase === 'RETURN_TO_SHOP' && !destMarker && s.dest) {
+        destMarker = L.marker([s.dest.lat, s.dest.lng], { icon: pin('home', '🏠') }).addTo(map);
       }
     }
 

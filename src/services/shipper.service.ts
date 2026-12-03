@@ -24,6 +24,8 @@ export interface FailOrderRequest {
   note?: string
   callAttempts?: number
   proofImageUrls: string[]
+  latitude?: number
+  longitude?: number
 }
 
 /** Số cuộc gọi tối thiểu trước khi được báo "không liên lạc được" */
@@ -128,8 +130,19 @@ export const shipperService = {
   },
 
   /** Đã lấy hàng ở nhà vườn: SHIPPING → PICKED_UP. */
-  async pickupOrder(orderId: number): Promise<OrderResponse> {
-    return unwrap<OrderResponse>(await axiosInstance.put(`/orders/${orderId}/pickup`))
+  /** Đã tới Farmer lấy hàng: SHIPPING → PICKED_UP (bắt buộc >= 1 ảnh & Geofence <= 500m). */
+  async pickupOrder(
+    orderId: number,
+    proofImageUrls: string[],
+    coords?: { latitude: number; longitude: number } | null
+  ): Promise<OrderResponse> {
+    return unwrap<OrderResponse>(
+      await axiosInstance.put(`/orders/${orderId}/pickup`, {
+        proofImageUrls,
+        latitude: coords?.latitude,
+        longitude: coords?.longitude,
+      })
+    )
   },
 
   /** Giao thành công: PICKED_UP → DELIVERED. Bắt buộc ít nhất 1 ảnh bằng chứng (đã upload) và toạ độ GPS (đối soát Geofence). */
