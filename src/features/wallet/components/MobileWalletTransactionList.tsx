@@ -96,10 +96,19 @@ export function getTransactionTitle(tx: WalletTransactionResponse): string {
     return 'Hoàn cước ship hoàn'
   }
   if (tx.type === 'COD_RESERVED') {
+    if ((tx.description ?? '').includes('chuyến') || (tx.description ?? '').startsWith('Xe ')) {
+      return 'Ký quỹ chở hàng ra hub'
+    }
     return 'Ký quỹ nhận đơn COD'
   }
   if (tx.type === 'COD_RESERVE_RELEASED') {
+    if ((tx.description ?? '').includes('chuyến') || (tx.description ?? '').startsWith('Xe ')) {
+      return 'Hoàn trả ký quỹ chở hàng ra hub'
+    }
     return 'Hoàn trả ký quỹ đơn COD'
+  }
+  if (tx.type === 'HUB_TRIP_DAMAGE_DEDUCT') {
+    return 'Trừ bồi thường thiếu/hư hàng'
   }
   if (tx.type === 'PLATFORM_FARMER_FEE') {
     return 'Phí dịch vụ nông dân'

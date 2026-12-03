@@ -154,7 +154,7 @@ export function PreOrderSheet({ c, visible, onClose }: { c: CampaignResponse; vi
       <BottomSheet
         visible={visible}
         title="Xác nhận đặt trước"
-        subtitle={`${qty} thùng × ${crate} kg · ${formatKg(totalKg)}`}
+        subtitle={`${split?.summary ?? `${qty} thùng × ${crate} kg`} · ${formatKg(totalKg)}`}
         onClose={() => !order.isPending && onClose()}
         footer={
           <View className="flex-1 flex-row gap-2">

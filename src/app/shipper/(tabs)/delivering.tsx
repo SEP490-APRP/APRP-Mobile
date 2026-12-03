@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Alert, Linking, Platform, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
+import { HubTripCard, ShipperPreOrderCard, useHubTrips, useShipperPreOrders } from '@/features/campaign'
+import { formatKg, formatVnd } from '@/features/campaign/utils/campaignFormat'
 import { NotificationBellButton } from '@/features/notification'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { PickupCodeTag } from '@/features/order/components/PickupCodeTag'
@@ -84,6 +86,8 @@ export default function ShipperDelivering() {
   const active = useActiveOrders()
   const history = useShipperHistory()
   const returns = useShipperMyReturns()
+  const hubTrips = useHubTrips()
+  const campaignOrders = useShipperPreOrders()
   const gps = useCurrentPosition()
   const act = useDeliveryAction()
   const pickupRet = useShipperPickupReturn()
@@ -192,6 +196,14 @@ export default function ShipperDelivering() {
   const returnList = (returns.data ?? []).filter(
     (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
   )
+  const activeHubTrips = (hubTrips.mine.data ?? []).filter((t) => t.status !== 'DELIVERED')
+  const doneHubTrips = (hubTrips.mine.data ?? []).filter((t) => t.status === 'DELIVERED')
+  const activeCampaignOrders = (campaignOrders.mine.data ?? []).filter(
+    (o) => o.status === 'READY' || o.status === 'SHIPPING',
+  )
+  const doneCampaignOrders = (campaignOrders.mine.data ?? []).filter(
+    (o) => o.status === 'DELIVERED' || o.status === 'FAILED',
+  )
   const historyOrders = useMemo(() => {
     const forwardDone = (history.data ?? []).filter((o) =>
       ['DELIVERED', 'COMPLETED', 'RETURNED_TO_SHOP', 'FAILED'].includes(o.status),
@@ -239,14 +251,21 @@ export default function ShipperDelivering() {
     })
   }, [historyOrders, historyFilter, historyQuery])
 
-  const isPending = subTab === 'active' ? active.isPending || returns.isPending : history.isPending || returns.isPending
+  const isPending =
+    subTab === 'active'
+      ? active.isPending || returns.isPending || hubTrips.mine.isPending || campaignOrders.mine.isPending
+      : history.isPending || returns.isPending || hubTrips.mine.isPending || campaignOrders.mine.isPending
   const isError = subTab === 'active' ? active.isError && returns.isError : history.isError && returns.isError
-  const isEmpty = list.length === 0 && returnList.length === 0
+  const activeCount = list.length + returnList.length + activeHubTrips.length + activeCampaignOrders.length
+  const isEmpty = activeCount === 0
 
   const refreshAll = () => {
     void active.refetch()
     void returns.refetch()
     void history.refetch()
+    void hubTrips.mine.refetch()
+    void hubTrips.open.refetch()
+    void campaignOrders.mine.refetch()
   }
 
   return (
@@ -271,7 +290,7 @@ export default function ShipperDelivering() {
               weight={subTab === 'active' ? 'bold' : 'regular'}
               className={cn('text-xs', subTab === 'active' ? 'text-leaf-800' : 'text-ink-muted')}
             >
-              Đang thực hiện ({list.length + returnList.length})
+              Đang thực hiện ({activeCount})
             </AppText>
           </Pressable>
           <Pressable
@@ -282,7 +301,7 @@ export default function ShipperDelivering() {
               weight={subTab === 'history' ? 'bold' : 'regular'}
               className={cn('text-xs', subTab === 'history' ? 'text-leaf-800' : 'text-ink-muted')}
             >
-              Đã giao / Lịch sử ({historyOrders.length})
+              Đã giao / Lịch sử ({historyOrders.length + doneHubTrips.length + doneCampaignOrders.length})
             </AppText>
           </Pressable>
         </View>
@@ -291,7 +310,13 @@ export default function ShipperDelivering() {
         contentContainerClassName="gap-4 p-4 pb-8"
         refreshControl={
           <RefreshControl
-            refreshing={active.isRefetching || returns.isRefetching || history.isRefetching}
+            refreshing={
+              active.isRefetching ||
+              returns.isRefetching ||
+              history.isRefetching ||
+              hubTrips.mine.isRefetching ||
+              campaignOrders.mine.isRefetching
+            }
             onRefresh={refreshAll}
             tintColor={colors.leaf700}
             colors={[colors.leaf700]}
@@ -341,7 +366,7 @@ export default function ShipperDelivering() {
               })}
             </View>
 
-            {filteredHistory.length === 0 ? (
+            {filteredHistory.length === 0 && doneHubTrips.length === 0 && doneCampaignOrders.length === 0 ? (
               <EmptyState
                 icon={<Truck size={30} color={colors.leaf600} />}
                 title="Chưa có đơn nào trong mục này"
@@ -349,6 +374,25 @@ export default function ShipperDelivering() {
               />
             ) : (
               <View className="gap-3">
+                {doneHubTrips.map((t) => (
+                  <View key={`done-trip-${t.tripId}`} className="gap-1.5 rounded-panel border border-line bg-white p-4">
+                    <View className="flex-row items-center justify-between gap-2">
+                      <AppText weight="extrabold" className="text-sm text-ink">
+                        Xe {t.tripNo} · {t.campaignTitle}
+                      </AppText>
+                      <AppText weight="bold" className="text-xs text-leaf-700">
+                        Đã giao tới hub
+                      </AppText>
+                    </View>
+                    <AppText className="text-xs text-ink-muted">
+                      {formatKg(t.totalKg)} · Cước {formatVnd(t.netAmount)}
+                      {t.paidAt ? ' · Đã giải ngân' : ' · Chờ hub duyệt'}
+                    </AppText>
+                  </View>
+                ))}
+                {doneCampaignOrders.map((o) => (
+                  <ShipperPreOrderCard key={`done-camp-${o.preOrderId}`} o={o} action={null} />
+                ))}
                 {filteredHistory.map((o) => (
                   <CompletedTripCard key={`${o.note ?? 'ord'}-${orderIdOf(o)}`} order={o} />
                 ))}
@@ -364,6 +408,50 @@ export default function ShipperDelivering() {
           />
         ) : (
           <>
+            {/* Chuyến xe tải chở hàng chiến dịch ra Hub */}
+            {activeHubTrips.length > 0 && (
+              <View className="gap-3">
+                <AppText weight="extrabold" className="text-sm text-ink">
+                  Chuyến chở hàng chiến dịch ra hub ({activeHubTrips.length})
+                </AppText>
+                {activeHubTrips.map((t) => (
+                  <HubTripCard key={`hub-trip-${t.tripId}`} t={t} />
+                ))}
+              </View>
+            )}
+
+            {/* Đơn chiến dịch giao lẻ từ Hub */}
+            {activeCampaignOrders.length > 0 && (
+              <View className="gap-3">
+                <View className="flex-row items-center justify-between gap-2">
+                  <AppText weight="extrabold" className="text-sm text-ink">
+                    Đơn chiến dịch giao tại nhà ({activeCampaignOrders.length})
+                  </AppText>
+                  <Pressable
+                    onPress={() => router.push('/shipper/campaign-orders' as any)}
+                    className="rounded-lg bg-leaf-100 px-2.5 py-1"
+                  >
+                    <AppText weight="bold" className="text-xs text-leaf-800">
+                      Mở Đơn chiến dịch →
+                    </AppText>
+                  </Pressable>
+                </View>
+                {activeCampaignOrders.map((o) => (
+                  <ShipperPreOrderCard
+                    key={`camp-order-${o.preOrderId}`}
+                    o={o}
+                    action={
+                      <Button
+                        title={o.status === 'READY' && !o.pickedUpAt ? 'Kiểm thùng tại hub để giao' : 'Xử lý giao hàng'}
+                        variant="outline"
+                        onPress={() => router.push('/shipper/campaign-orders' as any)}
+                      />
+                    }
+                  />
+                ))}
+              </View>
+            )}
+
             {/* Đơn giao hàng thường */}
             {list.map((o) => {
               const picked = o.status === 'PICKED_UP'

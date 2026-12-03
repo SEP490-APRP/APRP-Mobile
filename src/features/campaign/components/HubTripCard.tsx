@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
 import { Image } from 'expo-image'
-import { Ban, CalendarClock, Check, CheckCircle2, Map, Navigation, PackageCheck, Undo2 } from 'lucide-react-native'
+import { AlertTriangle, Ban, CalendarClock, Check, CheckCircle2, Map, Navigation, PackageCheck, Undo2 } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
@@ -8,11 +8,12 @@ import type { HubTrip } from '@/services'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { getErrorMessage } from '@/utils/errors'
-import { useArriveStop, useHubTripAction, useLoadBoxes, useStartTrip } from '../hooks/useCampaignQueries'
+import { useArriveStop, useHubTripAction, useLoadBoxes, useReportTripShortage, useStartTrip } from '../hooks/useCampaignQueries'
 import { directionsUrl, fmtDate, fmtDateTime, formatKg, formatVnd } from '../utils/campaignFormat'
 import { boxesLeft } from '../utils/crates'
 import { Notice, Pill } from './CampaignBits'
 import { CrateSheet } from './CrateSheet'
+import { IssuePhotoSheet } from './IssuePhotoSheet'
 import { PhotoConfirm } from './PhotoConfirm'
 
 const STATUS: Record<string, { label: string; tone: 'amber' | 'leaf' | 'blue' | 'gray' }> = {
@@ -34,7 +35,9 @@ export function HubTripCard({ t }: { t: HubTrip }) {
   const start = useStartTrip()
   const arrive = useArriveStop()
   const load = useLoadBoxes(t.tripId)
+  const reportShortage = useReportTripShortage()
   const [checking, setChecking] = useState(false)
+  const [shortageOpen, setShortageOpen] = useState(false)
   const showToast = useUiStore((s) => s.showToast)
   const [pending, setPending] = useState<Kind | null>(null)
   const st = STATUS[t.status] ?? STATUS.OPEN
@@ -122,7 +125,7 @@ export function HubTripCard({ t }: { t: HubTrip }) {
   } else if (t.status === 'IN_TRANSIT') {
     actions = (
       <Notice>
-        Đã giao {t.stops.filter((s) => s.arrivedAt).length}/{t.stops.length} hub. Tới hub nào bấm nút ở hub đó.
+        Đã giao {t.stops.filter((s) => s.arrivedAt).length}/{t.stops.length} hub. Admin tại Hub duyệt nhận đủ hàng hệ thống sẽ tự động giải ngân cước vào ví của bạn.
       </Notice>
     )
   }
@@ -172,6 +175,32 @@ export function HubTripCard({ t }: { t: HubTrip }) {
         </View>
       </View>
 
+      {((t.depositAmount ?? 0) > 0 || (t.penaltyAmount ?? 0) > 0) && (
+        <View
+          className={`flex-row flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 ${
+            t.depositReleasedAt ? 'bg-emerald-50' : (t.depositAmount ?? 0) > 0 ? 'bg-amber-50' : 'bg-rose-50'
+          }`}
+        >
+          {(t.depositAmount ?? 0) > 0 && (
+            <AppText
+              weight="bold"
+              className={`text-xs ${t.depositReleasedAt ? 'text-emerald-800' : 'text-amber-900'}`}
+            >
+              {t.depositReleasedAt
+                ? `Đã hoàn ký quỹ ${formatVnd((t.depositAmount ?? 0) - (t.penaltyAmount ?? 0))}`
+                : (t.depositReleasedAmount ?? 0) > 0
+                  ? `Đã hoàn ${formatVnd(t.depositReleasedAmount ?? 0)} / ${formatVnd(t.depositAmount ?? 0)} ký quỹ`
+                  : `Đang ký quỹ: ${formatVnd(t.depositAmount ?? 0)}`}
+            </AppText>
+          )}
+          {(t.penaltyAmount ?? 0) > 0 && (
+            <AppText weight="extrabold" className="text-xs text-sale">
+              Đã trừ thiếu/hư: {formatVnd(t.penaltyAmount ?? 0)}
+            </AppText>
+          )}
+        </View>
+      )}
+
       <View className="gap-4 p-4">
         {step != null && (
           <View accessibilityLabel="Tiến độ chuyến" className="flex-row gap-2">
@@ -217,38 +246,75 @@ export function HubTripCard({ t }: { t: HubTrip }) {
               address={s.hubAddress}
               href={directionsUrl(s.hubLatitude, s.hubLongitude, s.hubAddress)}
               last={i === t.stops.length - 1}
-              footer={
-                s.arrivedAt ? (
-                  <View className="flex-row items-center gap-2">
-                    {!!s.photoUrl && (
-                      <View className="h-14 w-14 overflow-hidden rounded-xl border border-line">
-                        <Image source={{ uri: s.photoUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                      </View>
-                    )}
-                    <AppText weight="bold" className="text-xs text-leaf-700">
-                      ✓ Đã giao {fmtDateTime(s.arrivedAt)}
-                    </AppText>
-                  </View>
-                ) : t.status === 'IN_TRANSIT' && s.hubId != null ? (
-                  <PhotoConfirm
-                    subtitle={`Chụp thùng hàng tại ${s.hubName || 'hub'}`}
-                    captureLabel="Chụp ảnh hàng tại hub"
-                    confirmLabel={`Đã giao tới ${s.hubName || 'hub'}`}
-                    busy={arrive.isPending && arrive.variables?.hubId === s.hubId}
-                    onConfirm={(photoUrl) =>
-                      arrive.mutate(
-                        { id: t.tripId, hubId: s.hubId as number, photoUrl },
-                        { onSuccess: () => showToast(`Đã ghi nhận giao tới ${s.hubName || 'hub'}.`), onError: (e) => showToast(getErrorMessage(e, 'Thao tác chưa thành công.')) },
-                      )
-                    }
-                  />
-                ) : null
-              }
+              footer={(() => {
+                const prevPending = t.stops.slice(0, i).find((prev) => !prev.arrivedAt || !prev.confirmed)
+                if (s.arrivedAt) {
+                  return (
+                    <View className="flex-row items-center gap-2">
+                      {!!s.photoUrl && (
+                        <View className="h-14 w-14 overflow-hidden rounded-xl border border-line">
+                          <Image source={{ uri: s.photoUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                        </View>
+                      )}
+                      <AppText weight="bold" className={`flex-1 text-xs ${s.confirmed ? 'text-leaf-700' : 'text-amber-700'}`}>
+                        {s.confirmed
+                          ? `✓ Đã giao ${fmtDateTime(s.arrivedAt)} · Admin hub đã xác nhận xong`
+                          : `⏳ Đã giao ${fmtDateTime(s.arrivedAt)} · Chờ admin hub xác nhận hàng xong`}
+                      </AppText>
+                    </View>
+                  )
+                }
+                if (t.status === 'IN_TRANSIT' && s.hubId != null) {
+                  if (prevPending) {
+                    return (
+                      <Notice tone="amber">
+                        Chờ admin xác nhận hàng xong ở {prevPending.hubName || 'hub trước'} mới được giao tới hub này.
+                      </Notice>
+                    )
+                  }
+                  return (
+                    <PhotoConfirm
+                      subtitle={`Chụp thùng hàng tại ${s.hubName || 'hub'}`}
+                      captureLabel="Chụp ảnh hàng tại hub"
+                      confirmLabel={`Đã giao tới ${s.hubName || 'hub'}`}
+                      busy={arrive.isPending && arrive.variables?.hubId === s.hubId}
+                      onConfirm={(photoUrl) =>
+                        arrive.mutate(
+                          { id: t.tripId, hubId: s.hubId as number, photoUrl },
+                          { onSuccess: () => showToast(`Đã ghi nhận giao tới ${s.hubName || 'hub'}.`), onError: (e) => showToast(getErrorMessage(e, 'Thao tác chưa thành công.')) },
+                        )
+                      }
+                    />
+                  )
+                }
+                return null
+              })()}
             />
           ))}
         </View>
 
         {!t.confirmed && t.status === 'OPEN' && <Notice>Kế hoạch dự kiến, chốt sau khi cân hàng.</Notice>}
+        {t.status === 'ACCEPTED' && t.shortageReportedAt && (
+          <View className="flex-row items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3">
+            {!!t.shortagePhotoUrl && (
+              <View className="h-12 w-12 overflow-hidden rounded-lg border border-amber-300">
+                <Image source={{ uri: t.shortagePhotoUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+              </View>
+            )}
+            <View className="min-w-0 flex-1">
+              <AppText weight="extrabold" className="text-xs text-amber-900">
+                Đã báo thiếu hàng tại điểm tập kết · Đang chờ Admin xử lý
+              </AppText>
+              {!!t.shortageNote && <AppText className="mt-0.5 text-[11px] text-amber-800">{t.shortageNote}</AppText>}
+            </View>
+          </View>
+        )}
+        {t.status === 'ACCEPTED' && !t.shortageReportedAt && t.shortageResolution === 'PARTIAL_DEPARTED' && (
+          <Notice>Admin đã chốt chạy theo số thùng thực nhận. Hãy chụp ảnh và bấm Chạy ra hub.</Notice>
+        )}
+        {t.status === 'ACCEPTED' && !t.shortageReportedAt && t.shortageResolution === 'RESTOCKED' && (
+          <Notice>Điểm tập kết đã bù đủ hàng. Hãy kiểm tra, chọn đủ thùng rồi bấm Chạy ra hub.</Notice>
+        )}
         {t.status !== 'DELIVERED' && (
           <Button
             title="Xem bản đồ tuyến"
@@ -272,15 +338,52 @@ export function HubTripCard({ t }: { t: HubTrip }) {
           onSet={(b, loaded) => load.mutate({ orderId: b.orderId, loaded })}
           onClose={() => setChecking(false)}
           action={
-            <Button
-              title={left === 0 ? 'Đủ hàng · chụp ảnh để chạy' : `Còn ${left} thùng, đóng lại`}
-              variant={left === 0 ? 'primary' : 'outline'}
-              disabled={load.isPending}
-              onPress={() => setChecking(false)}
-            />
+            <View className="gap-2">
+              {left > 0 && (
+                <Button
+                  title={`Báo thiếu ${left} thùng tại điểm tập kết`}
+                  variant="outline"
+                  icon={AlertTriangle}
+                  disabled={load.isPending}
+                  onPress={() => setShortageOpen(true)}
+                />
+              )}
+              <Button
+                title={left === 0 ? 'Đủ hàng · chụp ảnh để chạy' : `Còn ${left} thùng, đóng lại`}
+                variant={left === 0 ? 'primary' : 'ghost'}
+                disabled={load.isPending}
+                onPress={() => setChecking(false)}
+              />
+            </View>
           }
         />
       )}
+
+      <IssuePhotoSheet
+        visible={shortageOpen}
+        title="Báo thiếu hàng tại điểm tập kết"
+        description={`Bạn đã nhận ${t.boxLoaded ?? 0}/${t.boxTotal ?? 0} thùng (thiếu ${left} thùng). Chụp ảnh thực tế tại điểm tập kết để Admin chọn Chờ bù hàng hoặc Chốt cho xe chạy sớm (bạn sẽ không bị trừ tiền phần thiếu này).`}
+        noteLabel="Ghi chú tình trạng thiếu hàng *"
+        notePlaceholder="VD: Kho tập kết báo chỉ còn 222/232 thùng, thiếu 10 thùng..."
+        submitLabel="Gửi báo thiếu cho Admin"
+        photoRequired
+        busy={reportShortage.isPending}
+        onClose={() => setShortageOpen(false)}
+        onSubmit={(note, photoUrl) => {
+          if (!photoUrl) return
+          reportShortage.mutate(
+            { id: t.tripId, note, photoUrl },
+            {
+              onSuccess: () => {
+                setShortageOpen(false)
+                setChecking(false)
+                showToast('Đã gửi báo thiếu hàng tại điểm tập kết cho Admin.')
+              },
+              onError: (e) => showToast(getErrorMessage(e, 'Không gửi được báo thiếu hàng.')),
+            },
+          )
+        }}
+      />
     </View>
   )
 }

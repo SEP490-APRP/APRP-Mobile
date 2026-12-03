@@ -6,6 +6,7 @@ import { AppText, Button } from '@/components/ui'
 import type { HubTripBox } from '@/services'
 import { colors } from '@/theme/colors'
 import { absoluteUrl, cn } from '@/utils/helpers'
+import { crateKgAt, formatCrateBreakdown } from '../utils/campaignFormat'
 import { crateNumbers, crateTotals, filterBoxes, isBoxFull, isPackageToken, type CrateFilter } from '../utils/crates'
 import { QrCode } from './QrCode'
 
@@ -141,7 +142,7 @@ export function CrateSheet({
                       </View>
                     </View>
                     <AppText weight="bold" className="text-xs">
-                      {b.crates} × {b.crateKg} kg = {b.crates * b.crateKg} kg
+                      {formatCrateBreakdown(b)}
                     </AppText>
                     <AppText numberOfLines={1} className="text-xs text-ink-subtle">
                       {b.code}
@@ -165,7 +166,7 @@ export function CrateSheet({
                       >
                         {on && <Check size={13} color={colors.white} />}
                         <AppText weight="extrabold" className={cn('text-sm', on ? 'text-white' : 'text-ink-muted')}>
-                          {n}
+                          {n} · {crateKgAt(b, n)}kg
                         </AppText>
                       </Pressable>
                     )
@@ -204,7 +205,7 @@ export function CrateSheet({
             <Pressable className="w-full max-w-sm items-center gap-3 rounded-panel bg-white p-5">
               <QrCode value={traceUrl(zoom.qrCode)} size={260} label={`Mã QR đơn ${zoom.code}`} />
               <AppText weight="extrabold" className="text-center text-base">
-                {zoom.recipientName} · {zoom.crates} × {zoom.crateKg} kg
+                {zoom.recipientName} · {formatCrateBreakdown(zoom)}
               </AppText>
               <AppText className="text-center text-xs text-ink-muted">
                 {zoom.code}

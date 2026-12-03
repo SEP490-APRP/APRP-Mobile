@@ -189,6 +189,15 @@ export function useStartTrip() {
   })
 }
 
+export function useReportTripShortage() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, note, photoUrl }: { id: number; note: string; photoUrl: string }) =>
+      shipperHubTripService.reportShortage(id, note, photoUrl),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] }),
+  })
+}
+
 /** Tài xế đánh dấu thùng đã bốc lên xe: hiện ngay, lưu lần lượt để chạm nhanh không ghi đè nhau */
 export function useLoadBoxes(tripId: number) {
   const qc = useQueryClient()
@@ -226,5 +235,10 @@ export function useShipperPreOrderAction() {
     onSettled: refresh,
   })
   const release = useMutation({ mutationFn: (id: number) => shipperPreOrderService.release(id), onSettled: refresh })
-  return { accept, acceptBatch, deliver, fail, pickup, release }
+  const rejectAtHub = useMutation({
+    mutationFn: ({ id, reason, photoUrl }: { id: number; reason: string; photoUrl?: string }) =>
+      shipperPreOrderService.rejectAtHub(id, reason, photoUrl),
+    onSettled: refresh,
+  })
+  return { accept, acceptBatch, deliver, fail, pickup, release, rejectAtHub }
 }
