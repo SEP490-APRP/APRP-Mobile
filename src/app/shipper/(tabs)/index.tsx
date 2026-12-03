@@ -448,7 +448,7 @@ export default function ShipperHome() {
         title={picked ? `Nhận đơn #${orderIdOf(picked)}?` : 'Nhận đơn'}
         subtitle="Sau khi nhận, đến nhà vườn lấy hàng rồi giao cho khách"
         footer={
-          <>
+          <View className="flex-row gap-3">
             <Button
               title="Để sau"
               variant="outline"
@@ -457,17 +457,17 @@ export default function ShipperHome() {
               className="min-h-[48px] flex-1"
             />
             {reserve.missing > 0 ? (
-              <Button title="Nạp ví" variant="primary" onPress={() => setTopupOpen(true)} className="min-h-[48px] flex-1" />
+              <Button title="Nạp ví" variant="primary" onPress={() => setTopupOpen(true)} className="min-h-[48px] flex-[1.4]" />
             ) : (
               <Button
                 title={reserve.required > 0 ? 'Ký quỹ và nhận' : 'Nhận đơn'}
                 loading={accept.isPending}
                 disabled={wallet.isPending && reserve.required > 0}
                 onPress={confirmAccept}
-                className="min-h-[48px] flex-1"
+                className="min-h-[48px] flex-[1.4]"
               />
             )}
-          </>
+          </View>
         }
       >
         {picked && (

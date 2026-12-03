@@ -1,10 +1,10 @@
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
-import { ArrowRight, CheckCircle2, Gift, RotateCcw, SlidersHorizontal } from 'lucide-react-native'
+import { ArrowRight, ArrowUpDown, Check, CheckCircle2, Gift, RotateCcw, SlidersHorizontal, X } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
-import { FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, EmptyState, ErrorState } from '@/components/ui'
+import { AppText, BottomSheet, Button, EmptyState, ErrorState } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import { useAddProductToCart } from '@/features/cart'
 import {
@@ -37,10 +37,13 @@ export default function CombosScreen() {
   const [kind, setKind] = useState<ComboFilterKind>('ALL')
   const [price, setPrice] = useState<ComboPrice>('all')
   const [sort, setSort] = useState<ComboSort>('featured')
+  const [filterSheet, setFilterSheet] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
   const list = useMemo(() => filterCombos(cards.data ?? [], { kind, price, sort }), [cards.data, kind, price, sort])
-  const filtered = kind !== 'ALL' || price !== 'all'
+  const filtered = kind !== 'ALL' || price !== 'all' || sort !== 'featured'
+  const activePriceLabel = price !== 'all' ? COMBO_PRICES.find((p) => p.id === price)?.label : undefined
+  const activeSortLabel = COMBO_SORTS.find((s) => s.id === sort)?.label ?? 'Nổi bật'
 
   const refresh = async () => {
     setRefreshing(true)
@@ -79,25 +82,71 @@ export default function CombosScreen() {
         </View>
       </View>
 
-      <ChipRow items={COMBO_KINDS} value={kind} onChange={setKind} />
-      <ChipRow items={COMBO_PRICES} value={price} onChange={setPrice} small />
-      <ChipRow items={COMBO_SORTS} value={sort} onChange={setSort} small />
+      {/* Segmented control: Loại gói */}
+      <View className="flex-row rounded-2xl border border-line bg-white p-1">
+        {COMBO_KINDS.map((it) => {
+          const active = it.id === kind
+          return (
+            <Pressable
+              key={it.id}
+              onPress={() => setKind(it.id)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              className={cn(
+                'h-10 flex-1 items-center justify-center rounded-xl',
+                active ? 'bg-leaf-700' : 'bg-transparent active:bg-paper',
+              )}
+            >
+              <AppText weight="bold" className={cn('text-sm', active ? 'text-white' : 'text-ink-muted')}>
+                {it.label}
+              </AppText>
+            </Pressable>
+          )
+        })}
+      </View>
 
-      <View className="flex-row items-center justify-between">
-        <AppText className="text-sm text-ink-muted">
+      {/* Thanh công cụ gọn: số lượng + chip gỡ nhanh + nút Bộ lọc & Sắp xếp */}
+      <View className="flex-row flex-wrap items-center gap-2">
+        <AppText className="mr-auto text-sm text-ink-muted">
           <AppText weight="bold" className="text-sm text-ink">
             {cards.isPending ? '…' : list.length}
           </AppText>{' '}
           gói đang bán
         </AppText>
-        {filtered && (
-          <Pressable onPress={reset} accessibilityRole="button" hitSlop={8} className="flex-row items-center gap-1">
-            <RotateCcw size={13} color={colors.sale} />
-            <AppText weight="bold" className="text-xs text-sale">
-              Xoá lọc
+
+        {!!activePriceLabel && (
+          <Pressable
+            onPress={() => setPrice('all')}
+            accessibilityRole="button"
+            accessibilityLabel={`Bỏ lọc giá ${activePriceLabel}`}
+            className="h-8 flex-row items-center gap-1 rounded-full border border-leaf-300 bg-leaf-50 pl-2.5 pr-2"
+          >
+            <AppText weight="bold" className="text-xs text-leaf-800">
+              {activePriceLabel}
             </AppText>
+            <X size={13} color={colors.leaf800} />
           </Pressable>
         )}
+
+        <Pressable
+          onPress={() => setFilterSheet(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Lọc giá và sắp xếp"
+          className={cn(
+            'h-9 flex-row items-center gap-1.5 rounded-xl border px-3',
+            price !== 'all' || sort !== 'featured'
+              ? 'border-leaf-700 bg-leaf-50'
+              : 'border-line bg-white active:bg-paper',
+          )}
+        >
+          <ArrowUpDown size={14} color={price !== 'all' || sort !== 'featured' ? colors.leaf700 : colors.inkMuted} />
+          <AppText
+            weight="semibold"
+            className={cn('text-xs', price !== 'all' || sort !== 'featured' ? 'text-leaf-800' : 'text-ink')}
+          >
+            {sort !== 'featured' ? activeSortLabel : 'Lọc & Sắp xếp'}
+          </AppText>
+        </Pressable>
       </View>
     </View>
   )
@@ -190,46 +239,88 @@ export default function CombosScreen() {
           />
         )}
       />
-    </SafeAreaView>
-  )
-}
-
-function ChipRow<T extends string>({
-  items,
-  value,
-  onChange,
-  small,
-}: {
-  items: { id: T; label: string }[]
-  value: T
-  onChange: (v: T) => void
-  small?: boolean
-}) {
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-      {items.map((it) => {
-        const active = it.id === value
-        return (
-          <Pressable
-            key={it.id}
-            onPress={() => onChange(it.id)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            className={cn(
-              'items-center justify-center rounded-full border px-4',
-              small ? 'h-8' : 'h-10',
-              active ? 'border-leaf-700 bg-leaf-700' : 'border-line bg-white',
-            )}
-          >
-            <AppText
-              weight="semibold"
-              className={cn(small ? 'text-xs' : 'text-sm', active ? 'text-white' : 'text-ink-muted')}
-            >
-              {it.label}
+      <BottomSheet
+        visible={filterSheet}
+        onClose={() => setFilterSheet(false)}
+        title="Lọc & Sắp xếp"
+        footer={
+          <View className="flex-row gap-3">
+            <Button
+              title="Đặt lại"
+              variant="outline"
+              disabled={!filtered}
+              onPress={() => {
+                reset()
+                setFilterSheet(false)
+              }}
+              className="min-h-[46px] flex-1"
+            />
+            <Button
+              title={`Xem ${list.length} gói`}
+              onPress={() => setFilterSheet(false)}
+              className="min-h-[46px] flex-[1.5]"
+            />
+          </View>
+        }
+      >
+        <View className="gap-5 pb-2">
+          <View className="gap-2.5">
+            <AppText weight="bold" className="text-sm text-ink">
+              Mức giá
             </AppText>
-          </Pressable>
-        )
-      })}
-    </ScrollView>
+            <View className="flex-row flex-wrap gap-2">
+              {COMBO_PRICES.map((it) => {
+                const active = it.id === price
+                return (
+                  <Pressable
+                    key={it.id}
+                    onPress={() => setPrice(it.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    className={cn(
+                      'h-9 flex-row items-center gap-1.5 rounded-xl border px-3.5',
+                      active ? 'border-leaf-700 bg-leaf-50' : 'border-line bg-white active:bg-paper',
+                    )}
+                  >
+                    {active && <Check size={14} color={colors.leaf700} />}
+                    <AppText weight="semibold" className={cn('text-xs', active ? 'text-leaf-800' : 'text-ink-muted')}>
+                      {it.label}
+                    </AppText>
+                  </Pressable>
+                )
+              })}
+            </View>
+          </View>
+
+          <View className="gap-2.5">
+            <AppText weight="bold" className="text-sm text-ink">
+              Sắp xếp theo
+            </AppText>
+            <View className="gap-2">
+              {COMBO_SORTS.map((it) => {
+                const active = it.id === sort
+                return (
+                  <Pressable
+                    key={it.id}
+                    onPress={() => setSort(it.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    className={cn(
+                      'h-11 flex-row items-center justify-between rounded-xl border px-3.5',
+                      active ? 'border-leaf-700 bg-leaf-50' : 'border-line bg-white active:bg-paper',
+                    )}
+                  >
+                    <AppText weight={active ? 'bold' : 'medium'} className={cn('text-sm', active ? 'text-leaf-800' : 'text-ink')}>
+                      {it.label}
+                    </AppText>
+                    {active && <Check size={16} color={colors.leaf700} />}
+                  </Pressable>
+                )
+              })}
+            </View>
+          </View>
+        </View>
+      </BottomSheet>
+    </SafeAreaView>
   )
 }

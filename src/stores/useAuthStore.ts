@@ -2,6 +2,7 @@ import * as Crypto from 'expo-crypto'
 import { create } from 'zustand'
 import { persist, type PersistStorage } from 'zustand/middleware'
 import { authEvents } from '@/lib/authEvents'
+import { queryClient } from '@/lib/queryClient'
 import { setTokenGetter } from '@/services/api/axiosInstance'
 import type { AuthUser, SessionUser, UserRole } from '@/types'
 import { STORAGE_KEYS } from '@/utils/constants'
@@ -91,6 +92,7 @@ export const useAuthStore = create<AuthState>()(
       token: null,
       hasHydrated: false,
       login: (next, nextToken) => {
+        queryClient.clear()
         const token = nextToken ?? null
         const user = { ...next, id: next.id != null ? String(next.id) : Crypto.randomUUID() }
         set({ user, token })
@@ -102,6 +104,7 @@ export const useAuthStore = create<AuthState>()(
         unregisterPushNotificationsAsync().catch((err) => {
           console.warn('[AuthStore] Push token unregister error on logout:', err)
         })
+        queryClient.clear()
         set({ user: null, token: null })
       },
       setUser: (user) => set({ user }),

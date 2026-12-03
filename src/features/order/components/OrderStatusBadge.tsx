@@ -4,7 +4,7 @@ import { cn } from '@/utils/helpers'
 import { orderStatusLabel, orderStatusTone, type StatusTone } from '../utils/orderStatus'
 
 const TONE: Record<StatusTone, { box: string; text: string }> = {
-  leaf: { box: 'border-emerald-200 bg-emerald-50', text: 'text-emerald-700' },
+  leaf: { box: 'border-leaf-200 bg-leaf-50', text: 'text-leaf-700' },
   blue: { box: 'border-blue-200 bg-blue-50', text: 'text-blue-700' },
   amber: { box: 'border-amber-300 bg-amber-50', text: 'text-amber-700' },
   rose: { box: 'border-rose-200 bg-rose-50', text: 'text-rose-700' },
