@@ -1,16 +1,21 @@
-import type { VoucherCreateRequest, VoucherResponse, VoucherType } from '@/services/voucher.types'
+import type { VoucherCreateRequest, VoucherResponse, VoucherTarget, VoucherType } from '@/services/voucher.types'
 import { addDays } from './productForm'
 
 /** Mã giảm giá của gian hàng, chuyển từ pages/farmer/Vouchers.tsx. */
 export const VOUCHER_TYPE_OPTIONS: readonly { value: VoucherType; label: string }[] = [
   { value: 'FIXED_AMOUNT', label: 'Giảm số tiền' },
   { value: 'PERCENTAGE', label: 'Giảm theo %' },
-  { value: 'FREE_SHIPPING', label: 'Miễn phí ship' },
+]
+
+export const VOUCHER_TARGET_OPTIONS: readonly { value: VoucherTarget; label: string }[] = [
+  { value: 'ORDER', label: 'Tiền hàng' },
+  { value: 'SHIPPING', label: 'Phí vận chuyển' },
 ]
 
 export interface VoucherFormValues {
   code: string
   type: VoucherType
+  target: VoucherTarget
   discountValue: string
   maxDiscount: string
   minOrderValue: string
@@ -26,6 +31,7 @@ export function emptyVoucherForm(now = new Date()): VoucherFormValues {
   return {
     code: '',
     type: 'FIXED_AMOUNT',
+    target: 'ORDER',
     discountValue: '10000',
     maxDiscount: '',
     minOrderValue: '50000',
@@ -34,6 +40,41 @@ export function emptyVoucherForm(now = new Date()): VoucherFormValues {
     expiryDate: addDays(30, now),
     isPublic: true,
   }
+}
+
+export interface ShopRevenueEstimate {
+  minOrder: number
+  discount: number
+  appliedDiscount: number
+  shopReceive: number
+  receivePercent: number
+  status: 'NORMAL' | 'HIGH_DISCOUNT' | 'ZERO'
+}
+
+/** Dự toán doanh thu thực nhận của Shop trên đơn tối thiểu (trước 10% hoa hồng sàn). */
+export function estimateShopVoucherRevenue(v: VoucherFormValues): ShopRevenueEstimate {
+  const minOrder = Number(v.minOrderValue) || 0
+  const val = Number(v.discountValue) || 0
+  const maxD = Number(v.maxDiscount) || 0
+  let discount = val
+
+  if (v.type === 'PERCENTAGE') {
+    const rawDisc = minOrder * (val / 100)
+    discount = maxD > 0 ? Math.min(rawDisc, maxD) : rawDisc
+  }
+
+  const appliedDiscount = minOrder > 0 ? Math.min(minOrder, discount) : discount
+  const shopReceive = Math.max(0, minOrder - appliedDiscount)
+  const receivePercent = minOrder > 0 ? Math.round((shopReceive / minOrder) * 100) : 0
+
+  let status: ShopRevenueEstimate['status'] = 'NORMAL'
+  if (minOrder > 0 && discount >= minOrder) {
+    status = 'ZERO'
+  } else if (minOrder > 0 && appliedDiscount / minOrder >= 0.5) {
+    status = 'HIGH_DISCOUNT'
+  }
+
+  return { minOrder, discount, appliedDiscount, shopReceive, receivePercent, status }
 }
 
 /** Mã chỉ gồm chữ in hoa và số, như GIAM20K. */
@@ -70,12 +111,11 @@ export function validateVoucher(v: VoucherFormValues, today = addDays(0)): Vouch
 }
 
 export function toVoucherRequest(v: VoucherFormValues): VoucherCreateRequest {
-  const freeShip = v.type === 'FREE_SHIPPING'
   return {
     voucherCode: v.code,
     voucherType: v.type,
     voucherScope: 'SHOP',
-    voucherTarget: freeShip ? 'SHIPPING' : 'ORDER',
+    voucherTarget: v.target,
     discountValue: Number(v.discountValue),
     maxDiscount: v.type === 'PERCENTAGE' && v.maxDiscount ? Number(v.maxDiscount) : undefined,
     minOrderValue: Number(v.minOrderValue || 0),
