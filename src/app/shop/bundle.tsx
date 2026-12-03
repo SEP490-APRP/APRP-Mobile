@@ -20,11 +20,13 @@ import {
   BUNDLE_LABEL,
   BUNDLE_NAME_MAX,
   BundleItemsEditor,
+  COMBO_REGION_OPTIONS,
   COMBO_TYPE_OPTIONS,
   bundleItemsFrom,
   bundleSaving,
   digitsOnly,
   emptyBundleForm,
+  formatComboRegionLabel,
   ImageSourceSheet,
   isBundleKind,
   marketValue,
@@ -131,7 +133,7 @@ export default function ShopBundleEditor() {
         productType: kind,
         mealType: isCombo ? values.mealType : undefined,
         categoryName: isCombo ? 'Combo món ăn tiện lợi' : 'Hộp mù nông sản',
-        origin: values.region || 'Đà Lạt & Lâm Đồng',
+        origin: formatComboRegionLabel(values.region) || 'Miền Trung',
         includedItems: items.map((it) => it.productName),
         currentDescription: values.description || undefined,
       },
@@ -301,11 +303,15 @@ export default function ShopBundleEditor() {
                 value={values.type}
                 onChange={(type) => change({ type })}
               />
-              <TextField
-                label="Vùng xuất xứ"
+              <ChoiceChips
+                label="Vùng miền xuất xứ"
+                options={
+                  values.region && !COMBO_REGION_OPTIONS.some((opt) => opt.value === values.region)
+                    ? [{ value: values.region, label: formatComboRegionLabel(values.region) }, ...COMBO_REGION_OPTIONS]
+                    : COMBO_REGION_OPTIONS
+                }
                 value={values.region}
-                onChangeText={(region) => change({ region })}
-                placeholder="Đà Lạt & Lâm Đồng"
+                onChange={(region) => change({ region })}
               />
             </>
           ) : (
@@ -324,11 +330,6 @@ export default function ShopBundleEditor() {
             totalQuantity={total}
             previous={detail.data?.previous}
             error={errors.items}
-            lockedNote={
-              !isCombo && id
-                ? 'Hệ thống chưa cho đổi nông sản của túi mù đã đăng. Muốn đổi, hãy tạo túi mới.'
-                : undefined
-            }
             onAdd={() => setPicker(true)}
             onChangeQty={(pid, q) =>
               q >= 1 && editItems((prev) => prev.map((it) => (it.productId === pid ? { ...it, quantity: q } : it)))

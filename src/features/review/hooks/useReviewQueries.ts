@@ -6,6 +6,15 @@ export const reviewKeys = {
   all: ['reviews'] as const,
   product: (productId: number) => [...reviewKeys.all, 'product', productId] as const,
   shop: (shopId: number) => [...reviewKeys.all, 'shop', shopId] as const,
+  my: () => [...reviewKeys.all, 'my'] as const,
+}
+
+export function useMyReviews(enabled = true) {
+  return useQuery({
+    queryKey: reviewKeys.my(),
+    queryFn: async () => (await reviewService.getMyReviews()).result ?? [],
+    enabled,
+  })
 }
 
 export function useProductReviews(productId: number | undefined) {
