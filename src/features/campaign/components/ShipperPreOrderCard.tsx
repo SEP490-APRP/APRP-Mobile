@@ -8,7 +8,7 @@ import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { getErrorMessage } from '@/utils/errors'
 import { cn } from '@/utils/helpers'
-import { directionsUrl, fmtDateTime, formatVnd } from '../utils/campaignFormat'
+import { directionsUrl, fmtDateTime, formatCrateBreakdown, formatVnd } from '../utils/campaignFormat'
 import { Pill } from './CampaignBits'
 
 const PRIORITY: Record<PriorityLevel, { label: string; tone: 'rose' | 'amber' | 'leaf' }> = {
@@ -69,7 +69,7 @@ export function ShipperPreOrderCard({ o, action, hideHub = false }: { o: PreOrde
       )}
       <View className="gap-1 rounded-2xl bg-paper px-3 py-2">
         <AppText weight="semibold" className="text-xs">
-          {o.crateQuantity} thùng × {o.crateKg} kg
+          {formatCrateBreakdown(o)} ({o.totalKg} kg)
         </AppText>
         <View className="flex-row items-center gap-1">
           <Clock size={12} color={colors.inkSubtle} />

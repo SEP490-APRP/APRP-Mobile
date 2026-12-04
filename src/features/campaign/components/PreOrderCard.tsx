@@ -5,7 +5,7 @@ import { AppText, Button } from '@/components/ui'
 import type { PreOrderResponse } from '@/services'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
-import { fmtDateTime, formatVnd, PRE_ORDER_STATUS, PRE_ORDER_STEPS, readyLabel } from '../utils/campaignFormat'
+import { fmtDateTime, formatCrateBreakdown, formatVnd, PRE_ORDER_STATUS, PRE_ORDER_STEPS, readyLabel } from '../utils/campaignFormat'
 import { Notice, Pill } from './CampaignBits'
 
 /** Thẻ đơn đặt trước chiến dịch (PreOrderCard bản web) */
@@ -63,7 +63,7 @@ export function PreOrderCard({
         <View className="flex-row items-start justify-between gap-3">
           <View className="flex-1 gap-0.5">
             <AppText weight="bold" className="text-sm">
-              {p.crateQuantity} thùng × {p.crateKg} kg · tổng {p.totalKg} kg
+              {formatCrateBreakdown(p)} · tổng {p.totalKg} kg
             </AppText>
             <AppText className="text-xs text-ink-muted">
               {formatVnd(p.unitPrice)}/kg ·{' '}

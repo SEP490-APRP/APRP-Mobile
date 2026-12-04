@@ -122,9 +122,9 @@ export function useDeliveryAction() {
       proof?: DeliveryProof
       coords?: { latitude: number; longitude: number } | null
     }) => {
-      if (action === 'pickup') return shipperService.pickupOrder(orderId)
       const urls = await shipperService.uploadProofImages(proof?.photos ?? [])
       if (urls.length === 0) throw new Error('Không tải được ảnh lên. Vui lòng thử lại.')
+      if (action === 'pickup') return shipperService.pickupOrder(orderId, urls, coords)
       if (action === 'deliver') return shipperService.deliverOrder(orderId, urls, coords)
       if (action === 'return_shop') return shipperService.returnOrderToShop(orderId, urls, coords)
       return shipperService.failOrder(orderId, {
@@ -132,6 +132,8 @@ export function useDeliveryAction() {
         note: proof?.note?.trim() || undefined,
         callAttempts: proof?.callAttempts ?? 0,
         proofImageUrls: urls,
+        latitude: coords?.latitude,
+        longitude: coords?.longitude,
       })
     },
     onSettled: () => {

@@ -35,13 +35,8 @@ export default function ShipperWallet() {
 
   const allTxs = tx.data?.content ?? []
   const compactTxs = useMemo(() => {
-    const releasedOrderIds = new Set(
-      allTxs.filter((t) => t.type === 'COD_RESERVE_RELEASED' && t.orderId != null).map((t) => t.orderId!),
-    )
     return allTxs.filter((t) => {
       if (t.hold) return false
-      if (t.type === 'COD_RESERVE_RELEASED') return false
-      if (t.type === 'COD_RESERVED' && t.orderId != null && releasedOrderIds.has(t.orderId)) return false
       return true
     })
   }, [allTxs])

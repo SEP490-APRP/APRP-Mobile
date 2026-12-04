@@ -2,9 +2,9 @@ import { router } from 'expo-router'
 import { CircleCheck, CircleX, Navigation, PackageCheck, Phone } from 'lucide-react-native'
 import { useState } from 'react'
 import { Alert, Linking, Platform, View } from 'react-native'
-import { AppText, Button, ConfirmDialog } from '@/components/ui'
+import { AppText, Button } from '@/components/ui'
 import { PickupCodeTag } from '@/features/order/components/PickupCodeTag'
-import { orderIdOf, pickupCode } from '@/features/order/utils/orderStatus'
+import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { money } from '@/features/product'
 import { useUiStore } from '@/stores'
 import type { OrderResponse } from '@/types/order.types'
@@ -77,7 +77,7 @@ export function ShipperDeliveryActions({
         orderId: id,
         action,
         proof,
-        coords: action === 'deliver' || action === 'return_shop' ? actionCoords : undefined,
+        coords: actionCoords,
       },
       {
         onSuccess: () => {
@@ -130,16 +130,10 @@ export function ShipperDeliveryActions({
   }
 
   const cod = codToCollect(order)
-  const askMessage = (() => {
-    if (ask === 'pickup') {
-      return `Kiểm tra mã trên túi hàng trùng ${pickupCode(id)}, rồi bấm khi đã nhận đủ hàng của ${order.shopName || 'nhà vườn'}.`
-    }
-    return undefined
-  })()
 
   return (
     <View className="gap-2.5">
-      {!picked && <PickupCodeTag orderId={id} variant="shipper" />}
+      {!picked && !returning && <PickupCodeTag orderId={id} variant="shipper" />}
 
       {showQuickContact && (Boolean(contactPhone) || Boolean(dirUrl)) && (
         <View className="flex-row gap-2">
@@ -214,7 +208,7 @@ export function ShipperDeliveryActions({
       )}
 
       <DeliveryResultSheet
-        visible={ask != null && ask !== 'pickup'}
+        visible={ask != null}
         orderId={id}
         failed={ask === 'fail'}
         codAmount={cod}
@@ -223,17 +217,6 @@ export function ShipperDeliveryActions({
         loading={act.isPending}
         onSubmit={(proof) => run(proof)}
         onClose={() => setAsk(null)}
-      />
-
-      <ConfirmDialog
-        visible={ask === 'pickup'}
-        title={ASK.pickup.title}
-        message={askMessage}
-        confirmLabel={ASK.pickup.confirm}
-        cancelLabel="Chưa"
-        loading={act.isPending}
-        onConfirm={() => run()}
-        onCancel={() => setAsk(null)}
       />
     </View>
   )

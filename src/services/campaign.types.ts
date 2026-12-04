@@ -232,6 +232,7 @@ export interface PreOrderResponse {
   crateSize: CrateSize
   crateKg: number
   crateQuantity: number
+  crateWeights?: number[] | null
   totalKg: number
   unitPrice: number
   totalAmount: number
@@ -388,6 +389,10 @@ export interface HubTripStop {
   arrivedAt?: string | null
   /** Ảnh tài xế chụp hàng giao tại hub này */
   photoUrl?: string | null
+  confirmed?: boolean | null
+  depositShare?: number | null
+  penaltyDeducted?: number | null
+  depositReleasedAt?: string | null
 }
 
 /** Câu chuyện hàng tại điểm tập kết (kg) */
@@ -426,6 +431,7 @@ export interface HubTripBox {
   hubName?: string | null
   crateKg: number
   crates: number
+  crateWeights?: number[] | null
   loaded: number[]
   /** Mã tem của đơn, chỉ có khi chuyến đã có tài xế */
   qrCode?: string | null
@@ -458,7 +464,16 @@ export interface HubTrip {
   feeAmount: number
   netAmount: number
   serviceFeeRate: number
+  requiredDeposit?: number
+  depositAmount?: number
+  penaltyAmount?: number
+  depositReleasedAmount?: number
+  depositReleasedAt?: string | null
   paidAt?: string | null
+  shortageNote?: string | null
+  shortagePhotoUrl?: string | null
+  shortageReportedAt?: string | null
+  shortageResolution?: string | null
   driverId?: number | null
   driverName?: string | null
   driverPhone?: string | null

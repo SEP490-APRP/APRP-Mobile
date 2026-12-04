@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   mealPlanService,
   type PlanGenerateRequest,
+  type PlanPreCheckRequest,
   type PlanStatus,
   type PlanCopilotChatRequest,
   type PlanCopilotApplyRequest,
@@ -35,6 +36,15 @@ export function usePlanDetail(id: number | null) {
       return res.result ?? null
     },
     enabled: !!id,
+  })
+}
+
+export function usePreCheckPlan() {
+  return useMutation({
+    mutationFn: async (req: PlanPreCheckRequest) => {
+      const res = await mealPlanService.preCheckPlan(req)
+      return res.result
+    },
   })
 }
 

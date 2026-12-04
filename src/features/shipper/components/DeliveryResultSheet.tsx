@@ -91,22 +91,27 @@ export function DeliveryResultSheet({
   }
 
   const isReturnShop = stage === 'return_shop'
+  const isPickupSuccess = !failed && stage === 'pickup'
   const isPickupFail = failed && stage === 'pickup'
   const title = failed
     ? isPickupFail
-      ? `Không lấy được hàng tại vườn · #${orderId}`
+      ? `Không lấy được hàng tại Farmer · #${orderId}`
       : `Báo giao thất bại · #${orderId}`
-    : isReturnShop
-      ? `Trả hàng hoàn về Shop · #${orderId}`
-      : `Xác nhận đã giao · #${orderId}`
+    : isPickupSuccess
+      ? `Đối soát & lấy hàng · #${orderId}`
+      : isReturnShop
+        ? `Trả hàng hoàn về Farmer · #${orderId}`
+        : `Xác nhận đã giao · #${orderId}`
 
   const subtitle = isPickupFail
     ? 'Đơn sẽ bị huỷ giao và hoàn tiền cho khách (nếu đã thanh toán)'
     : failed
-      ? 'Đơn sẽ chuyển hoàn hàng về nhà vườn'
-      : isReturnShop
-        ? 'Chụp ảnh bàn giao lại kiện hàng cho nhà vườn'
-        : 'Chụp ảnh hàng tại nhà khách hoặc lúc khách nhận'
+      ? 'Đơn sẽ chuyển hoàn hàng về Farmer'
+      : isPickupSuccess
+        ? `Kiểm tra mã trên túi hàng trùng #${orderId}, rồi chụp ảnh lấy hàng`
+        : isReturnShop
+          ? 'Chụp ảnh bàn giao lại kiện hàng cho Farmer'
+          : 'Chụp ảnh hàng tại nhà khách hoặc lúc khách nhận'
 
   return (
     <>
@@ -119,7 +124,17 @@ export function DeliveryResultSheet({
           <View className="flex-row gap-2.5">
             <Button title="Huỷ" variant="outline" disabled={loading} onPress={onClose} className="min-h-[48px] flex-1" />
             <Button
-              title={isPickupFail ? 'Báo không lấy được' : failed ? 'Báo thất bại' : isReturnShop ? 'Đã trả hàng' : 'Đã giao'}
+              title={
+                isPickupFail
+                  ? 'Báo không lấy được'
+                  : failed
+                    ? 'Báo thất bại'
+                    : isPickupSuccess
+                      ? 'Mã trùng, đã lấy hàng'
+                      : isReturnShop
+                        ? 'Đã trả hàng'
+                        : 'Đã giao'
+              }
               variant={failed ? 'danger' : 'primary'}
               loading={loading}
               onPress={submit}
@@ -130,7 +145,7 @@ export function DeliveryResultSheet({
         }
       >
       <View className="gap-4">
-        {!failed && !isReturnShop && (
+        {!failed && stage === 'delivery' && (
           isCod ? (
             <View className="rounded-2xl border border-amber-300 bg-amber-50 p-4">
               <View className="flex-row items-center justify-between">

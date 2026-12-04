@@ -703,13 +703,20 @@ function TripHubStopActions({
 }) {
   if (stop.arrivedAt) {
     return (
-      <AppText weight="bold" className="text-xs text-leaf-700">
-        ✓ Đã giao tới {stop.hubName || 'hub'} lúc {fmtDateTime(stop.arrivedAt)}
+      <AppText weight="bold" className={`text-xs ${stop.confirmed ? 'text-leaf-700' : 'text-amber-700'}`}>
+        {stop.confirmed
+          ? `✓ Đã giao tới ${stop.hubName || 'hub'} lúc ${fmtDateTime(stop.arrivedAt)} · Admin đã xác nhận xong`
+          : `⏳ Đã giao tới ${stop.hubName || 'hub'} lúc ${fmtDateTime(stop.arrivedAt)} · Chờ admin xác nhận hàng xong`}
       </AppText>
     )
   }
   if (trip.status !== 'IN_TRANSIT' || stop.hubId == null) {
     return <Notice>Chưa tới chặng giao hub (cần lấy hàng & bấm Chạy ra hub tại điểm tập kết trước).</Notice>
+  }
+  const idx = trip.stops.findIndex((s) => s.hubId === stop.hubId)
+  const prevPending = (idx >= 0 ? trip.stops.slice(0, idx) : trip.stops).find((prev) => !prev.arrivedAt || !prev.confirmed)
+  if (prevPending) {
+    return <Notice>Chờ admin xác nhận hàng xong tại {prevPending.hubName || 'hub trước'} mới được giao tới hub này.</Notice>
   }
   return (
     <PhotoConfirm

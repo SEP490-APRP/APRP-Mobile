@@ -84,4 +84,6 @@ export interface AdminReturnDecisionRequest {
 export interface ShipperReturnActionRequest {
   note?: string
   proofImageUrl?: string
+  latitude?: number
+  longitude?: number
 }
