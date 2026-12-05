@@ -9,6 +9,7 @@ export function ConfirmDialog({
   message,
   confirmLabel = 'Xác nhận',
   cancelLabel = 'Huỷ',
+  hideCancel = false,
   destructive = false,
   loading = false,
   onConfirm,
@@ -19,6 +20,7 @@ export function ConfirmDialog({
   message?: string
   confirmLabel?: string
   cancelLabel?: string
+  hideCancel?: boolean
   destructive?: boolean
   loading?: boolean
   onConfirm: () => void
@@ -34,7 +36,7 @@ export function ConfirmDialog({
           </AppText>
           {!!message && <AppText className="text-sm leading-relaxed text-ink-muted">{message}</AppText>}
           <View className="mt-3 flex-row gap-3">
-            <Button title={cancelLabel} variant="outline" onPress={onCancel} className="flex-1" />
+            {!hideCancel && <Button title={cancelLabel} variant="outline" onPress={onCancel} className="flex-1" />}
             <Button
               title={confirmLabel}
               loading={loading}

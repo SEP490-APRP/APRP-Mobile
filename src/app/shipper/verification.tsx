@@ -1,5 +1,4 @@
 import { Image } from 'expo-image'
-import * as ImagePicker from 'expo-image-picker'
 import { router } from 'expo-router'
 import {
   Camera,
@@ -11,11 +10,12 @@ import {
   XCircle,
 } from 'lucide-react-native'
 import { useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, CapNongLoading, ErrorState } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import { useMyProfile, useUpdateProfile } from '@/features/profile'
+import { ImageSourceSheet, usePickProductImage, type ImageSource } from '@/features/shop'
 import { uploadService } from '@/services/upload.service'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
@@ -24,12 +24,14 @@ import { cn } from '@/utils/helpers'
 export default function ShipperVerificationScreen() {
   const profile = useMyProfile()
   const update = useUpdateProfile()
+  const pickProductImage = usePickProductImage()
   const showToast = useUiStore((s) => s.showToast)
 
   const [licenseImg, setLicenseImg] = useState<string | null>(null)
   const [vehicleDocImg, setVehicleDocImg] = useState<string | null>(null)
   const [uploadingLicense, setUploadingLicense] = useState(false)
   const [uploadingVehicleDoc, setUploadingVehicleDoc] = useState(false)
+  const [pickerTarget, setPickerTarget] = useState<'license' | 'vehicleDoc' | null>(null)
 
   const p = profile.data
 
@@ -37,20 +39,11 @@ export default function ShipperVerificationScreen() {
   const currentLicense = licenseImg ?? p?.licenseImageUrl ?? null
   const currentVehicleDoc = vehicleDocImg ?? p?.vehicleDocImageUrl ?? null
 
-  const pickDocument = async (kind: 'license' | 'vehicleDoc') => {
+  const pickDocument = async (kind: 'license' | 'vehicleDoc', source: ImageSource) => {
+    setPickerTarget(null)
     try {
-      const res = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        quality: 0.8,
-      })
-      if (res.canceled || !res.assets[0]) return
-      const asset = res.assets[0]
-      const file = {
-        uri: asset.uri,
-        name: asset.fileName ?? `${kind}-${Date.now()}.jpg`,
-        type: asset.mimeType ?? 'image/jpeg',
-      }
+      const file = await pickProductImage(source, [16, 10])
+      if (!file) return
 
       if (kind === 'license') {
         setUploadingLicense(true)
@@ -72,13 +65,13 @@ export default function ShipperVerificationScreen() {
     } catch {
       setUploadingLicense(false)
       setUploadingVehicleDoc(false)
-      Alert.alert('Lỗi tải ảnh', 'Không thể tải ảnh giấy tờ lên, vui lòng thử lại.')
+      showToast('Không thể tải ảnh giấy tờ lên, vui lòng thử lại.')
     }
   }
 
   const handleSaveDocuments = () => {
     if (!currentLicense && !currentVehicleDoc) {
-      Alert.alert('Chưa có ảnh', 'Vui lòng tải lên ít nhất một loại giấy tờ để gửi xác minh.')
+      showToast('Vui lòng tải lên ít nhất một loại giấy tờ để gửi xác minh.')
       return
     }
 
@@ -93,7 +86,7 @@ export default function ShipperVerificationScreen() {
           router.back()
         },
         onError: () => {
-          Alert.alert('Thất bại', 'Không thể cập nhật giấy tờ xác minh, vui lòng thử lại sau.')
+          showToast('Không thể cập nhật giấy tờ xác minh, vui lòng thử lại sau.')
         },
       },
     )
@@ -207,9 +200,9 @@ export default function ShipperVerificationScreen() {
           </AppText>
 
           <Pressable
-            onPress={() => void pickDocument('license')}
+            onPress={() => setPickerTarget('license')}
             disabled={uploadingLicense}
-            className="mt-2 min-h-[160px] items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-slate-50 active:bg-slate-100"
+            className="mt-2 min-h-[160px] items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-paper active:bg-leaf-50"
           >
             {uploadingLicense ? (
               <View className="items-center gap-2">
@@ -262,9 +255,9 @@ export default function ShipperVerificationScreen() {
           </AppText>
 
           <Pressable
-            onPress={() => void pickDocument('vehicleDoc')}
+            onPress={() => setPickerTarget('vehicleDoc')}
             disabled={uploadingVehicleDoc}
-            className="mt-2 min-h-[160px] items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-slate-50 active:bg-slate-100"
+            className="mt-2 min-h-[160px] items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-paper active:bg-leaf-50"
           >
             {uploadingVehicleDoc ? (
               <View className="items-center gap-2">
@@ -304,6 +297,14 @@ export default function ShipperVerificationScreen() {
           className="min-h-[48px] mt-2"
         />
       </ScrollView>
+
+      <ImageSourceSheet
+        visible={pickerTarget != null}
+        title={pickerTarget === 'license' ? 'Ảnh Giấy phép lái xe' : 'Ảnh Đăng ký xe'}
+        subtitle="Chụp ảnh rõ nét đủ góc hoặc chọn từ thư viện"
+        onClose={() => setPickerTarget(null)}
+        onPick={(source) => pickerTarget && void pickDocument(pickerTarget, source)}
+      />
     </SafeAreaView>
   )
 }

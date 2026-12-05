@@ -19,9 +19,9 @@ const FAIL_PICKUP_CHIPS = [
 ]
 
 const FAIL_DELIVER_CHIPS = [
-  { value: 'Shop đóng cửa / Không có người nhận', label: 'Shop đóng cửa' },
-  { value: 'Shop từ chối nhận lại hàng', label: 'Shop từ chối nhận' },
-  { value: 'Không liên lạc được với Shop', label: 'Không gọi được Shop' },
+  { value: 'Nhà vườn đóng cửa / Không có người nhận', label: 'Nhà vườn đóng cửa' },
+  { value: 'Nhà vườn từ chối nhận lại hàng', label: 'Nhà vườn từ chối nhận' },
+  { value: 'Không liên lạc được với nhà vườn', label: 'Không gọi được nhà vườn' },
   { value: 'Lý do khác', label: 'Lý do khác' },
 ]
 
@@ -66,19 +66,19 @@ export function ReturnActionSheet({
     action === 'pickup'
       ? `Đã lấy hàng hoàn #${returnId}`
       : action === 'deliver'
-        ? `Đã giao hàng hoàn về Shop #${returnId}`
+        ? `Đã giao hàng hoàn về nhà vườn #${returnId}`
         : isPickedUp
-          ? `Báo giao về Shop thất bại #${returnId}`
+          ? `Báo giao về nhà vườn thất bại #${returnId}`
           : `Không lấy được hàng hoàn #${returnId}`
 
   const subtitle =
     action === 'pickup'
-      ? 'Chụp ảnh gói hàng hoàn nhận từ người mua để đối soát với Shop.'
+      ? 'Chụp ảnh gói hàng hoàn nhận từ người mua để đối soát với nhà vườn.'
       : action === 'deliver'
         ? 'Chụp ảnh bàn giao hàng hoàn tại nhà vườn để hoàn tất & nhận cước.'
         : isPickedUp
           ? 'Yêu cầu sẽ chuyển lên Admin kiểm tra xử lý.'
-          : 'Đơn hoàn sẽ đóng lại và hoàn cước ship hoàn (nếu có) cho Shop.'
+          : 'Đơn hoàn sẽ đóng lại và hoàn cước ship hoàn (nếu có) cho nhà vườn.'
 
   const chips = isPickedUp ? FAIL_DELIVER_CHIPS : FAIL_PICKUP_CHIPS
 
@@ -149,7 +149,7 @@ export function ReturnActionSheet({
       subtitle={subtitle}
       onClose={onClose}
       footer={
-        <View className="flex-row gap-2">
+        <>
           <Button
             title="Huỷ"
             variant="outline"
@@ -166,7 +166,7 @@ export function ReturnActionSheet({
             className="min-h-[48px] flex-[1.5] px-3"
             textClassName="text-sm"
           />
-        </View>
+        </>
       }
     >
       <View className="gap-4">

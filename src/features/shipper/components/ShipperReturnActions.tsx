@@ -1,7 +1,8 @@
+import { router } from 'expo-router'
 import { CircleCheck, CircleX, PackageCheck } from 'lucide-react-native'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { Button } from '@/components/ui'
+import { Button, ConfirmDialog } from '@/components/ui'
 import type { ReturnRequestResponse } from '@/services/return.types'
 import { useUiStore } from '@/stores'
 import { useBroadcastState } from '../hooks/useBroadcastLocation'
@@ -11,11 +12,13 @@ import {
   useShipperFailReturn,
   useShipperPickupReturn,
 } from '../hooks/useShipperReturns'
-import { shipperErrorMessage } from '../utils/shipperOrders'
+import { shipperErrorCode, shipperErrorMessage } from '../utils/shipperOrders'
 import { ReturnActionSheet, type ReturnActionKind } from './ReturnActionSheet'
 
 export interface ShipperReturnActionsProps {
   returnItem: ReturnRequestResponse
+  /** Khi đang ở sẵn màn hình Bản đồ hoàn hàng thì ẩn nút "Mở bản đồ hoàn hàng" */
+  inMap?: boolean
   onSuccess?: (action: ReturnActionKind) => void
 }
 
@@ -23,13 +26,14 @@ export interface ShipperReturnActionsProps {
  * Bộ nút thao tác cho Shipper ở đơn hoàn trả (Đã lấy từ khách / Đã giao về Shop / Báo thất bại),
  * dùng chung giữa màn Chi tiết đơn hoàn trả và Bản đồ realtime.
  */
-export function ShipperReturnActions({ returnItem, onSuccess }: ShipperReturnActionsProps) {
+export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: ShipperReturnActionsProps) {
   const showToast = useUiStore((s) => s.showToast)
   const gps = useCurrentPosition()
   const pickupReturn = useShipperPickupReturn()
   const deliverReturn = useShipperDeliverReturn()
   const failReturn = useShipperFailReturn()
   const [ask, setAsk] = useState<ReturnActionKind | null>(null)
+  const [geoPrompt, setGeoPrompt] = useState<{ title: string; message: string } | null>(null)
 
   const isShipping = returnItem.status === 'RETURN_SHIPPING'
   const isPickedUp = returnItem.status === 'RETURN_PICKED_UP'
@@ -55,14 +59,32 @@ export function ShipperReturnActions({ returnItem, onSuccess }: ShipperReturnAct
       onSuccess?.(action)
     }
     const onErr = (err: unknown) => {
-      showToast(shipperErrorMessage(err, 'Không thể cập nhật đơn hoàn trả, thử lại nhé.'))
+      const code = shipperErrorCode(err)
+      const msg = shipperErrorMessage(err, 'Không thể cập nhật đơn hoàn trả, thử lại nhé.')
+      if (code === 7011) {
+        setAsk(null)
+        setGeoPrompt({
+          title: 'Ngoài bán kính cho phép (>500m)',
+          message: msg,
+        })
+      } else if (code === 7012) {
+        setAsk(null)
+        setGeoPrompt({
+          title: 'Không xác định được vị trí GPS',
+          message: inMap
+            ? 'Hãy bật GPS trên điện thoại hoặc dùng Demo Fake GPS trên bản đồ để đối soát.'
+            : 'Vui lòng bật quyền truy cập vị trí trên điện thoại, hoặc mở Bản đồ hoàn hàng để dùng Demo Fake GPS.',
+        })
+      } else {
+        showToast(msg)
+      }
     }
 
     if (action === 'pickup') {
       pickupReturn.mutate(
         { id, data: body },
         {
-          onSuccess: () => onDone(`Đã lấy hàng hoàn #${id} từ khách. Giao về Farmer nhé!`),
+          onSuccess: () => onDone(`Đã lấy hàng hoàn #${id} từ khách. Giao về nhà vườn nhé!`),
           onError: onErr,
         },
       )
@@ -70,7 +92,7 @@ export function ShipperReturnActions({ returnItem, onSuccess }: ShipperReturnAct
       deliverReturn.mutate(
         { id, data: body },
         {
-          onSuccess: () => onDone(`Đã giao hàng hoàn #${id} về Farmer thành công!`),
+          onSuccess: () => onDone(`Đã bàn giao hàng hoàn #${id} về nhà vườn thành công!`),
           onError: onErr,
         },
       )
@@ -79,7 +101,11 @@ export function ShipperReturnActions({ returnItem, onSuccess }: ShipperReturnAct
         { id, data: body },
         {
           onSuccess: () =>
-            onDone(isPickedUp ? `Đã báo giao về Shop thất bại đơn hoàn #${id}.` : `Đã báo không lấy được hàng hoàn #${id}.`),
+            onDone(
+              isPickedUp
+                ? `Đã báo giao về nhà vườn thất bại đơn hoàn #${id}.`
+                : `Đã báo không lấy được hàng hoàn #${id}.`,
+            ),
           onError: onErr,
         },
       )
@@ -124,6 +150,20 @@ export function ShipperReturnActions({ returnItem, onSuccess }: ShipperReturnAct
         loading={loading}
         onSubmit={handleSubmit}
         onClose={() => setAsk(null)}
+      />
+
+      <ConfirmDialog
+        visible={geoPrompt != null}
+        title={geoPrompt?.title ?? ''}
+        message={geoPrompt?.message}
+        confirmLabel={inMap ? 'Đã hiểu' : 'Mở bản đồ hoàn hàng'}
+        cancelLabel="Đã hiểu"
+        hideCancel={inMap}
+        onConfirm={() => {
+          setGeoPrompt(null)
+          if (!inMap) router.push({ pathname: '/shipper/return-tracking/[id]' as any, params: { id: String(returnItem.id) } })
+        }}
+        onCancel={() => setGeoPrompt(null)}
       />
     </>
   )

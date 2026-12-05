@@ -92,17 +92,20 @@ function HistoryRow({ order, first }: { order: OrderResponse; first: boolean }) 
       <View className={cn('h-9 w-9 items-center justify-center rounded-full', paid ? 'bg-leaf-50' : 'bg-rose-50')}>
         {paid ? <CircleCheck size={18} color={colors.leaf700} /> : <CircleX size={18} color={colors.sale} />}
       </View>
-      <View className="min-w-0 flex-1 gap-0.5">
-        <View className="flex-row items-center justify-between gap-2">
-          <AppText weight="bold" numberOfLines={1} className="flex-1 text-sm">
+      <View className="min-w-0 flex-1 gap-1">
+        <View className="flex-row items-start justify-between gap-2">
+          <AppText weight="bold" className="flex-1 text-sm leading-snug">
             {isReturnTrip ? `Hoàn trả #${returnId}` : `#${orderIdOf(order)}`} ·{' '}
             {order.recipientName || order.buyerName || 'Khách hàng'}
           </AppText>
-          <AppText weight="bold" className={cn('text-sm', paid ? 'text-leaf-700' : 'text-ink-subtle line-through')}>
+          <AppText
+            weight="bold"
+            className={cn('shrink-0 text-sm', paid ? 'text-leaf-700' : 'text-ink-subtle line-through')}
+          >
             {paid ? `+${money(netFee)}` : money(0)}
           </AppText>
         </View>
-        <AppText numberOfLines={1} className="text-xs text-ink-muted">
+        <AppText className="text-xs leading-snug text-ink-muted">
           Từ {order.shopName || 'nhà vườn'} · {itemsSummary(order)}
         </AppText>
         <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
@@ -128,7 +131,7 @@ function HistoryRow({ order, first }: { order: OrderResponse; first: boolean }) 
               {isReturnTrip
                 ? 'Hoàn trả thành công'
                 : isPaidReturnToShop
-                  ? 'Hoàn về Shop (có cước)'
+                  ? 'Hoàn về nhà vườn (có cước)'
                   : ok
                     ? 'Giao thành công'
                     : 'Giao thất bại'}
@@ -382,7 +385,7 @@ export default function ShipperEarnings() {
                 </View>
                 <View className="flex-row items-center justify-between">
                   <AppText className="text-xs text-ink-muted">
-                    Hoàn về Shop & Hoàn trả ({summary.returnCount} chuyến)
+                    Hoàn về nhà vườn & Hoàn trả ({summary.returnCount} chuyến)
                   </AppText>
                   <AppText weight="bold" className="text-xs text-leaf-700">
                     +{money(summary.returnFees)}
@@ -407,22 +410,11 @@ export default function ShipperEarnings() {
 
             <WeekChart bars={bars} />
 
-            <View className="flex-row items-center justify-between rounded-xl bg-leaf-50 p-3">
-              <View className="flex-1 flex-row items-center gap-2">
-                <Info size={15} color={colors.leaf700} />
-                <AppText className="text-xs text-leaf-800 flex-1">
-                  Thu nhập thực nhận đã trừ 3% phí sàn CapNong và được cộng vào ví tài xế.
-                </AppText>
-              </View>
-              <Pressable
-                onPress={() => router.push('/shipper/wallet' as any)}
-                className="ml-2 flex-row items-center gap-0.5 rounded-lg bg-white px-2.5 py-1.5 border border-leaf-200"
-              >
-                <Wallet size={12} color={colors.leaf700} />
-                <AppText weight="bold" className="text-xs text-leaf-700">
-                  Ví tiền
-                </AppText>
-              </Pressable>
+            <View className="flex-row items-center gap-2 rounded-xl bg-leaf-50 p-3">
+              <Info size={15} color={colors.leaf700} />
+              <AppText className="flex-1 text-xs leading-relaxed text-leaf-800">
+                Thu nhập thực nhận đã trừ 3% phí sàn CapNong và được cộng vào ví tài xế.
+              </AppText>
             </View>
 
             <View className="flex-row items-center justify-between pt-1">
@@ -454,7 +446,7 @@ export default function ShipperEarnings() {
             </View>
 
             {/* Chip lọc theo nguồn tiền */}
-            <View className="flex-row gap-2">
+            <View className="flex-row flex-wrap gap-2">
               {SOURCE_FILTERS.map((f) => {
                 const active = sourceFilter === f.value
                 return (
@@ -500,16 +492,16 @@ export default function ShipperEarnings() {
                   </View>
                   <View className="rounded-panel border border-line bg-white">
                     {d.orders.map((o, i) => (
-                      <HistoryRow key={orderIdOf(o)} order={o} first={i === 0} />
+                      <HistoryRow key={`${o.note ?? 'ord'}-${orderIdOf(o)}`} order={o} first={i === 0} />
                     ))}
                   </View>
                 </View>
               ))
             )}
 
-            {inRange.length > shown && (
+            {searched.length > shown && (
               <Button
-                title={`Xem thêm ${Math.min(PAGE, inRange.length - shown)} chuyến`}
+                title={`Xem thêm ${Math.min(PAGE, searched.length - shown)} chuyến`}
                 variant="outline"
                 onPress={() => setShown((n) => n + PAGE)}
               />

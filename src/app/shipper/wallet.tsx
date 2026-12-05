@@ -37,7 +37,7 @@ export default function ShipperWallet() {
   const allTxs = tx.data?.content ?? []
 
   return (
-    <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+    <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
       <View className="flex-row items-center gap-2 px-4 py-3">
         <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/shipper/account'))} />
         <AppText accessibilityRole="header" weight="extrabold" className="flex-1 text-base">
@@ -97,6 +97,11 @@ export default function ShipperWallet() {
                   disabled={availableAmount < 50000}
                 />
               </View>
+              {availableAmount < 50000 && (
+                <AppText className="mt-2 text-xs text-sun-300">
+                  Cần tối thiểu 50.000đ số dư khả dụng để rút tiền về ngân hàng.
+                </AppText>
+              )}
             </View>
             <View className="flex-row gap-3">
               <Stat

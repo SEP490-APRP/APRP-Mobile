@@ -13,6 +13,7 @@ import {
   codToCollect,
   DEFAULT_SHIPPER_COORDS,
   formatKm,
+  netShipperFee,
   orderLegs,
   ShipperOrderCard,
   shipperErrorCode,
@@ -171,7 +172,7 @@ export default function ShipperHome() {
         </View>
         <View className="min-w-0 flex-1">
           <AppText className="text-xs text-white/70">Xin chào,</AppText>
-          <AppText weight="extrabold" numberOfLines={1} className="text-lg text-white">
+          <AppText weight="extrabold" className="text-lg leading-snug text-white">
             {name}
           </AppText>
         </View>
@@ -380,9 +381,16 @@ export default function ShipperHome() {
                         </AppText>
                         <ChevronRight size={14} color={colors.leaf700} />
                       </View>
-                      <AppText weight="extrabold" className="text-sm text-leaf-700">
-                        Cước: {money(ret.returnShippingFee ?? 0)}
-                      </AppText>
+                      <View className="items-end">
+                        <AppText weight="extrabold" className="text-sm text-leaf-700">
+                          Thực nhận: {money(netShipperFee(Number(ret.returnShippingFee ?? 0)))}
+                        </AppText>
+                        {Number(ret.returnShippingFee ?? 0) > 0 && (
+                          <AppText className="text-[11px] text-ink-muted">
+                            Cước {money(ret.returnShippingFee ?? 0)} · -3% phí sàn
+                          </AppText>
+                        )}
+                      </View>
                     </View>
                     <View className="gap-1">
                       <AppText weight="bold" className="text-sm text-ink">
@@ -404,8 +412,8 @@ export default function ShipperHome() {
                   <Button
                     title={busy ? 'Đang giao 1 đơn khác' : 'Nhận đơn hoàn này'}
                     icon={busy ? undefined : ChevronRight}
-                    disabled={busy}
-                    loading={acceptReturn.isPending}
+                    disabled={busy || acceptReturn.isPending}
+                    loading={acceptReturn.isPending && acceptReturn.variables === ret.id}
                     onPress={() => {
                       acceptReturn.mutate(ret.id, {
                         onSuccess: () => {
@@ -501,6 +509,8 @@ function AcceptSummary({
 }) {
   const legs = orderLegs(order, me)
   const cod = codToCollect(order)
+  const grossFee = Number(order.shippingFee ?? 0)
+  const netFee = netShipperFee(grossFee)
   const rows: [string, string][] = [
     ['Lấy hàng tại', order.shopName || '—'],
     ['Giao cho', `${order.recipientName} · ${order.recipientPhone}`],
@@ -512,7 +522,10 @@ function AcceptSummary({
           ? `~${formatKm(legs.total)} (cả 2 chặng)`
           : `Giao ${formatKm(legs.toBuyer)}`,
     ],
-    ['Phí ship bạn nhận', money(Number(order.shippingFee ?? 0))],
+    [
+      'Cước thực nhận',
+      grossFee > 0 ? `${money(netFee)} (cước ${money(grossFee)}, -3% phí sàn)` : money(0),
+    ],
     ['Thu của khách', cod > 0 ? money(cod) : 'Không (đã trả trước)'],
   ]
   return (

@@ -14,6 +14,7 @@ import {
   Phone,
   Settings,
   ShieldCheck,
+  TrendingUp,
   User,
   Wallet,
   type LucideIcon,
@@ -36,7 +37,7 @@ const MENU = [
   { icon: Bell, label: 'Thông báo', hint: 'Cập nhật đơn hàng và hệ thống', href: '/shipper/notifications' },
   { icon: MessageCircle, label: 'Tin nhắn', hint: 'Trao đổi với khách hàng', href: '/shipper/messages' },
   { icon: Wallet, label: 'Ví tài xế', hint: 'Số dư, ký quỹ COD, nạp & rút tiền', href: '/shipper/wallet' },
-  { icon: Wallet, label: 'Thu nhập và lịch sử', hint: 'Phí giao, chuyến đã chạy theo ngày', href: '/shipper/earnings' },
+  { icon: TrendingUp, label: 'Thu nhập và lịch sử', hint: 'Phí giao, chuyến đã chạy theo ngày', href: '/shipper/earnings' },
   { icon: HelpCircle, label: 'Trung tâm hỗ trợ', hint: 'Hotline 24/7, xử lý sự cố & FAQ', href: '/shipper/support' },
   { icon: Settings, label: 'Cài đặt ứng dụng', hint: 'Chuông rung nhận đơn, thông báo', href: '/shipper/settings' },
 ] as const
@@ -56,7 +57,7 @@ export default function ShipperAccount() {
   const total = earningsSummary(history.data ?? [])
 
   const stats = [
-    { label: 'Chuyến giao xong', value: history.data ? String(total.delivered) : '…' },
+    { label: 'Chuyến giao xong', value: history.data ? String(total.delivered) : '—' },
     { label: 'Tỉ lệ thành công', value: total.successRate != null ? `${total.successRate}%` : '—' },
     { label: 'Đánh giá', value: p?.ratingAverage != null ? `${p.ratingAverage.toFixed(1)}★` : '—' },
   ]

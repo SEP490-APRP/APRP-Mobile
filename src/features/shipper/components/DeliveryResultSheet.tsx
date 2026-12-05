@@ -121,7 +121,7 @@ export function DeliveryResultSheet({
         title={title}
         subtitle={subtitle}
         footer={
-          <View className="flex-row gap-2.5">
+          <>
             <Button
               title="Huỷ"
               variant="outline"
@@ -148,7 +148,7 @@ export function DeliveryResultSheet({
               className="min-h-[48px] flex-[1.5] px-3"
               textClassName="text-sm"
             />
-          </View>
+          </>
         }
       >
       <View className="gap-4">

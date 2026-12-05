@@ -76,6 +76,11 @@ export default function ShipperOrderDetailScreen() {
   })
 
   const order = orderQuery.data ?? cachedReady ?? readyFallback.data ?? undefined
+  const settlementQuery = useQuery({
+    queryKey: ['order-settlement', orderId],
+    queryFn: () => walletService.getOrderSettlement(orderId),
+    enabled: Number.isFinite(orderId) && orderId > 0 && Boolean(order),
+  })
   const accept = useAcceptOrder()
   const active = useActiveOrders()
   const wallet = useMyWallet()
@@ -102,7 +107,7 @@ export default function ShipperOrderDetailScreen() {
           ? `Đơn hàng #${orderId} không còn khả dụng (đã có tài xế khác nhận hoặc không thuộc tài khoản của bạn).`
           : undefined
     return (
-      <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+      <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
         <View className="flex-row items-center gap-2 px-4 py-3">
           <BackButton onPress={() => router.back()} />
           <AppText weight="extrabold" className="text-base">
@@ -134,12 +139,6 @@ export default function ShipperOrderDetailScreen() {
   const busy = (active.data?.length ?? 0) > 0
   const available = wallet.data?.availableBalance ?? wallet.data?.balance
   const reserve = codReserveCheck(order, available)
-
-  const settlementQuery = useQuery({
-    queryKey: ['order-settlement', orderId],
-    queryFn: () => walletService.getOrderSettlement(orderId),
-    enabled: Number.isFinite(orderId) && orderId > 0,
-  })
 
   const settlement = settlementQuery.data
   const goodsAmount = settlement?.goodsAmount ?? (order.items ?? []).reduce((sum, item) => {
@@ -193,7 +192,7 @@ export default function ShipperOrderDetailScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+    <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
       {/* Header */}
       <View className="flex-row items-center justify-between border-b border-line bg-white px-4 py-3">
         <View className="flex-row items-center gap-2">
@@ -294,10 +293,10 @@ export default function ShipperOrderDetailScreen() {
               <Store size={14} color="#d97706" />
             </View>
             <View className="min-w-0 flex-1">
-              <AppText weight="bold" numberOfLines={2} className="text-sm">
+              <AppText weight="bold" className="text-sm leading-snug">
                 {order.shopName || 'Nhà vườn'}
               </AppText>
-              <AppText numberOfLines={2} className="mt-0.5 text-xs text-ink-muted">
+              <AppText className="mt-0.5 text-xs leading-snug text-ink-muted">
                 {order.shopAddress || 'Chưa có địa chỉ vườn'}
               </AppText>
               <View className="mt-2 flex-row items-center gap-2">
@@ -333,10 +332,10 @@ export default function ShipperOrderDetailScreen() {
               <MapPin size={14} color={colors.leaf700} />
             </View>
             <View className="min-w-0 flex-1">
-              <AppText weight="bold" numberOfLines={2} className="text-sm">
+              <AppText weight="bold" className="text-sm leading-snug">
                 {order.recipientName || 'Người nhận'}
               </AppText>
-              <AppText numberOfLines={2} className="mt-0.5 text-xs text-ink-muted">
+              <AppText className="mt-0.5 text-xs leading-snug text-ink-muted">
                 {order.shippingAddress}
               </AppText>
               <View className="mt-2 flex-row items-center gap-2">
@@ -405,7 +404,7 @@ export default function ShipperOrderDetailScreen() {
                     )}
                   </View>
                   <View className="min-w-0 flex-1">
-                    <AppText weight="bold" numberOfLines={2} className="text-sm text-ink">
+                    <AppText weight="bold" className="text-sm leading-snug text-ink">
                       {name}
                     </AppText>
                     <View className="mt-1.5 flex-row justify-between gap-3">
@@ -745,9 +744,9 @@ export default function ShipperOrderDetailScreen() {
             </AppText>
           </View>
           <View className="flex-row justify-between gap-4">
-            <AppText className="text-sm text-ink-muted">Phí ship bạn nhận</AppText>
+            <AppText className="text-sm text-ink-muted">Cước thực nhận</AppText>
             <AppText weight="bold" className="flex-1 text-right text-sm text-leaf-700">
-              {money(shipFee)}
+              {shipFee > 0 ? `${money(netIncome)} (cước ${money(shipFee)}, -3% phí sàn)` : money(0)}
             </AppText>
           </View>
           {cod > 0 && (

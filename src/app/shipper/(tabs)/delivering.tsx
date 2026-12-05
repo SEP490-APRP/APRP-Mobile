@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { ChevronRight, CircleCheck, CircleX, Map, Navigation, PackageCheck, Phone, Search, Truck, X } from 'lucide-react-native'
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Linking, Platform, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
+import { Linking, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
 import { HubTripCard, ShipperPreOrderCard, useHubTrips, useShipperPreOrders } from '@/features/campaign'
@@ -30,9 +30,6 @@ import {
   useDeliveryAction,
   useShipperHistory,
   useShipperMyReturns,
-  useShipperPickupReturn,
-  useShipperDeliverReturn,
-  useShipperFailReturn,
   workDate,
   type BroadcastState,
   type DeliveryAction,
@@ -42,7 +39,6 @@ import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { fontFamily } from '@/theme/fonts'
 import type { OrderResponse } from '@/types/order.types'
-import type { ReturnRequestResponse } from '@/services/return.types'
 import { cn } from '@/utils/helpers'
 
 const ASK: Record<DeliveryAction, { title: string; confirm: string; done: string }> = {
@@ -58,7 +54,7 @@ const ASK: Record<DeliveryAction, { title: string; confirm: string; done: string
     done: 'Đã báo giao thất bại.',
   },
   return_shop: {
-    title: 'Trả hàng về Shop',
+    title: 'Trả hàng về nhà vườn',
     confirm: 'Đã trả hàng',
     done: 'Đã bàn giao hàng hoàn về nhà vườn thành công!',
   },
@@ -90,23 +86,21 @@ export default function ShipperDelivering() {
   const campaignOrders = useShipperPreOrders()
   const gps = useCurrentPosition()
   const act = useDeliveryAction()
-  const pickupRet = useShipperPickupReturn()
-  const deliverRet = useShipperDeliverReturn()
-  const failRet = useShipperFailReturn()
 
   const sharing = useBroadcastState((s) => s.state)
   const showToast = useUiStore((s) => s.showToast)
   const [ask, setAsk] = useState<{ order: OrderResponse; action: DeliveryAction } | null>(null)
-  const [askReturn, setAskReturn] = useState<{ item: ReturnRequestResponse; action: 'pickup' | 'deliver' | 'fail' } | null>(null)
+  const [geoPrompt, setGeoPrompt] = useState<{ orderId: number; title: string; message: string } | null>(null)
 
   const run = (proof?: DeliveryProof) => {
     if (!ask) return
     const { order, action } = ask
+    const orderId = orderIdOf(order)
     const { fakeGpsActive, fakeCoords } = useBroadcastState.getState()
     const actionCoords = fakeGpsActive && fakeCoords ? fakeCoords : gps.position
     act.mutate(
       {
-        orderId: orderIdOf(order),
+        orderId,
         action,
         proof,
         coords: actionCoords,
@@ -117,38 +111,17 @@ export default function ShipperDelivering() {
           const code = shipperErrorCode(e)
           const msg = shipperErrorMessage(e, 'Chưa cập nhật được đơn, thử lại nhé.')
           if (code === 7011) {
-            if (Platform.OS === 'web') {
-              showToast(msg)
-            } else {
-              Alert.alert(
-                'Ngoài bán kính cho phép (>500m)',
-                msg,
-                [
-                  {
-                    text: 'Mở bản đồ điều hướng',
-                    onPress: () => router.push(`/shipper/tracking/${orderIdOf(order)}` as any),
-                  },
-                  { text: 'Đã hiểu', style: 'cancel' },
-                ],
-              )
-            }
+            setGeoPrompt({
+              orderId,
+              title: 'Ngoài bán kính cho phép (>500m)',
+              message: msg,
+            })
           } else if (code === 7012) {
-            const gpsMsg = 'Vui lòng bật GPS trên điện thoại, hoặc mở Bản đồ dùng Demo Fake GPS để đối soát.'
-            if (Platform.OS === 'web') {
-              showToast(gpsMsg)
-            } else {
-              Alert.alert(
-                'Không xác định được vị trí GPS',
-                gpsMsg,
-                [
-                  {
-                    text: 'Mở bản đồ',
-                    onPress: () => router.push(`/shipper/tracking/${orderIdOf(order)}` as any),
-                  },
-                  { text: 'Đã hiểu', style: 'cancel' },
-                ],
-              )
-            }
+            setGeoPrompt({
+              orderId,
+              title: 'Không xác định được vị trí GPS',
+              message: 'Vui lòng bật GPS trên điện thoại, hoặc mở Bản đồ dùng Demo Fake GPS để đối soát.',
+            })
           } else {
             showToast(msg)
           }
@@ -158,51 +131,18 @@ export default function ShipperDelivering() {
     )
   }
 
-  const runReturn = (proof?: DeliveryProof) => {
-    if (!askReturn) return
-    const { item, action } = askReturn
-    const proofUrl = proof?.photos?.[0]?.uri
-    if (action === 'pickup') {
-      pickupRet.mutate(
-        { id: item.id, data: { note: 'Shipper đã lấy hàng từ người mua', proofImageUrl: proofUrl } },
-        {
-          onSuccess: () => showToast(`Đã nhận hàng hoàn #${item.id} từ khách. Đang chuyển về nhà vườn!`),
-          onError: (e) => showToast(shipperErrorMessage(e, 'Chưa cập nhật được đơn hoàn.')),
-          onSettled: () => setAskReturn(null),
-        },
-      )
-    } else if (action === 'deliver') {
-      deliverRet.mutate(
-        { id: item.id, data: { note: 'Shipper đã bàn giao hàng về cho nhà vườn', proofImageUrl: proofUrl } },
-        {
-          onSuccess: () => showToast(`Đã bàn giao hàng hoàn #${item.id} về nhà vườn thành công!`),
-          onError: (e) => showToast(shipperErrorMessage(e, 'Chưa cập nhật được đơn hoàn.')),
-          onSettled: () => setAskReturn(null),
-        },
-      )
-    } else if (action === 'fail') {
-      failRet.mutate(
-        { id: item.id, data: { note: proof?.note || 'Không hoàn tất giao hoàn', proofImageUrl: proofUrl } },
-        {
-          onSuccess: () => showToast(`Đã báo thất bại đơn hoàn #${item.id}.`),
-          onError: (e) => showToast(shipperErrorMessage(e, 'Chưa cập nhật được đơn hoàn.')),
-          onSettled: () => setAskReturn(null),
-        },
-      )
-    }
-  }
-
   const list = active.data ?? []
   const returnList = (returns.data ?? []).filter(
     (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
   )
   const activeHubTrips = (hubTrips.mine.data ?? []).filter((t) => t.status !== 'DELIVERED')
-  const doneHubTrips = (hubTrips.mine.data ?? []).filter((t) => t.status === 'DELIVERED')
+  const doneHubTrips = useMemo(() => (hubTrips.mine.data ?? []).filter((t) => t.status === 'DELIVERED'), [hubTrips.mine.data])
   const activeCampaignOrders = (campaignOrders.mine.data ?? []).filter(
     (o) => o.status === 'READY' || o.status === 'SHIPPING',
   )
-  const doneCampaignOrders = (campaignOrders.mine.data ?? []).filter(
-    (o) => o.status === 'DELIVERED' || o.status === 'FAILED',
+  const doneCampaignOrders = useMemo(
+    () => (campaignOrders.mine.data ?? []).filter((o) => o.status === 'DELIVERED' || o.status === 'FAILED'),
+    [campaignOrders.mine.data],
   )
   const historyOrders = useMemo(() => {
     const forwardDone = (history.data ?? []).filter((o) =>
@@ -250,6 +190,34 @@ export default function ShipperDelivering() {
       return idStr.includes(q) || buyer.includes(q) || shop.includes(q)
     })
   }, [historyOrders, historyFilter, historyQuery])
+
+  const filteredDoneHubTrips = useMemo(() => {
+    if (historyFilter === 'RETURN' || historyFilter === 'FAILED') return []
+    const q = historyQuery.trim().toLowerCase().replace(/^#/, '')
+    if (!q) return doneHubTrips
+    return doneHubTrips.filter(
+      (t) =>
+        String(t.tripNo ?? '').toLowerCase().includes(q) ||
+        (t.campaignTitle ?? '').toLowerCase().includes(q) ||
+        (t.collectionSiteName ?? '').toLowerCase().includes(q),
+    )
+  }, [doneHubTrips, historyFilter, historyQuery])
+
+  const filteredDoneCampaignOrders = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase().replace(/^#/, '')
+    return doneCampaignOrders.filter((o) => {
+      const ok = o.status === 'DELIVERED'
+      if (historyFilter === 'DELIVERED' && !ok) return false
+      if (historyFilter === 'RETURN') return false
+      if (historyFilter === 'FAILED' && ok) return false
+      if (!q) return true
+      return (
+        String(o.code ?? o.preOrderId ?? '').toLowerCase().includes(q) ||
+        (o.recipientName ?? '').toLowerCase().includes(q) ||
+        (o.sourceShopName ?? '').toLowerCase().includes(q)
+      )
+    })
+  }, [doneCampaignOrders, historyFilter, historyQuery])
 
   const isPending =
     subTab === 'active'
@@ -346,7 +314,7 @@ export default function ShipperDelivering() {
               )}
             </View>
 
-            <View className="flex-row gap-2">
+            <View className="flex-row flex-wrap gap-2">
               {HISTORY_FILTERS.map((f) => {
                 const activeChip = historyFilter === f.key
                 return (
@@ -366,15 +334,15 @@ export default function ShipperDelivering() {
               })}
             </View>
 
-            {filteredHistory.length === 0 && doneHubTrips.length === 0 && doneCampaignOrders.length === 0 ? (
+            {filteredHistory.length === 0 && filteredDoneHubTrips.length === 0 && filteredDoneCampaignOrders.length === 0 ? (
               <EmptyState
                 icon={<Truck size={30} color={colors.leaf600} />}
                 title="Chưa có đơn nào trong mục này"
-                description="Các đơn đã giao thành công, hoàn về Shop hoặc hoàn trả sẽ hiển thị tại đây."
+                description="Các đơn đã giao thành công, hoàn về nhà vườn hoặc hoàn trả sẽ hiển thị tại đây."
               />
             ) : (
               <View className="gap-3">
-                {doneHubTrips.map((t) => (
+                {filteredDoneHubTrips.map((t) => (
                   <View key={`done-trip-${t.tripId}`} className="gap-1.5 rounded-panel border border-line bg-white p-4">
                     <View className="flex-row items-center justify-between gap-2">
                       <AppText weight="extrabold" className="text-sm text-ink">
@@ -390,7 +358,7 @@ export default function ShipperDelivering() {
                     </AppText>
                   </View>
                 ))}
-                {doneCampaignOrders.map((o) => (
+                {filteredDoneCampaignOrders.map((o) => (
                   <ShipperPreOrderCard key={`done-camp-${o.preOrderId}`} o={o} action={null} />
                 ))}
                 {filteredHistory.map((o) => (
@@ -476,7 +444,7 @@ export default function ShipperDelivering() {
                     footer={
                       <View className="gap-2">
                         {/* Hàng 1: Bản đồ & Chỉ đường (50% - 50%) */}
-                        <View className="flex-row gap-2">
+                        <View className="flex-row flex-wrap gap-2">
                           <SmallButton
                             label="Bản đồ"
                             icon={<Map size={15} color={colors.leaf700} />}
@@ -496,7 +464,7 @@ export default function ShipperDelivering() {
                         </View>
 
                         {/* Hàng 2: Gọi nhà vườn & Gọi khách (50% - 50%) */}
-                        <View className="flex-row gap-2">
+                        <View className="flex-row flex-wrap gap-2">
                           <CallButton label="Gọi nhà vườn" phone={o.shopPhone} />
                           <CallButton label="Gọi khách" phone={o.recipientPhone} />
                         </View>
@@ -504,13 +472,13 @@ export default function ShipperDelivering() {
                         {/* Hàng 3: Thao tác giao hàng (50% - 50% đều 3 hàng) */}
                         {returning ? (
                           <Button
-                            title="Đã trả hàng về Shop"
+                            title="Đã trả hàng về nhà vườn"
                             icon={PackageCheck}
                             onPress={() => setAsk({ order: o, action: 'return_shop' })}
                             className="min-h-[48px] w-full"
                           />
                         ) : picked ? (
-                          <View className="flex-row gap-2">
+                          <View className="flex-row flex-wrap gap-2">
                             <Button
                               title="Thất bại"
                               variant="outline"
@@ -528,7 +496,7 @@ export default function ShipperDelivering() {
                             />
                           </View>
                         ) : (
-                          <View className="flex-row gap-2">
+                          <View className="flex-row flex-wrap gap-2">
                             <Button
                               title="Không lấy được"
                               variant="outline"
@@ -586,36 +554,18 @@ export default function ShipperDelivering() {
         onClose={() => setAsk(null)}
       />
 
-      {/* Xác nhận đơn hoàn trả */}
       <ConfirmDialog
-        visible={askReturn != null && askReturn.action !== 'fail'}
-        title={
-          askReturn?.action === 'pickup'
-            ? `Xác nhận lấy hàng hoàn #${askReturn.item.id}?`
-            : `Đã giao về cho nhà vườn #${askReturn?.item.id}?`
-        }
-        message={
-          askReturn?.action === 'pickup'
-            ? `Kiểm tra đúng sản phẩm "${askReturn.item.productName}" từ người mua ${askReturn.item.buyerName || 'khách hàng'} trước khi nhận.`
-            : `Xác nhận bạn đã bàn giao nguyên vẹn kiện hàng hoàn cho nhà vườn ${askReturn?.item.shopName || 'nhà vườn'}.`
-        }
-        confirmLabel={askReturn?.action === 'pickup' ? 'Đã nhận đủ' : 'Đã bàn giao'}
-        cancelLabel="Chưa"
-        loading={pickupRet.isPending || deliverRet.isPending}
-        onConfirm={() => runReturn()}
-        onCancel={() => setAskReturn(null)}
-      />
-
-      {/* Báo thất bại đơn hoàn trả */}
-      <DeliveryResultSheet
-        visible={askReturn != null && askReturn.action === 'fail'}
-        orderId={askReturn ? askReturn.item.id : 0}
-        failed={true}
-        codAmount={0}
-        stage={askReturn?.item.status === 'RETURN_PICKED_UP' ? 'delivery' : 'pickup'}
-        loading={failRet.isPending}
-        onSubmit={(proof) => runReturn(proof)}
-        onClose={() => setAskReturn(null)}
+        visible={geoPrompt != null}
+        title={geoPrompt?.title ?? ''}
+        message={geoPrompt?.message}
+        confirmLabel="Mở bản đồ điều hướng"
+        cancelLabel="Đã hiểu"
+        onConfirm={() => {
+          const targetId = geoPrompt?.orderId
+          setGeoPrompt(null)
+          if (targetId) router.push(`/shipper/tracking/${targetId}` as any)
+        }}
+        onCancel={() => setGeoPrompt(null)}
       />
     </SafeAreaView>
   )
@@ -631,14 +581,13 @@ function Stage({ picked }: { picked: boolean }) {
           <View
             key={label}
             className={cn(
-              'flex-1 rounded-full px-3 py-2',
+              'flex-1 justify-center rounded-full px-3 py-2',
               on ? 'bg-leaf-700' : done ? 'bg-leaf-100' : 'bg-white border border-line',
             )}
           >
             <AppText
               weight="bold"
-              numberOfLines={1}
-              className={cn('text-center text-xs', on ? 'text-white' : done ? 'text-leaf-800' : 'text-ink-muted')}
+              className={cn('text-center text-xs leading-snug', on ? 'text-white' : done ? 'text-leaf-800' : 'text-ink-muted')}
             >
               {done ? '✓ ' : ''}
               {label}
@@ -660,14 +609,13 @@ function ReturnStage({ pickedUp }: { pickedUp: boolean }) {
           <View
             key={label}
             className={cn(
-              'flex-1 rounded-full px-3 py-2',
-              on ? 'bg-amber-600' : done ? 'bg-amber-100' : 'bg-white border border-line',
+              'flex-1 justify-center rounded-full px-3 py-2',
+              on ? 'bg-soil-600' : done ? 'bg-sun-100' : 'bg-white border border-line',
             )}
           >
             <AppText
               weight="bold"
-              numberOfLines={1}
-              className={cn('text-center text-xs', on ? 'text-white' : done ? 'text-amber-900' : 'text-ink-muted')}
+              className={cn('text-center text-xs leading-snug', on ? 'text-white' : done ? 'text-soil-700' : 'text-ink-muted')}
             >
               {done ? '✓ ' : ''}
               {label}
@@ -767,7 +715,7 @@ function CompletedTripCard({ order }: { order: OrderResponse }) {
       ? { text: 'Hoàn trả thành công', bg: 'bg-sky-50', color: 'text-sky-800' }
       : { text: 'Hoàn trả thất bại', bg: 'bg-rose-50', color: 'text-rose-700' }
     : isReturnedToShop
-      ? { text: order.status === 'RETURNED_TO_SHOP' ? 'Chờ Shop xác nhận hoàn' : 'Hoàn về Shop (có cước)', bg: 'bg-amber-50', color: 'text-amber-800' }
+      ? { text: order.status === 'RETURNED_TO_SHOP' ? 'Chờ nhà vườn xác nhận hoàn' : 'Hoàn về nhà vườn (có cước)', bg: 'bg-sun-100', color: 'text-soil-700' }
       : ok
         ? { text: 'Giao thành công', bg: 'bg-leaf-50', color: 'text-leaf-800' }
         : { text: 'Giao thất bại', bg: 'bg-rose-50', color: 'text-rose-700' }
@@ -801,11 +749,11 @@ function CompletedTripCard({ order }: { order: OrderResponse }) {
         </View>
       </View>
 
-      <View className="gap-0.5 rounded-xl bg-paper px-3 py-2">
-        <AppText numberOfLines={1} className="text-xs text-ink">
+      <View className="gap-1 rounded-xl bg-paper px-3 py-2">
+        <AppText className="text-xs leading-snug text-ink">
           <AppText weight="bold">Khách:</AppText> {order.recipientName || order.buyerName || 'Khách hàng'}
         </AppText>
-        <AppText numberOfLines={1} className="text-xs text-ink-muted">
+        <AppText className="text-xs leading-snug text-ink-muted">
           <AppText weight="bold">Từ:</AppText> {order.shopName || 'Nhà vườn'} · {itemsSummary(order)}
         </AppText>
       </View>

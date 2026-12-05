@@ -134,7 +134,7 @@ export function HubTripCard({ t }: { t: HubTrip }) {
     <View className="overflow-hidden rounded-panel border border-line bg-white">
       <View className="flex-row items-start justify-between gap-3 bg-leaf-700 p-4">
         <View className="min-w-0 flex-1 gap-0.5">
-          <AppText className="text-xs text-white/75" numberOfLines={1}>
+          <AppText className="text-xs leading-snug text-white/75">
             {t.campaignTitle}
           </AppText>
           <AppText weight="extrabold" className="text-2xl text-white">

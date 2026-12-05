@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Alert, Modal, Pressable, ScrollView, View } from 'react-native'
-import { AppText, BottomSheet, Button, TextField } from '@/components/ui'
+import { Modal, Pressable, ScrollView, View } from 'react-native'
+import { AppText, BottomSheet, Button, ConfirmDialog, TextField } from '@/components/ui'
 import { money } from '@/features/product'
 import { MIN_WITHDRAW_AMOUNT, VIETNAM_BANKS } from '@/services/wallet.service'
+import { useUiStore } from '@/stores'
 import { cn } from '@/utils/helpers'
 import { useRequestWithdraw } from '../hooks/useWalletQueries'
 import { parseAmount } from '../utils/topup'
@@ -19,6 +20,7 @@ export function WithdrawSheet({
   onSuccess?: () => void
 }) {
   const withdrawMutation = useRequestWithdraw()
+  const showToast = useUiStore((s) => s.showToast)
   const [textAmount, setTextAmount] = useState('')
   const [selectedBank, setSelectedBank] = useState(VIETNAM_BANKS[0].name)
   const [accountNumber, setAccountNumber] = useState('')
@@ -26,6 +28,7 @@ export function WithdrawSheet({
   const [note, setNote] = useState('')
   const [showBankPicker, setShowBankPicker] = useState(false)
   const [touched, setTouched] = useState(false)
+  const [successDialog, setSuccessDialog] = useState<string | null>(null)
 
   useEffect(() => {
     if (!visible) return
@@ -80,15 +83,13 @@ export function WithdrawSheet({
         note: note.trim() || undefined,
       })
 
-      Alert.alert(
-        'Đã gửi yêu cầu rút tiền',
+      setSuccessDialog(
         `Yêu cầu rút ${money(amount)} về ngân hàng ${selectedBank} đã được tạo thành công. Ban quản trị sẽ đối soát và giải ngân trong 24h làm việc.`,
-        [{ text: 'Đã hiểu', onPress: () => onClose() }],
       )
       onSuccess?.()
     } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Có lỗi xảy ra khi tạo yêu cầu rút tiền'
-      Alert.alert('Không thể tạo yêu cầu', msg)
+      const msg = err?.data?.message || err?.response?.data?.message || err?.message || 'Có lỗi xảy ra khi tạo yêu cầu rút tiền'
+      showToast(msg)
     }
   }
 
@@ -117,19 +118,9 @@ export function WithdrawSheet({
           </>
         }
       >
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="gap-3 pb-4">
+        <View className="gap-3 pb-2">
           {/* Nhập số tiền */}
-          <View className="gap-1">
-            <View className="flex-row items-center justify-between">
-              <AppText weight="semibold" className="text-sm text-ink">
-                Số tiền cần rút (đ)
-              </AppText>
-              <Pressable onPress={handleMaxPress}>
-                <AppText weight="bold" className="text-xs text-leaf-700">
-                  Rút tất cả ({money(availableBalance)})
-                </AppText>
-              </Pressable>
-            </View>
+          <View className="gap-1.5">
             <TextField
               label="Số tiền cần rút (đ)"
               keyboardType="number-pad"
@@ -138,6 +129,13 @@ export function WithdrawSheet({
               placeholder={`Tối thiểu ${money(MIN_WITHDRAW_AMOUNT)}`}
               error={amountError}
             />
+            {availableBalance >= MIN_WITHDRAW_AMOUNT && (
+              <Pressable onPress={handleMaxPress} className="self-end py-0.5">
+                <AppText weight="bold" className="text-xs text-leaf-700">
+                  Dùng toàn bộ số dư ({money(availableBalance)})
+                </AppText>
+              </Pressable>
+            )}
           </View>
 
           {/* Chọn ngân hàng */}
@@ -191,8 +189,24 @@ export function WithdrawSheet({
               placeholder="VD: Rút cước giao hàng tuần này"
             />
           </View>
-        </ScrollView>
+        </View>
       </BottomSheet>
+
+      <ConfirmDialog
+        visible={successDialog != null}
+        title="Đã gửi yêu cầu rút tiền"
+        message={successDialog ?? undefined}
+        confirmLabel="Đã hiểu"
+        hideCancel
+        onConfirm={() => {
+          setSuccessDialog(null)
+          onClose()
+        }}
+        onCancel={() => {
+          setSuccessDialog(null)
+          onClose()
+        }}
+      />
 
       {/* Modal chọn ngân hàng */}
       <Modal visible={showBankPicker} transparent animationType="slide">

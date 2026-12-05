@@ -322,9 +322,9 @@ export default function ShipperCampaignMapScreen() {
             >
               <ArrowLeft size={22} color={colors.ink} />
             </Pressable>
-            <View className="h-11 flex-1 flex-row items-center gap-2 rounded-full bg-white px-4 shadow-md">
-              <View className="h-2.5 w-2.5 rounded-full bg-leaf-600" />
-              <AppText weight="bold" numberOfLines={1} className="flex-1 text-sm">
+            <View className="min-h-11 flex-1 flex-row items-center gap-2 rounded-full bg-white px-4 py-2 shadow-md">
+              <View className="h-2.5 w-2.5 shrink-0 rounded-full bg-leaf-600" />
+              <AppText weight="bold" numberOfLines={2} className="flex-1 text-sm leading-snug">
                 {headerTitle}
               </AppText>
             </View>
@@ -459,7 +459,7 @@ export default function ShipperCampaignMapScreen() {
                     ) : (
                       <MapPin size={15} color={currentStop.point.kind === 'SITE' ? '#d97706' : colors.sale} />
                     )}
-                    <AppText weight="extrabold" numberOfLines={1} className="flex-1 text-base">
+                    <AppText weight="extrabold" className="flex-1 text-base leading-snug">
                       {currentStop.point.label}
                     </AppText>
                   </View>
