@@ -150,13 +150,21 @@ export function ReturnActionSheet({
       onClose={onClose}
       footer={
         <View className="flex-row gap-2">
-          <Button title="Huỷ" variant="outline" disabled={busy} onPress={onClose} className="min-h-[48px] flex-1" />
           <Button
-            title={isFail ? 'Xác nhận thất bại' : 'Xác nhận hoàn tất'}
+            title="Huỷ"
+            variant="outline"
+            disabled={busy}
+            onPress={onClose}
+            className="min-h-[48px] flex-1 px-3"
+            textClassName="text-sm"
+          />
+          <Button
+            title={isFail ? 'Báo thất bại' : 'Hoàn tất'}
             variant={isFail ? 'danger' : 'primary'}
             loading={busy}
             onPress={() => void handleConfirm()}
-            className="min-h-[48px] flex-[1.5]"
+            className="min-h-[48px] flex-[1.5] px-3"
+            textClassName="text-sm"
           />
         </View>
       }

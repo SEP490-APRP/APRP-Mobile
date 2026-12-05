@@ -90,25 +90,28 @@ export function ShipperReturnActions({ returnItem, onSuccess }: ShipperReturnAct
     <>
       <View className="flex-row gap-2">
         <Button
-          title={isPickedUp ? 'Báo thất bại' : 'Không lấy được'}
+          title={isPickedUp ? 'Thất bại' : 'Không lấy được'}
           variant="outline"
           icon={CircleX}
           onPress={() => setAsk('fail')}
-          className="min-h-[48px] flex-1"
+          className="min-h-[48px] flex-1 px-2.5"
+          textClassName="text-sm"
         />
         {isPickedUp ? (
           <Button
-            title="Đã giao về Shop"
+            title="Đã giao vườn"
             icon={CircleCheck}
             onPress={() => setAsk('deliver')}
-            className="min-h-[48px] flex-[1.5]"
+            className="min-h-[48px] flex-[1.3] px-2.5"
+            textClassName="text-sm"
           />
         ) : (
           <Button
-            title="Đã lấy từ khách"
+            title="Đã lấy hàng"
             icon={PackageCheck}
             onPress={() => setAsk('pickup')}
-            className="min-h-[48px] flex-[1.5]"
+            className="min-h-[48px] flex-[1.3] px-2.5"
+            textClassName="text-sm"
           />
         )}
       </View>

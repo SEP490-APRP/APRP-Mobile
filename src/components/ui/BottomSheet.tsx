@@ -55,7 +55,11 @@ export function BottomSheet({
               <X size={18} color={colors.ink} />
             </Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-2.5 px-4 py-3 sm:px-5 sm:py-4">
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="gap-2.5 px-4 py-3 sm:px-5 sm:py-4"
+          >
             {children}
           </ScrollView>
           {footer && <View className="border-t border-line px-4 pt-2.5 sm:px-5 sm:pt-3">{footer}</View>}

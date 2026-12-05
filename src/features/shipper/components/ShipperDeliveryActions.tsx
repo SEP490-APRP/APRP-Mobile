@@ -15,7 +15,7 @@ import { codToCollect, directionsUrl, shipperErrorCode, shipperErrorMessage } fr
 import { DeliveryResultSheet } from './DeliveryResultSheet'
 
 const ASK: Record<DeliveryAction, { title: string; confirm: string; done: string }> = {
-  pickup: { title: 'Đối soát mã đơn', confirm: 'Mã trùng, đã lấy hàng', done: 'Đã lấy hàng. Giao cho khách nhé!' },
+  pickup: { title: 'Đối soát mã đơn', confirm: 'Mã trùng', done: 'Đã lấy hàng. Giao cho khách nhé!' },
   deliver: {
     title: 'Đã giao cho khách?',
     confirm: 'Giao thành công',
@@ -143,16 +143,18 @@ export function ShipperDeliveryActions({
               icon={Phone}
               variant="outline"
               onPress={() => void Linking.openURL(`tel:${contactPhone}`)}
-              className="min-h-[42px] flex-1"
+              className="min-h-[42px] flex-1 px-3"
+              textClassName="text-sm"
             />
           )}
           {Boolean(dirUrl) && (
             <Button
-              title={picked ? 'Chỉ đường tới khách' : 'Chỉ đường tới vườn'}
+              title="Chỉ đường"
               icon={Navigation}
               variant="outline"
               onPress={() => void Linking.openURL(dirUrl!)}
-              className="min-h-[42px] flex-1"
+              className="min-h-[42px] flex-1 px-3"
+              textClassName="text-sm"
             />
           )}
         </View>
@@ -160,10 +162,11 @@ export function ShipperDeliveryActions({
 
       {returning ? (
         <Button
-          title="Đã trả hàng về Shop"
+          title="Đã trả hàng về vườn"
           icon={PackageCheck}
           onPress={() => setAsk('return_shop')}
-          className="min-h-[48px] w-full"
+          className="min-h-[48px] w-full px-3"
+          textClassName="text-sm"
         />
       ) : picked ? (
         <View className="gap-2">
@@ -196,13 +199,15 @@ export function ShipperDeliveryActions({
             title="Không lấy được"
             variant="outline"
             onPress={() => setAsk('fail')}
-            className="min-h-[48px] flex-1"
+            className="min-h-[48px] flex-1 px-2.5"
+            textClassName="text-sm"
           />
           <Button
             title="Đã lấy hàng"
             icon={PackageCheck}
             onPress={() => setAsk('pickup')}
-            className="min-h-[48px] flex-1"
+            className="min-h-[48px] flex-1 px-2.5"
+            textClassName="text-sm"
           />
         </View>
       )}

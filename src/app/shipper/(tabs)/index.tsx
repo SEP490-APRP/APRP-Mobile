@@ -402,8 +402,8 @@ export default function ShipperHome() {
                     </View>
                   </Pressable>
                   <Button
-                    title={busy ? 'Hoàn tất đơn hiện tại để nhận thêm' : 'Nhận đơn hoàn này'}
-                    icon={ChevronRight}
+                    title={busy ? 'Đang giao 1 đơn khác' : 'Nhận đơn hoàn này'}
+                    icon={busy ? undefined : ChevronRight}
                     disabled={busy}
                     loading={acceptReturn.isPending}
                     onPress={() => {
@@ -415,7 +415,8 @@ export default function ShipperHome() {
                         onError: (e) => showToast(shipperErrorMessage(e, 'Chưa nhận được đơn hoàn.')),
                       })
                     }}
-                    className="min-h-[44px]"
+                    className="min-h-[44px] px-3"
+                    textClassName="text-sm"
                   />
                 </View>
               </View>
@@ -429,11 +430,12 @@ export default function ShipperHome() {
                 me={gps.position}
                 footer={
                   <Button
-                    title={busy ? 'Giao xong đơn hiện tại để nhận thêm' : 'Nhận đơn này'}
+                    title={busy ? 'Đang giao 1 đơn khác' : 'Nhận đơn này'}
                     icon={busy ? undefined : ChevronRight}
                     disabled={busy}
                     onPress={() => setPicked(item as OrderResponse)}
-                    className={cn('min-h-[48px]', busy && 'opacity-50')}
+                    className={cn('min-h-[48px] px-3', busy && 'opacity-50')}
+                    textClassName="text-sm"
                   />
                 }
               />
@@ -454,17 +456,19 @@ export default function ShipperHome() {
               variant="outline"
               disabled={accept.isPending}
               onPress={() => setPicked(null)}
-              className="min-h-[48px] flex-1"
+              className="min-h-[48px] flex-1 px-3"
+              textClassName="text-sm"
             />
             {reserve.missing > 0 ? (
-              <Button title="Nạp ví" variant="primary" onPress={() => setTopupOpen(true)} className="min-h-[48px] flex-1" />
+              <Button title="Nạp ví" variant="primary" onPress={() => setTopupOpen(true)} className="min-h-[48px] flex-1 px-3" textClassName="text-sm" />
             ) : (
               <Button
-                title={reserve.required > 0 ? 'Ký quỹ và nhận' : 'Nhận đơn'}
+                title={reserve.required > 0 ? 'Ký quỹ & nhận' : 'Nhận đơn'}
                 loading={accept.isPending}
                 disabled={wallet.isPending && reserve.required > 0}
                 onPress={confirmAccept}
-                className="min-h-[48px] flex-1"
+                className="min-h-[48px] flex-[1.3] px-3"
+                textClassName="text-sm"
               />
             )}
           </>

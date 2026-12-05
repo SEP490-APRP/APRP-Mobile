@@ -4,6 +4,7 @@ import {
   Check,
   Clock,
   Copy,
+  Landmark,
   MousePointer,
   PackageCheck,
   Share2,
@@ -26,8 +27,10 @@ import {
 } from '@/features/referral'
 import {
   MobileWalletTransactionList,
+  WithdrawHistoryList,
   useMyWallet,
   useMyWalletTransactions,
+  useMyWithdrawals,
 } from '@/features/wallet'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
@@ -52,16 +55,20 @@ const formatDateText = (dateVal?: unknown) => {
 }
 
 export default function BuyerWalletScreen() {
-  const [tab, setTab] = useState<'affiliate' | 'history'>('affiliate')
+  const [tab, setTab] = useState<'affiliate' | 'history' | 'withdraw'>('history')
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
 
   const walletQuery = useMyWallet()
-  const txQuery = useMyWalletTransactions(0, 20)
+  const txQuery = useMyWalletTransactions(0, 50)
+  const withdrawalsQuery = useMyWithdrawals()
   const dashboardQuery = useReferralDashboard()
   const linksQuery = useMyReferralLinks({ page: 0, size: 10 })
   const commissionsQuery = useMyReferralCommissions({ page: 0, size: 20 })
 
   const w = walletQuery.data
+  const pendingWithdrawTotal = (withdrawalsQuery.data ?? [])
+    .filter((item) => item.status === 'PENDING')
+    .reduce((sum, item) => sum + Number(item.amount || 0), 0)
   const tx = txQuery.data
   const d = dashboardQuery.data
   const links = linksQuery.data?.content ?? []
@@ -70,6 +77,7 @@ export default function BuyerWalletScreen() {
   const refreshing =
     walletQuery.isRefetching ||
     txQuery.isRefetching ||
+    withdrawalsQuery.isRefetching ||
     dashboardQuery.isRefetching ||
     linksQuery.isRefetching ||
     commissionsQuery.isRefetching
@@ -77,6 +85,7 @@ export default function BuyerWalletScreen() {
   const handleRefresh = () => {
     void walletQuery.refetch()
     void txQuery.refetch()
+    void withdrawalsQuery.refetch()
     void dashboardQuery.refetch()
     void linksQuery.refetch()
     void commissionsQuery.refetch()
@@ -136,15 +145,27 @@ export default function BuyerWalletScreen() {
               <WalletIcon size={18} color="#ffffff" />
             </View>
             <AppText weight="extrabold" className="text-3xl text-white">
-              {money(Number(w?.balance ?? 0))}
+              {money(Number(w?.availableBalance ?? w?.balance ?? 0))}
             </AppText>
-            <View className="mt-1 flex-row items-center justify-between border-t border-white/20 pt-2">
-              <AppText className="text-xs text-white/80">
-                Đã rút: {money(Number(w?.totalWithdrawn ?? 0))}
-              </AppText>
-              <AppText className="text-xs font-semibold text-sun-300">
-                Chờ duyệt: {money(d?.pendingCommission ?? 0)}
-              </AppText>
+            <View className="mt-1 flex-row items-start justify-between gap-2 border-t border-white/20 pt-2.5">
+              <View className="flex-1">
+                <AppText className="text-[10px] text-sun-200">Đang chờ rút</AppText>
+                <AppText weight="bold" className="text-xs text-sun-300">
+                  {money(pendingWithdrawTotal)}
+                </AppText>
+              </View>
+              <View className="flex-1 border-l border-white/15 pl-2">
+                <AppText className="text-[10px] text-white/75">Đã rút về NH</AppText>
+                <AppText weight="bold" className="text-xs text-white">
+                  {money(Number(w?.totalWithdrawn ?? 0))}
+                </AppText>
+              </View>
+              <View className="flex-1 border-l border-white/15 pl-2">
+                <AppText className="text-[10px] text-white/75">Hoa hồng chờ</AppText>
+                <AppText weight="bold" className="text-xs text-white">
+                  {money(d?.pendingCommission ?? 0)}
+                </AppText>
+              </View>
             </View>
           </View>
         )}
@@ -152,33 +173,48 @@ export default function BuyerWalletScreen() {
         {/* Tab Toggle */}
         <View className="flex-row rounded-2xl bg-line/40 p-1">
           <Pressable
-            onPress={() => setTab('affiliate')}
-            className={cn(
-              'flex-1 flex-row items-center justify-center gap-1.5 rounded-xl py-2.5',
-              tab === 'affiliate' ? 'bg-white shadow-sm' : '',
-            )}
-          >
-            <Sparkles size={14} color={tab === 'affiliate' ? colors.leaf700 : colors.inkMuted} />
-            <AppText
-              weight="bold"
-              className={cn('text-xs', tab === 'affiliate' ? 'text-leaf-700' : 'text-ink-muted')}
-            >
-              Tiếp thị liên kết
-            </AppText>
-          </Pressable>
-          <Pressable
             onPress={() => setTab('history')}
             className={cn(
-              'flex-1 flex-row items-center justify-center gap-1.5 rounded-xl py-2.5',
+              'flex-1 flex-row items-center justify-center gap-1 rounded-xl py-2.5',
               tab === 'history' ? 'bg-white shadow-sm' : '',
             )}
           >
-            <Clock size={14} color={tab === 'history' ? colors.leaf700 : colors.inkMuted} />
+            <Clock size={13} color={tab === 'history' ? colors.leaf700 : colors.inkMuted} />
             <AppText
               weight="bold"
-              className={cn('text-xs', tab === 'history' ? 'text-leaf-700' : 'text-ink-muted')}
+              className={cn('text-[11px]', tab === 'history' ? 'text-leaf-700' : 'text-ink-muted')}
             >
-              Biến động số dư
+              Biến động ví
+            </AppText>
+          </Pressable>
+          <Pressable
+            onPress={() => setTab('withdraw')}
+            className={cn(
+              'flex-1 flex-row items-center justify-center gap-1 rounded-xl py-2.5',
+              tab === 'withdraw' ? 'bg-white shadow-sm' : '',
+            )}
+          >
+            <Landmark size={13} color={tab === 'withdraw' ? colors.leaf700 : colors.inkMuted} />
+            <AppText
+              weight="bold"
+              className={cn('text-[11px]', tab === 'withdraw' ? 'text-leaf-700' : 'text-ink-muted')}
+            >
+              Rút tiền
+            </AppText>
+          </Pressable>
+          <Pressable
+            onPress={() => setTab('affiliate')}
+            className={cn(
+              'flex-1 flex-row items-center justify-center gap-1 rounded-xl py-2.5',
+              tab === 'affiliate' ? 'bg-white shadow-sm' : '',
+            )}
+          >
+            <Sparkles size={13} color={tab === 'affiliate' ? colors.leaf700 : colors.inkMuted} />
+            <AppText
+              weight="bold"
+              className={cn('text-[11px]', tab === 'affiliate' ? 'text-leaf-700' : 'text-ink-muted')}
+            >
+              Tiếp thị
             </AppText>
           </Pressable>
         </View>
@@ -406,18 +442,18 @@ export default function BuyerWalletScreen() {
         {/* TAB: WALLET BALANCE HISTORY */}
         {tab === 'history' && (
           <View className="gap-3">
-            <AppText weight="extrabold" className="text-sm text-ink">
-              Lịch sử giao dịch ví
-            </AppText>
-
             <MobileWalletTransactionList
               items={tx?.content ?? []}
+              withdrawals={withdrawalsQuery.data}
               isLoading={txQuery.isPending}
               showCommissionTab={true}
               emptyText="Hoa hồng tiếp thị hoặc biến động ví sẽ ghi nhận tại đây khi đơn hoàn tất."
             />
           </View>
         )}
+
+        {/* TAB: WITHDRAWAL HISTORY */}
+        {tab === 'withdraw' && <WithdrawHistoryList />}
       </ScrollView>
     </SafeAreaView>
   )

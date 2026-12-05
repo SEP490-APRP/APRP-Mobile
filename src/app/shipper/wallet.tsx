@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
 import { ArrowUpRight, Clock, Plus, ShieldCheck } from 'lucide-react-native'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ErrorState, Skeleton } from '@/components/ui'
@@ -22,25 +22,19 @@ import { cn } from '@/utils/helpers'
 /** Ví shipper: số dư khả dụng, ký quỹ COD, cước tạm giữ, nạp ví PayOS, rút tiền về ngân hàng, lịch sử. */
 export default function ShipperWallet() {
   const wallet = useMyWallet()
-  const tx = useMyWalletTransactions(0, 30)
+  const tx = useMyWalletTransactions(0, 50)
   const withdrawals = useMyWithdrawals()
   const [topupOpen, setTopupOpen] = useState(false)
   const [withdrawOpen, setWithdrawOpen] = useState(false)
   const [historyTab, setHistoryTab] = useState<'tx' | 'withdraw'>('tx')
-  const [txMode, setTxMode] = useState<'compact' | 'ledger'>('compact')
   const w = wallet.data
   const negative = (w?.balance ?? 0) < 0
   const refreshing = wallet.isRefetching || tx.isRefetching || withdrawals.isRefetching
   const availableAmount = Number(w?.availableBalance ?? w?.balance ?? 0)
-
+  const pendingWithdrawTotal = (withdrawals.data ?? [])
+    .filter((item) => item.status === 'PENDING')
+    .reduce((sum, item) => sum + Number(item.amount || 0), 0)
   const allTxs = tx.data?.content ?? []
-  const compactTxs = useMemo(() => {
-    return allTxs.filter((t) => {
-      if (t.hold) return false
-      return true
-    })
-  }, [allTxs])
-  const displayedTxs = txMode === 'compact' ? compactTxs : allTxs
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
@@ -81,6 +75,11 @@ export default function ShipperWallet() {
               <AppText className="text-xs text-white/80">
                 {negative ? 'Âm vì còn tiền COD chưa nộp về sàn' : `Tổng số dư ${money(Number(w?.balance ?? 0))}`}
               </AppText>
+              {pendingWithdrawTotal > 0 && (
+                <AppText weight="semibold" className="text-[11px] text-sun-300">
+                  Đang chờ duyệt rút: {money(pendingWithdrawTotal)}
+                </AppText>
+              )}
               <View className="mt-3 flex-row gap-2">
                 <Button
                   title="Nạp ví"
@@ -101,16 +100,18 @@ export default function ShipperWallet() {
             </View>
             <View className="flex-row gap-3">
               <Stat
-                icon={<ShieldCheck size={16} color={colors.leaf800} />}
+                icon={<ShieldCheck size={16} color="#4338ca" />}
                 label="Đang ký quỹ COD"
                 value={money(Number(w?.codReserved ?? 0))}
-                hint="Trả lại khi giao xong / thất bại"
+                hint="Giữ chỗ đơn COD · giảm khả dụng"
+                accent="indigo"
               />
               <Stat
-                icon={<Clock size={16} color={colors.leaf800} />}
+                icon={<Clock size={16} color="#b45309" />}
                 label="Cước tạm giữ"
                 value={money(Number(w?.frozenBalance ?? 0))}
-                hint="Vào số dư khi đơn hoàn tất"
+                hint="Cộng vào ví chính khi hoàn tất"
+                accent="amber"
               />
             </View>
             <View className="rounded-card bg-leaf-50 p-3">
@@ -155,27 +156,14 @@ export default function ShipperWallet() {
         </View>
 
         {historyTab === 'tx' ? (
-          <>
-            <View className="flex-row items-center justify-between px-1">
-              <AppText className="text-xs text-ink-muted">
-                {txMode === 'compact' ? 'Chỉ hiện biến động chính' : 'Hiện toàn bộ bút toán sổ cái'}
-              </AppText>
-              <Pressable
-                onPress={() => setTxMode((m) => (m === 'compact' ? 'ledger' : 'compact'))}
-                className="rounded-full border border-leaf-200 bg-leaf-50 px-3 py-1 active:opacity-80"
-              >
-                <AppText weight="bold" className="text-[11px] text-leaf-800">
-                  {txMode === 'compact' ? 'Xem sổ cái đầy đủ' : 'Thu gọn'}
-                </AppText>
-              </Pressable>
-            </View>
-            <MobileWalletTransactionList
-              items={displayedTxs}
-              isLoading={tx.isPending}
-              showHoldTab={true}
-              emptyText="Nạp ví hoặc nhận đơn để bắt đầu."
-            />
-          </>
+          <MobileWalletTransactionList
+            items={allTxs}
+            withdrawals={withdrawals.data}
+            isLoading={tx.isPending}
+            showHoldTab={true}
+            showReserveTab={true}
+            emptyText="Nạp ví hoặc nhận đơn để bắt đầu."
+          />
         ) : (
           <WithdrawHistoryList />
         )}
@@ -191,19 +179,40 @@ export default function ShipperWallet() {
   )
 }
 
-function Stat({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: string; hint: string }) {
+function Stat({
+  icon,
+  label,
+  value,
+  hint,
+  accent,
+}: {
+  icon: React.ReactNode
+  label: string
+  value: string
+  hint: string
+  accent?: 'indigo' | 'amber'
+}) {
   return (
-    <View className="flex-1 gap-1 rounded-card border border-line bg-white p-3">
+    <View
+      className={cn(
+        'flex-1 gap-1 rounded-card border p-3',
+        accent === 'indigo'
+          ? 'border-indigo-200 bg-indigo-50/40'
+          : accent === 'amber'
+            ? 'border-amber-200 bg-amber-50/40'
+            : 'border-line bg-white',
+      )}
+    >
       <View className="flex-row items-center gap-1.5">
         {icon}
         <AppText weight="bold" className="text-xs text-ink-muted">
           {label}
         </AppText>
       </View>
-      <AppText weight="extrabold" className="text-lg">
+      <AppText weight="extrabold" className="text-lg text-ink">
         {value}
       </AppText>
-      <AppText className="text-xs text-ink-muted">{hint}</AppText>
+      <AppText className="text-[11px] text-ink-muted">{hint}</AppText>
     </View>
   )
 }

@@ -46,7 +46,7 @@ import type { ReturnRequestResponse } from '@/services/return.types'
 import { cn } from '@/utils/helpers'
 
 const ASK: Record<DeliveryAction, { title: string; confirm: string; done: string }> = {
-  pickup: { title: 'Đối soát mã đơn', confirm: 'Mã trùng, đã lấy hàng', done: 'Đã lấy hàng. Giao cho khách nhé!' },
+  pickup: { title: 'Đối soát mã đơn', confirm: 'Mã trùng', done: 'Đã lấy hàng. Giao cho khách nhé!' },
   deliver: {
     title: 'Đã giao cho khách?',
     confirm: 'Giao thành công',
@@ -624,7 +624,7 @@ export default function ShipperDelivering() {
 function Stage({ picked }: { picked: boolean }) {
   return (
     <View className="flex-row gap-2">
-      {['1. Đến vườn lấy hàng', '2. Giao cho khách'].map((label, i) => {
+      {['1. Lấy tại vườn', '2. Giao cho khách'].map((label, i) => {
         const on = picked ? i === 1 : i === 0
         const done = picked && i === 0
         return (
@@ -653,7 +653,7 @@ function Stage({ picked }: { picked: boolean }) {
 function ReturnStage({ pickedUp }: { pickedUp: boolean }) {
   return (
     <View className="flex-row gap-2">
-      {['1. Lấy hàng từ người mua', '2. Trả về cho nhà vườn'].map((label, i) => {
+      {['1. Lấy từ khách', '2. Trả về vườn'].map((label, i) => {
         const on = pickedUp ? i === 1 : i === 0
         const done = pickedUp && i === 0
         return (
