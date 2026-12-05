@@ -351,8 +351,8 @@ export default function ShopDashboard() {
               onPress={() => router.push('/shop/wallet' as any)}
               className="flex-1 items-center justify-center rounded-2xl border border-line bg-white py-3 active:bg-leaf-50"
             >
-              <View className="h-10 w-10 items-center justify-center rounded-full bg-purple-50">
-                <Coins size={20} color="#7c3aed" />
+              <View className="h-10 w-10 items-center justify-center rounded-full bg-leaf-50">
+                <Coins size={20} color="#326318" />
               </View>
               <AppText weight="bold" className="mt-1.5 text-[11px] text-ink text-center">
                 Ví Tiền

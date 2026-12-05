@@ -23,8 +23,14 @@ export type Product = {
  * Đổi ProductResponse của API sang Product mà ProductCard hiển thị.
  */
 export function toStorefrontProduct(p: ProductResponse): Product {
-  const price = p.sellingPrice ?? p.price ?? 0
-  const original = p.discountPercent ? Math.round(price / (1 - p.discountPercent / 100)) : price
+  const original = p.sellingPrice ?? p.price ?? 0
+  const discount = p.discountPercent ?? 0
+  const price =
+    p.salePrice != null && p.salePrice > 0
+      ? p.salePrice
+      : discount > 0
+        ? Math.round(original * (1 - discount / 100))
+        : original
   const category =
     typeof p.category === 'object' && p.category
       ? p.category.name

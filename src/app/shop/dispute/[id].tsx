@@ -278,11 +278,11 @@ export default function ShopDisputeDetailScreen() {
                 </View>
               )}
               {!!dispute.adminRemark && (
-                <View className="mt-2 rounded-xl bg-indigo-50 p-3">
-                  <AppText weight="bold" className="text-xs text-indigo-800">
+                <View className="mt-2 rounded-xl border border-soil-100 bg-soil-50 p-3">
+                  <AppText weight="bold" className="text-xs text-soil-700">
                     Quyết định từ Admin CapNong:
                   </AppText>
-                  <AppText className="mt-1 text-xs text-indigo-900 leading-relaxed">
+                  <AppText className="mt-1 text-xs leading-relaxed text-soil-700">
                     {dispute.adminRemark}
                   </AppText>
                 </View>
@@ -301,11 +301,11 @@ export default function ShopDisputeDetailScreen() {
               </View>
 
               {isAdminApproved ? (
-                <View className="rounded-xl bg-indigo-50 border border-indigo-200 p-3 gap-1">
-                  <AppText weight="bold" className="text-xs text-indigo-900">
+                <View className="gap-1 rounded-xl border border-soil-100 bg-soil-50 p-3">
+                  <AppText weight="bold" className="text-xs text-soil-700">
                     Admin đã chấp thuận khiếu nại của khách
                   </AppText>
-                  <AppText className="text-xs text-indigo-800 leading-relaxed">
+                  <AppText className="text-xs leading-relaxed text-soil-600">
                     Vui lòng lựa chọn: Có thu hồi hàng về vườn (hệ thống sẽ tạo đơn cho Shipper đến lấy) hay Hoàn tiền ngay không cần thu hồi hàng.
                   </AppText>
                 </View>

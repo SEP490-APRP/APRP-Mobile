@@ -10,7 +10,7 @@ import { ListingStatusChip } from './ShopWidgets'
 const KIND_CHIP: Record<ShopListing['kind'], string> = {
   SINGLE: 'bg-leaf-50 text-leaf-800',
   COMBO: 'bg-amber-50 text-amber-800',
-  MYSTERY_BOX: 'bg-violet-50 text-violet-800',
+  MYSTERY_BOX: 'bg-soil-50 text-soil-700',
 }
 
 function expiryText(date?: string): { text: string; urgent: boolean } | undefined {

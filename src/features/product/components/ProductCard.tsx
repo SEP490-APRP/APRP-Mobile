@@ -44,16 +44,20 @@ function ProductCardBase({ product: p, onAdd, inCartQuantity = 0, adding = false
             </AppText>
           </View>
         )}
-        <View className="absolute right-2 top-2 rounded-md bg-black/65 px-2 py-0.5">
-          <AppText weight="bold" className="text-xs text-[#ffd54f]">
-            AI {p.score}%
-          </AppText>
-        </View>
-        <View className="absolute bottom-2 left-2 max-w-[90%] rounded-md bg-white/95 px-2 py-0.5">
-          <AppText weight="semibold" numberOfLines={1} className="text-xs text-ink-muted">
-            {p.flaw}
-          </AppText>
-        </View>
+        {p.score > 0 && (
+          <View className="absolute right-2 top-2 rounded-md bg-black/65 px-2 py-0.5">
+            <AppText weight="bold" className="text-xs text-[#ffd54f]">
+              AI {p.score}%
+            </AppText>
+          </View>
+        )}
+        {!!p.flaw && (
+          <View className="absolute bottom-2 left-2 max-w-[90%] rounded-md bg-white/95 px-2 py-0.5">
+            <AppText weight="semibold" numberOfLines={1} className="text-xs text-ink-muted">
+              {p.flaw}
+            </AppText>
+          </View>
+        )}
       </Pressable>
 
       <View className="flex-1 gap-2 p-3">
@@ -155,7 +159,6 @@ export function ProductCardSkeleton() {
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-4 w-2/3" />
         <Skeleton className="h-5 w-1/2" />
-        <Skeleton className="h-1.5 w-full rounded-full" />
         <Skeleton className="h-10 w-full rounded-xl" />
       </View>
     </View>
