@@ -5,13 +5,15 @@ import { Linking, Pressable, RefreshControl, ScrollView, TextInput, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
 import { HubTripCard, ShipperPreOrderCard, useHubTrips, useShipperPreOrders } from '@/features/campaign'
-import { formatKg, formatVnd } from '@/features/campaign/utils/campaignFormat'
 import { NotificationBellButton } from '@/features/notification'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { PickupCodeTag } from '@/features/order/components/PickupCodeTag'
 import { money } from '@/features/product'
 import {
+  CampaignHistoryDetailSheet,
   codToCollect,
+  CompletedCampaignOrderCard,
+  CompletedHubTripCard,
   DeliveryResultSheet,
   directionsUrl,
   isCod,
@@ -32,6 +34,7 @@ import {
   useShipperMyReturns,
   workDate,
   type BroadcastState,
+  type CampaignHistoryTarget,
   type DeliveryAction,
   type DeliveryProof,
 } from '@/features/shipper'
@@ -91,6 +94,7 @@ export default function ShipperDelivering() {
   const showToast = useUiStore((s) => s.showToast)
   const [ask, setAsk] = useState<{ order: OrderResponse; action: DeliveryAction } | null>(null)
   const [geoPrompt, setGeoPrompt] = useState<{ orderId: number; title: string; message: string } | null>(null)
+  const [campaignHistoryDetail, setCampaignHistoryDetail] = useState<CampaignHistoryTarget | null>(null)
 
   const run = (proof?: DeliveryProof) => {
     if (!ask) return
@@ -343,23 +347,18 @@ export default function ShipperDelivering() {
             ) : (
               <View className="gap-3">
                 {filteredDoneHubTrips.map((t) => (
-                  <View key={`done-trip-${t.tripId}`} className="gap-1.5 rounded-panel border border-line bg-white p-4">
-                    <View className="flex-row items-center justify-between gap-2">
-                      <AppText weight="extrabold" className="text-sm text-ink">
-                        Xe {t.tripNo} · {t.campaignTitle}
-                      </AppText>
-                      <AppText weight="bold" className="text-xs text-leaf-700">
-                        Đã giao tới hub
-                      </AppText>
-                    </View>
-                    <AppText className="text-xs text-ink-muted">
-                      {formatKg(t.totalKg)} · Cước {formatVnd(t.netAmount)}
-                      {t.paidAt ? ' · Đã giải ngân' : ' · Chờ hub duyệt'}
-                    </AppText>
-                  </View>
+                  <CompletedHubTripCard
+                    key={`done-trip-${t.tripId}`}
+                    trip={t}
+                    onPress={() => setCampaignHistoryDetail({ kind: 'trip', trip: t })}
+                  />
                 ))}
                 {filteredDoneCampaignOrders.map((o) => (
-                  <ShipperPreOrderCard key={`done-camp-${o.preOrderId}`} o={o} action={null} />
+                  <CompletedCampaignOrderCard
+                    key={`done-camp-${o.preOrderId}`}
+                    order={o}
+                    onPress={() => setCampaignHistoryDetail({ kind: 'order', order: o })}
+                  />
                 ))}
                 {filteredHistory.map((o) => (
                   <CompletedTripCard key={`${o.note ?? 'ord'}-${orderIdOf(o)}`} order={o} />
@@ -566,6 +565,11 @@ export default function ShipperDelivering() {
           if (targetId) router.push(`/shipper/tracking/${targetId}` as any)
         }}
         onCancel={() => setGeoPrompt(null)}
+      />
+
+      <CampaignHistoryDetailSheet
+        target={campaignHistoryDetail}
+        onClose={() => setCampaignHistoryDetail(null)}
       />
     </SafeAreaView>
   )

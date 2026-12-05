@@ -2,7 +2,7 @@ import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
 import { Camera, ImagePlus, X } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Modal, Pressable, View } from 'react-native'
 import { AppText, BottomSheet, Button, ChoiceChips, TextField } from '@/components/ui'
 import { uploadService } from '@/services/upload.service'
 import { useUiStore } from '@/stores'
@@ -49,6 +49,7 @@ export function ReturnActionSheet({
   const [uploading, setUploading] = useState(false)
   const [touched, setTouched] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
 
   useEffect(() => {
     if (!visible) return
@@ -57,6 +58,7 @@ export function ReturnActionSheet({
     setNote('')
     setTouched(false)
     setUploadError(null)
+    setPreviewOpen(false)
   }, [visible, returnId, action])
 
   if (!action) return null
@@ -143,6 +145,7 @@ export function ReturnActionSheet({
   const busy = Boolean(loading || uploading)
 
   return (
+    <>
     <BottomSheet
       visible={visible}
       title={title}
@@ -211,11 +214,14 @@ export function ReturnActionSheet({
 
           {photo ? (
             <View className="relative h-36 w-full overflow-hidden rounded-xl border border-line bg-white">
-              <Image source={{ uri: photo.uri }} style={{ width: '100%', height: 144 }} contentFit="cover" />
+              <Pressable onPress={() => setPreviewOpen(true)} className="h-full w-full">
+                <Image source={{ uri: photo.uri }} style={{ width: '100%', height: 144 }} contentFit="cover" />
+              </Pressable>
               <Pressable
                 onPress={() => setPhoto(null)}
                 hitSlop={8}
-                className="absolute right-2 top-2 h-7 w-7 items-center justify-center rounded-full bg-black/60"
+                accessibilityLabel="Xoá ảnh bằng chứng"
+                className="absolute right-2 top-2 h-7 w-7 items-center justify-center rounded-full bg-ink/70"
               >
                 <X size={14} color="#fff" />
               </Pressable>
@@ -238,6 +244,9 @@ export function ReturnActionSheet({
               />
             </View>
           )}
+          <AppText className="text-xs text-ink-muted">
+            {photo ? 'Chạm vào ảnh để phóng to kiểm tra độ nét.' : 'Tối thiểu 1 ảnh bằng chứng rõ nét.'}
+          </AppText>
           {photoError && (
             <AppText weight="semibold" className="text-xs text-sale">
               {photoError}
@@ -246,5 +255,33 @@ export function ReturnActionSheet({
         </View>
       </View>
     </BottomSheet>
+
+    <Modal
+      visible={previewOpen && Boolean(photo)}
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType="fade"
+      onRequestClose={() => setPreviewOpen(false)}
+    >
+      <View className="flex-1 items-center justify-center bg-black/90 p-4">
+        <Pressable
+          onPress={() => setPreviewOpen(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Đóng xem ảnh"
+          className="absolute right-4 top-12 z-10 h-10 w-10 items-center justify-center rounded-full bg-white/20 active:bg-white/40"
+        >
+          <X size={22} color="#ffffff" />
+        </Pressable>
+        {Boolean(photo) && (
+          <Image
+            source={{ uri: photo!.uri }}
+            style={{ width: '100%', height: '80%' }}
+            contentFit="contain"
+          />
+        )}
+      </View>
+    </Modal>
+    </>
   )
 }

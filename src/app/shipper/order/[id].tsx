@@ -17,6 +17,8 @@ import { Linking, Modal, Pressable, RefreshControl, ScrollView, View } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, BottomSheet, Button, CapNongLoading, ErrorState } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
+import { useHubTrips, useShipperPreOrders } from '@/features/campaign'
+import { useStartConversation } from '@/features/chat'
 import { orderIdOf, OrderStatusBadge, useOrder } from '@/features/order'
 import { money } from '@/features/product'
 import {
@@ -30,6 +32,7 @@ import {
   shipperKeys,
   useAcceptOrder,
   useActiveOrders,
+  useShipperMyReturns,
 } from '@/features/shipper'
 import { shipperService } from '@/services/shipper.service'
 import { walletService } from '@/services/wallet.service'
@@ -83,6 +86,10 @@ export default function ShipperOrderDetailScreen() {
   })
   const accept = useAcceptOrder()
   const active = useActiveOrders()
+  const myReturns = useShipperMyReturns()
+  const hubTrips = useHubTrips()
+  const campaignOrders = useShipperPreOrders()
+  const startChat = useStartConversation()
   const wallet = useMyWallet()
   const showToast = useUiStore((s) => s.showToast)
   const [previewImage, setPreviewImage] = useState<string | null>(null)
@@ -136,7 +143,19 @@ export default function ShipperOrderDetailScreen() {
     order.status === 'FAILED' ||
     order.status === 'RETURNED_TO_SHOP' ||
     order.status === 'CANCELLED'
-  const busy = (active.data?.length ?? 0) > 0
+  const activeReturn = (myReturns.data ?? []).some(
+    (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
+  )
+  const hasActiveCampaign =
+    (hubTrips.mine.data ?? []).some((t) => t.status !== 'DELIVERED') ||
+    (campaignOrders.mine.data ?? []).some((o) => o.status === 'READY' || o.status === 'SHIPPING')
+  const busy = (active.data?.length ?? 0) > 0 || activeReturn || hasActiveCampaign
+  const shopChatUserId = order.shopId ?? order.shopOwner?.id
+  const buyerChatUserId = order.buyerId
+  const openDirectChat = (targetUserId?: number) => {
+    if (targetUserId) startChat.mutate(targetUserId)
+    else router.push('/shipper/messages' as any)
+  }
   const available = wallet.data?.availableBalance ?? wallet.data?.balance
   const reserve = codReserveCheck(order, available)
 
@@ -312,12 +331,13 @@ export default function ShipperOrderDetailScreen() {
                   </Pressable>
                 )}
                 <Pressable
-                  onPress={() => router.push('/shipper/messages' as any)}
+                  disabled={startChat.isPending}
+                  onPress={() => openDirectChat(shopChatUserId)}
                   className="h-8 flex-row items-center gap-1.5 rounded-full border border-line bg-white px-3 active:bg-slate-50"
                 >
                   <MessageSquare size={13} color={colors.ink} />
                   <AppText weight="bold" className="text-xs text-ink">
-                    Nhắn tin
+                    {startChat.isPending && startChat.variables === shopChatUserId ? 'Đang mở...' : 'Nhắn tin'}
                   </AppText>
                 </Pressable>
               </View>
@@ -351,12 +371,13 @@ export default function ShipperOrderDetailScreen() {
                   </Pressable>
                 )}
                 <Pressable
-                  onPress={() => router.push('/shipper/messages' as any)}
+                  disabled={startChat.isPending}
+                  onPress={() => openDirectChat(buyerChatUserId)}
                   className="h-8 flex-row items-center gap-1.5 rounded-full border border-line bg-white px-3 active:bg-slate-50"
                 >
                   <MessageSquare size={13} color={colors.ink} />
                   <AppText weight="bold" className="text-xs text-ink">
-                    Nhắn tin
+                    {startChat.isPending && startChat.variables === buyerChatUserId ? 'Đang mở...' : 'Nhắn tin'}
                   </AppText>
                 </Pressable>
               </View>

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, BackHandler, FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, BottomSheet, Button, EmptyState, ErrorState, Skeleton } from '@/components/ui'
-import { CampaignEntryCard } from '@/features/campaign'
+import { CampaignEntryCard, useHubTrips, useShipperPreOrders } from '@/features/campaign'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { money } from '@/features/product'
 import { useMyProfile } from '@/features/profile'
@@ -64,6 +64,8 @@ export default function ShipperHome() {
 
   const returnsQuery = useShipperAvailableReturns(online)
   const myReturnsQuery = useShipperMyReturns()
+  const hubTripsQuery = useHubTrips()
+  const campaignOrdersQuery = useShipperPreOrders()
   const acceptReturn = useShipperAcceptReturn()
   const returnsList = returnsQuery.data ?? []
 
@@ -72,7 +74,11 @@ export default function ShipperHome() {
   const activeReturn = (myReturnsQuery.data ?? []).find(
     (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
   )
-  const busy = current != null || activeReturn != null
+  const activeHubTrip = (hubTripsQuery.mine.data ?? []).find((t) => t.status !== 'DELIVERED')
+  const activeCampaignOrders = (campaignOrdersQuery.mine.data ?? []).filter(
+    (o) => o.status === 'READY' || o.status === 'SHIPPING',
+  )
+  const busy = current != null || activeReturn != null || activeHubTrip != null || activeCampaignOrders.length > 0
   const orders = useMemo(() => sortReadyOrders(ready.data?.content ?? [], gps.position), [ready.data, gps.position])
   const available = wallet.data?.availableBalance ?? wallet.data?.balance
   const reserve = picked ? codReserveCheck(picked, available) : { required: 0, missing: 0 }
@@ -207,35 +213,46 @@ export default function ShipperHome() {
     </View>
   )
 
-  const activeBannerItem = current ?? activeReturn
+  const hasCampaignMission = activeHubTrip != null || activeCampaignOrders.length > 0
+  const activeBannerItem = current ?? activeReturn ?? (hasCampaignMission ? true : null)
   const banner = activeBannerItem ? (
     <Pressable
-      onPress={() => router.navigate('/shipper/delivering')}
+      onPress={() =>
+        router.navigate(current || activeReturn ? '/shipper/delivering' : ('/shipper/campaign-orders' as any))
+      }
       accessibilityRole="button"
-      className="flex-row items-center gap-3 rounded-panel bg-amber-50 p-4 active:opacity-80"
+      className="flex-row items-center gap-3 rounded-panel bg-sun-100 p-4 active:opacity-80"
     >
-      <Truck size={20} color="#92400e" />
+      <Truck size={20} color={colors.soil600} />
       <View className="flex-1">
-        <AppText weight="bold" className="text-sm text-amber-900">
+        <AppText weight="bold" className="text-sm text-soil-700">
           {current
             ? current.status === 'RETURNING_TO_SHOP'
               ? `Đang hoàn hàng đơn #${orderIdOf(current)}`
               : `Bạn đang giao đơn #${orderIdOf(current)}`
-            : `Đang thực hiện đơn hoàn trả #${activeReturn!.id}`}
+            : activeReturn
+              ? `Đang thực hiện đơn hoàn trả #${activeReturn.id}`
+              : activeHubTrip
+                ? `Bạn đang chạy chuyến xe ${activeHubTrip.tripNo}`
+                : `Bạn đang giữ ${activeCampaignOrders.length} đơn chiến dịch`}
         </AppText>
-        <AppText className="text-xs text-amber-800">
+        <AppText className="text-xs text-soil-600">
           {current
             ? current.status === 'RETURNING_TO_SHOP'
               ? 'Giao thất bại, đang mang hàng về nhà vườn · trả xong mới nhận được đơn mới'
               : current.status === 'SHIPPING'
                 ? 'Đến nhà vườn lấy hàng · giao xong mới nhận được đơn mới'
                 : 'Đã lấy hàng, đang giao cho khách · giao xong mới nhận được đơn mới'
-            : activeReturn!.status === 'RETURN_PICKED_UP'
-              ? 'Đã lấy hàng hoàn từ khách, đang giao về nhà vườn · hoàn tất mới nhận được đơn mới'
-              : 'Đang đi lấy hàng hoàn từ người mua · hoàn tất mới nhận được đơn mới'}
+            : activeReturn
+              ? activeReturn.status === 'RETURN_PICKED_UP'
+                ? 'Đã lấy hàng hoàn từ khách, đang giao về nhà vườn · hoàn tất mới nhận được đơn mới'
+                : 'Đang đi lấy hàng hoàn từ người mua · hoàn tất mới nhận được đơn mới'
+              : activeHubTrip
+                ? 'Đang phụ trách chuyến chở hàng ra hub · hoàn tất mới nhận được đơn mới'
+                : 'Đang giao đơn chiến dịch từ hub · hoàn tất mới nhận được đơn mới'}
         </AppText>
       </View>
-      <ChevronRight size={18} color="#92400e" />
+      <ChevronRight size={18} color={colors.soil600} />
     </Pressable>
   ) : null
 

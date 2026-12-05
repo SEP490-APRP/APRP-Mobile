@@ -108,7 +108,7 @@ export function shipperErrorMessage(err: unknown, fallback: string): string {
     case 7002:
       return 'Đơn này vừa đổi trạng thái, có thể shipper khác đã nhận. Kéo xuống để tải lại.'
     case 7004:
-      return 'Bạn đang có đơn chưa giao xong. Hoàn tất đơn đó rồi nhận thêm nhé.'
+      return data?.message?.trim() || 'Bạn đang có nhiệm vụ chưa giao xong. Hoàn tất trước khi nhận thêm nhé.'
     case 7005:
       return 'Đơn này đã được tài xế khác nhận.'
     case 7006:

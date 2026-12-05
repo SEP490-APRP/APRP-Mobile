@@ -55,6 +55,7 @@ export interface OrderResponse {
   orderId?: number
   batchId?: number
   shopId?: number
+  buyerId?: number
   buyerName?: string
   shopName?: string
   status: OrderStatus

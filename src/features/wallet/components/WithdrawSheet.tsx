@@ -107,13 +107,15 @@ export function WithdrawSheet({
               variant="outline"
               disabled={withdrawMutation.isPending}
               onPress={onClose}
-              className="min-h-[48px] flex-1"
+              className="min-h-[48px] flex-1 px-3"
+              textClassName="text-sm"
             />
             <Button
               title={amount ? `Rút ${money(amount)}` : 'Rút tiền'}
               loading={withdrawMutation.isPending}
               onPress={() => void handleSubmit()}
-              className="min-h-[48px] flex-[1.6]"
+              className="min-h-[48px] flex-[1.6] px-3"
+              textClassName="text-sm"
             />
           </>
         }

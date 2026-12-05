@@ -60,7 +60,7 @@ export function Button({
         ) : (
           Icon && <Icon size={18} color={iconColor} />
         )}
-        <AppText weight="bold" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} className={cn('shrink text-base', textByVariant[variant], textClassName)}>
+        <AppText weight="bold" numberOfLines={2} className={cn('shrink text-center text-base leading-snug', textByVariant[variant], textClassName)}>
           {title}
         </AppText>
       </View>
