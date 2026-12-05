@@ -155,7 +155,7 @@ export default function BuyerWalletScreen() {
                 </AppText>
               </View>
               <View className="flex-1 border-l border-white/15 pl-2">
-                <AppText className="text-[10px] text-white/75">Đã rút về NH</AppText>
+                <AppText className="text-[10px] text-white/75">Đã rút</AppText>
                 <AppText weight="bold" className="text-xs text-white">
                   {money(Number(w?.totalWithdrawn ?? 0))}
                 </AppText>
@@ -322,7 +322,7 @@ export default function BuyerWalletScreen() {
                           </View>
                         )}
                         <View className="flex-1 justify-center">
-                          <AppText weight="bold" numberOfLines={1} className="text-xs text-ink">
+                          <AppText weight="bold" className="text-xs leading-snug text-ink">
                             {item.targetName}
                           </AppText>
                           <AppText className="text-[11px] text-ink-muted">
@@ -392,7 +392,7 @@ export default function BuyerWalletScreen() {
                       className="flex-row items-center justify-between rounded-xl border border-line bg-paper p-3"
                     >
                       <View className="flex-1 pr-2">
-                        <AppText weight="bold" numberOfLines={1} className="text-xs text-ink">
+                        <AppText weight="bold" className="text-xs leading-snug text-ink">
                           {c.productName}
                         </AppText>
                         <AppText className="text-[10px] text-ink-muted">

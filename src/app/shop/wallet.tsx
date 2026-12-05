@@ -181,7 +181,7 @@ export default function ShopWalletScreen() {
               </AppText>
             </View>
             <View className="flex-1 border-l border-white/15 pl-2">
-              <AppText className="text-[10px] text-leaf-200">Đã rút về NH</AppText>
+              <AppText className="text-[10px] text-leaf-200">Đã rút ngân hàng</AppText>
               <AppText weight="bold" className="text-xs text-white">
                 {money(wallet?.totalWithdrawn ?? 0)}
               </AppText>

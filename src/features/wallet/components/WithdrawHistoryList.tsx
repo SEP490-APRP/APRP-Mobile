@@ -240,7 +240,7 @@ export function WithdrawHistoryList() {
                       </AppText>
                       <AppText className="text-[11px] text-ink-muted">· #{item.id}</AppText>
                     </View>
-                    <AppText numberOfLines={1} className="mt-0.5 text-[11px] text-ink-muted">
+                    <AppText className="mt-0.5 text-[11px] leading-snug text-ink-muted">
                       {item.bankName} {maskedAccount}
                     </AppText>
                     <AppText className="mt-0.5 text-[10px] text-ink-subtle">
@@ -279,7 +279,7 @@ export function WithdrawHistoryList() {
                     </AppText>
                     {Boolean(item.bankAccountHolder || item.bankAccountName) && (
                       <AppText className="text-xs text-ink-muted">
-                        Chủ TK: {item.bankAccountHolder || item.bankAccountName}
+                        Chủ tài khoản: {item.bankAccountHolder || item.bankAccountName}
                       </AppText>
                     )}
                     <View className="mt-1.5 gap-1 border-t border-slate-100 pt-1.5">
