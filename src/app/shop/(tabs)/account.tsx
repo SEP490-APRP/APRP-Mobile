@@ -120,8 +120,8 @@ export default function ShopAccountTab() {
   const FINANCE_MENU: MenuItem[] = [
     {
       icon: Wallet,
-      iconBg: 'bg-purple-50',
-      iconColor: '#7c3aed',
+      iconBg: 'bg-leaf-50',
+      iconColor: '#326318',
       label: 'Ví tiền & Quyết toán',
       desc: 'Số dư khả dụng, lịch sử tiền về và rút tiền',
       href: '/shop/wallet',

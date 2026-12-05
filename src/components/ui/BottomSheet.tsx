@@ -58,7 +58,7 @@ export function BottomSheet({
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-2.5 px-4 py-3 sm:px-5 sm:py-4">
             {children}
           </ScrollView>
-          {footer && <View className="border-t border-line px-4 pt-2.5 sm:px-5 sm:pt-3">{footer}</View>}
+          {footer && <View className="gap-2.5 border-t border-line px-4 pt-2.5 sm:px-5 sm:pt-3">{footer}</View>}
         </View>
       </KeyboardAvoidingView>
     </Modal>

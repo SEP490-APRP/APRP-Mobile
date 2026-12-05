@@ -47,6 +47,8 @@ export function useNotificationListener() {
           }
           void queryClient.invalidateQueries({ queryKey: ['notifications'] })
           void queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] })
+          void queryClient.invalidateQueries({ queryKey: ['shop'] })
+          void queryClient.invalidateQueries({ queryKey: ['orders'] })
         }
 
         // 1. Private STOMP user queue

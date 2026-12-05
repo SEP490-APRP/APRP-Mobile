@@ -40,11 +40,11 @@ export function PaymentChip({ order }: { order: Pick<OrderResponse, 'status' | '
     <View
       className={cn(
         'flex-row items-center gap-1 rounded-full border px-2 py-0.5',
-        prepaid ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50',
+        prepaid ? 'border-leaf-200 bg-leaf-50' : 'border-line bg-paper',
       )}
     >
-      {prepaid ? <QrCode size={12} color="#047857" /> : <Banknote size={12} color="#b45309" />}
-      <AppText weight="bold" className={cn('text-xs', prepaid ? 'text-emerald-700' : 'text-amber-700')}>
+      {prepaid ? <QrCode size={12} color={colors.leaf700} /> : <Banknote size={12} color={colors.soil600} />}
+      <AppText weight="bold" className={cn('text-xs', prepaid ? 'text-leaf-700' : 'text-soil-700')}>
         {prepaid ? 'Đã trả VietQR' : 'Thu COD'}
       </AppText>
     </View>
@@ -91,7 +91,7 @@ export function StageHint({ order }: { order: Pick<OrderResponse, 'status' | 'pa
       : stage === 'returning' || stage === 'returned_to_shop'
         ? { box: 'bg-amber-50 border-amber-200', text: 'text-amber-900', Icon: Boxes, color: '#b45309' }
         : stage === 'done' || (stage === 'confirm' && isPrepaid(order))
-          ? { box: 'bg-emerald-50 border-emerald-200', text: 'text-emerald-800', Icon: CheckCircle2, color: '#047857' }
+          ? { box: 'bg-leaf-50 border-leaf-200', text: 'text-leaf-800', Icon: CheckCircle2, color: colors.leaf700 }
           : stage === 'shipping'
             ? { box: 'bg-sky-50 border-sky-200', text: 'text-sky-800', Icon: Navigation, color: '#0369a1' }
             : { box: 'bg-amber-50 border-amber-200', text: 'text-amber-800', Icon: Boxes, color: '#b45309' }
@@ -142,19 +142,14 @@ export function ShopOrderCard({
   const more = items.length - MAX_ITEMS
 
   return (
-    <View
-      className={cn(
-        'overflow-hidden rounded-panel border bg-white',
-        stage === 'confirm' ? 'border-amber-300' : 'border-line',
-      )}
-    >
+    <View className="overflow-hidden rounded-panel border border-line bg-white">
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
         accessibilityLabel={`Đơn #${id}`}
         className="active:opacity-80"
       >
-        <View className="gap-1.5 border-b border-line bg-paper px-4 py-3">
+        <View className="gap-1.5 border-b border-line bg-white px-4 py-3">
           <View className="flex-row items-center gap-2">
             <AppText weight="extrabold" className="text-sm">
               #{id}
