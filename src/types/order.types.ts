@@ -55,6 +55,7 @@ export interface OrderResponse {
   orderId?: number
   batchId?: number
   shopId?: number
+  buyerId?: number
   buyerName?: string
   shopName?: string
   status: OrderStatus
@@ -80,6 +81,8 @@ export interface OrderResponse {
   shopPhone?: string
   /** Số tiền shipper thu của khách khi giao (đơn COD) */
   codAmount?: number
+  /** Phần tiền khách đã thanh toán qua ví CapNong */
+  walletPaidAmount?: number | null
   shipperId?: number
   shipperName?: string
   createdAt: string

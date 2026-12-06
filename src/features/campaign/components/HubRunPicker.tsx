@@ -2,11 +2,12 @@ import { Check, Navigation, Package, Warehouse } from 'lucide-react-native'
 import { useState } from 'react'
 import { Linking, Pressable, ScrollView, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
+import { useActiveOrders, useShipperMyReturns } from '@/features/shipper'
 import type { PreOrderResponse } from '@/services'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { getErrorMessage } from '@/utils/errors'
-import { useShipperCapacity, useShipperPreOrderAction } from '../hooks/useCampaignQueries'
+import { useHubTrips, useShipperCapacity, useShipperPreOrderAction, useShipperPreOrders } from '../hooks/useCampaignQueries'
 import { formatKg, formatVnd, hubConfirmText } from '../utils/campaignFormat'
 import {
   blockedReason,
@@ -35,6 +36,10 @@ const MODES: { id: SuggestMode; label: string }[] = [
 export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
   const capacity = useShipperCapacity()
   const { acceptBatch } = useShipperPreOrderAction()
+  const activeOrders = useActiveOrders()
+  const myReturns = useShipperMyReturns()
+  const hubTrips = useHubTrips()
+  const campaignOrders = useShipperPreOrders()
   const showToast = useUiStore((s) => s.showToast)
   const [hubId, setHubId] = useState<number | null>(null)
   const [ids, setIds] = useState<number[]>([])
@@ -43,6 +48,25 @@ export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
   const groups = groupByHub(orders)
   const hub = groups.find((g) => g.hubId === hubId) ?? groups[0]
   if (!hub) return null
+  const activeOrder = activeOrders.data?.[0]
+  const activeReturn = (myReturns.data ?? []).find(
+    (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
+  )
+  const activeTrip = (hubTrips.mine.data ?? []).find((t) => t.status !== 'DELIVERED')
+  const heldPreOrders = (campaignOrders.mine.data ?? []).filter((o) => o.status === 'READY' || o.status === 'SHIPPING')
+  const departedPreOrder = heldPreOrders.find((o) => o.status === 'SHIPPING' || Boolean(o.pickedUpAt))
+  const diffHubPreOrder = heldPreOrders.find((o) => o.hubId != null && Number(o.hubId) !== Number(hub.hubId))
+  const lockReason = activeOrder
+    ? `Bạn đang giao đơn thường #${activeOrder.orderId ?? activeOrder.id}. Hoàn tất đơn này trước khi nhận đơn chiến dịch.`
+    : activeReturn
+      ? `Bạn đang xử lý đơn hoàn trả #${activeReturn.id}. Hoàn tất trước khi nhận đơn chiến dịch.`
+      : activeTrip
+        ? `Bạn đang phụ trách chuyến xe ${activeTrip.tripNo} ra hub. Hoàn tất trước khi nhận đơn giao lẻ.`
+        : departedPreOrder
+          ? 'Bạn đang đi giao đơn chiến dịch. Giao xong đợt hiện tại mới nhận thêm được.'
+          : diffHubPreOrder
+            ? `Bạn đang giữ đơn tại ${diffHubPreOrder.hubName || 'hub khác'}. Hoàn tất trước khi nhận đơn ở hub này.`
+            : null
   const limits = capacity.data ? limitsOf(capacity.data) : null
   const picked = routeOrder(hub.point, hub.orders.filter((o) => ids.includes(o.preOrderId)))
   const rest = hub.orders
@@ -58,13 +82,14 @@ export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
     setMode(null)
   }
   const suggest = (m: SuggestMode) => {
-    if (!limits) return
+    if (!limits || lockReason) return
     const next = suggestRun(hub.point, hub.orders, m, limits)
     setMode(m)
     setIds(next)
     if (!next.length) showToast('Không có đơn nào vừa sức chở và số dư ví hiện tại.')
   }
   const toggle = (id: number) => {
+    if (lockReason) return
     setMode(null)
     setIds((x) => (x.includes(id) ? x.filter((i) => i !== id) : [...x, id]))
   }
@@ -83,15 +108,16 @@ export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
   const row = (o: PreOrderResponse, index: number | null) => {
     const on = index != null
     const blocked = !on && limits ? blockedReason(o, picked, limits) : null
+    const isRowDisabled = Boolean(lockReason) || Boolean(blocked)
     const dist = roadKm(hub.point, pointOf(o))
     return (
       <Pressable
         key={o.preOrderId}
         accessibilityRole="checkbox"
-        accessibilityState={{ checked: on, disabled: !!blocked }}
-        disabled={!!blocked}
+        accessibilityState={{ checked: on, disabled: isRowDisabled }}
+        disabled={isRowDisabled}
         onPress={() => toggle(o.preOrderId)}
-        className={`flex-row items-start gap-3 border-t border-line px-4 py-3 ${on ? 'bg-leaf-50' : ''} ${blocked ? 'opacity-50' : 'active:bg-paper'}`}
+        className={`flex-row items-start gap-3 border-t border-line px-4 py-3 ${on ? 'bg-leaf-50' : ''} ${isRowDisabled ? 'opacity-60' : 'active:bg-paper'}`}
       >
         <View className={`h-6 w-6 items-center justify-center rounded-full ${on ? 'bg-leaf-700' : 'border-2 border-line'}`}>
           {on && (
@@ -137,6 +163,13 @@ export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
           </AppText>
         </View>
       )}
+      {lockReason && (
+        <View className="mx-3 mt-3 rounded-xl border border-soil-100 bg-sun-100 px-3 py-2.5">
+          <AppText weight="semibold" className="text-xs leading-snug text-soil-700">
+            {lockReason}
+          </AppText>
+        </View>
+      )}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 p-3">
         {groups.map((g) => {
           const on = g.hubId === hub.hubId
@@ -163,18 +196,21 @@ export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
         <AppText weight="bold" className="text-xs text-ink-subtle">
           Gợi ý chuyến
         </AppText>
-        {MODES.map((m) => (
-          <Pressable
-            key={m.id}
-            disabled={!limits}
-            onPress={() => suggest(m.id)}
-            className={`rounded-full border px-3 py-1.5 ${mode === m.id ? 'border-leaf-700 bg-sun-300' : 'border-line'}`}
-          >
-            <AppText weight="bold" className="text-xs">
-              {m.label}
-            </AppText>
-          </Pressable>
-        ))}
+        {MODES.map((m) => {
+          const disabledMode = !limits || Boolean(lockReason)
+          return (
+            <Pressable
+              key={m.id}
+              disabled={disabledMode}
+              onPress={() => suggest(m.id)}
+              className={`rounded-full border px-3 py-1.5 ${mode === m.id ? 'border-leaf-700 bg-sun-300' : 'border-line'} ${disabledMode ? 'opacity-50' : ''}`}
+            >
+              <AppText weight="bold" className="text-xs">
+                {m.label}
+              </AppText>
+            </Pressable>
+          )
+        })}
         {ids.length > 0 && (
           <Pressable onPress={reset} className="ml-auto py-1.5">
             <AppText weight="bold" className="text-xs text-ink-muted underline">
@@ -204,9 +240,9 @@ export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
           </Pressable>
         )}
         <Button
-          title={picked.length ? `Nhận ${picked.length} đơn` : 'Chọn đơn để nhận'}
-          icon={picked.length ? Check : Package}
-          disabled={!picked.length || overLimit}
+          title={lockReason ? 'Đang bận nhiệm vụ khác' : picked.length ? `Nhận ${picked.length} đơn` : 'Chọn đơn để nhận'}
+          icon={picked.length && !lockReason ? Check : Package}
+          disabled={!picked.length || overLimit || Boolean(lockReason)}
           loading={acceptBatch.isPending}
           onPress={accept}
         />

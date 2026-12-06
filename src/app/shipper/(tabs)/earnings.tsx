@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, EmptyState, ErrorState, Skeleton } from '@/components/ui'
+import { useHubTrips, useShipperPreOrders } from '@/features/campaign'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { money } from '@/features/product'
 import {
@@ -12,12 +13,13 @@ import {
   earningsSummary,
   groupByDay,
   inPeriod,
+  isCampaignEarningsTrip,
   isCod,
   isDelivered,
   isPaidTrip,
   itemsSummary,
   matchEarningsSource,
-  netShipperFee,
+  tripNetShipperFee,
   useShipperHistory,
   useShipperMyReturns,
   type DayBar,
@@ -72,71 +74,100 @@ function WeekChart({ bars }: { bars: DayBar[] }) {
   )
 }
 
-function HistoryRow({ order, first }: { order: OrderResponse; first: boolean }) {
+function HistoryRow({ order, first }: { order: OrderResponse & { netShippingFee?: number }; first: boolean }) {
   const isReturnTrip = order.note?.startsWith('__RETURN__:')
+  const isCampaignTrip = order.note?.startsWith('__CAMPAIGN_TRIP__:')
+  const isCampaignOrd = order.note?.startsWith('__CAMPAIGN_ORD__:')
+  const isCamp = isCampaignEarningsTrip(order)
   const returnId = isReturnTrip ? Number(order.note!.split(':')[1]) : null
+  const campCode = isCamp ? order.note!.split(':')[1] : null
   const paid = isPaidTrip(order)
   const ok = isDelivered(order)
-  const isPaidReturnToShop = !ok && paid
-  const netFee = netShipperFee(Number(order.shippingFee ?? 0))
+  const isPaidReturnToShop = !ok && paid && !isCamp
+  const netFee = tripNetShipperFee(order)
 
   return (
     <Pressable
       onPress={() =>
-        isReturnTrip && returnId
-          ? router.push({ pathname: '/shipper/return/[id]' as any, params: { id: String(returnId) } })
-          : router.push(`/shipper/order/${orderIdOf(order)}` as any)
+        isCamp
+          ? router.push('/shipper/campaign-orders' as any)
+          : isReturnTrip && returnId
+            ? router.push({ pathname: '/shipper/return/[id]' as any, params: { id: String(returnId) } })
+            : router.push(`/shipper/order/${orderIdOf(order)}` as any)
       }
       className={cn('flex-row items-center gap-3 px-4 py-3 active:bg-slate-50', !first && 'border-t border-line')}
     >
-      <View className={cn('h-9 w-9 items-center justify-center rounded-full', paid ? 'bg-leaf-50' : 'bg-rose-50')}>
+      <View className={cn('h-9 w-9 items-center justify-center rounded-full', paid ? 'bg-leaf-50' : 'bg-sale-soft')}>
         {paid ? <CircleCheck size={18} color={colors.leaf700} /> : <CircleX size={18} color={colors.sale} />}
       </View>
-      <View className="min-w-0 flex-1 gap-0.5">
-        <View className="flex-row items-center justify-between gap-2">
-          <AppText weight="bold" numberOfLines={1} className="flex-1 text-sm">
-            {isReturnTrip ? `Hoàn trả #${returnId}` : `#${orderIdOf(order)}`} ·{' '}
-            {order.recipientName || order.buyerName || 'Khách hàng'}
+      <View className="min-w-0 flex-1 gap-1">
+        <View className="flex-row items-start justify-between gap-2">
+          <AppText weight="bold" className="flex-1 text-sm leading-snug">
+            {isCampaignTrip
+              ? `Xe chiến dịch ${campCode}`
+              : isCampaignOrd
+                ? `Đơn chiến dịch ${campCode} · ${order.recipientName || 'Khách hàng'}`
+                : isReturnTrip
+                  ? `Hoàn trả #${returnId}`
+                  : `#${orderIdOf(order)}`}{' '}
+            {!isCamp && `· ${order.recipientName || order.buyerName || 'Khách hàng'}`}
           </AppText>
-          <AppText weight="bold" className={cn('text-sm', paid ? 'text-leaf-700' : 'text-ink-subtle line-through')}>
+          <AppText
+            weight="bold"
+            className={cn('shrink-0 text-sm', paid ? 'text-leaf-700' : 'text-ink-subtle line-through')}
+          >
             {paid ? `+${money(netFee)}` : money(0)}
           </AppText>
         </View>
-        <AppText numberOfLines={1} className="text-xs text-ink-muted">
-          Từ {order.shopName || 'nhà vườn'} · {itemsSummary(order)}
+        <AppText className="text-xs leading-snug text-ink-muted">
+          {isCamp ? itemsSummary(order) : `Từ ${order.shopName || 'nhà vườn'} · ${itemsSummary(order)}`}
         </AppText>
         <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
           <View
             className={cn(
               'rounded-full px-2 py-0.5',
-              isReturnTrip ? 'bg-sky-50' : isPaidReturnToShop ? 'bg-amber-50' : ok ? 'bg-leaf-50' : 'bg-rose-50',
+              isCamp
+                ? 'bg-leaf-100'
+                : isReturnTrip
+                  ? 'bg-leaf-50'
+                  : isPaidReturnToShop
+                    ? 'bg-sun-100'
+                    : ok
+                      ? 'bg-leaf-50'
+                      : 'bg-sale-soft',
             )}
           >
             <AppText
               weight="semibold"
               className={cn(
                 'text-xs',
-                isReturnTrip
-                  ? 'text-sky-800'
-                  : isPaidReturnToShop
-                    ? 'text-amber-800'
-                    : ok
-                      ? 'text-leaf-800'
-                      : 'text-rose-700',
+                isCamp
+                  ? 'text-leaf-800'
+                  : isReturnTrip
+                    ? 'text-leaf-800'
+                    : isPaidReturnToShop
+                      ? 'text-soil-700'
+                      : ok
+                        ? 'text-leaf-800'
+                        : 'text-sale',
               )}
             >
-              {isReturnTrip
-                ? 'Hoàn trả thành công'
-                : isPaidReturnToShop
-                  ? 'Hoàn về Shop (có cước)'
-                  : ok
-                    ? 'Giao thành công'
-                    : 'Giao thất bại'}
+              {isCamp
+                ? isCampaignTrip
+                  ? 'Chở hàng ra hub'
+                  : 'Giao đơn chiến dịch'
+                : isReturnTrip
+                  ? 'Hoàn trả thành công'
+                  : isPaidReturnToShop
+                    ? 'Hoàn về nhà vườn (có cước)'
+                    : ok
+                      ? 'Giao thành công'
+                      : 'Giao thất bại'}
             </AppText>
           </View>
-          {isCod(order) && ok && !isReturnTrip && (
-            <View className="rounded-full bg-amber-100 px-2 py-0.5">
-              <AppText weight="semibold" className="text-xs text-amber-800">
+          {isCod(order) && ok && !isReturnTrip && !isCamp && (
+            <View className="rounded-full bg-sun-100 px-2 py-0.5">
+              <AppText weight="semibold" className="text-xs text-soil-700">
                 Thu COD {money(Number(order.codAmount ?? order.totalAmount ?? 0))}
               </AppText>
             </View>
@@ -149,19 +180,22 @@ function HistoryRow({ order, first }: { order: OrderResponse; first: boolean }) 
 }
 
 /**
- * Thu nhập và lịch sử chuyến giao. Bản web chưa có màn này; số liệu tính từ
- * các đơn đã kết thúc của tài xế (GET /orders/shipper/my), vì backend chưa có ví shipper.
+ * Thu nhập và lịch sử chuyến giao. Tổng hợp từ đơn thường, đơn hoàn trả,
+ * chuyến xe chiến dịch ra hub và đơn chiến dịch giao tại nhà.
  */
 const SOURCE_FILTERS: { value: EarningsSourceFilter; label: string }[] = [
   { value: 'ALL', label: 'Tất cả' },
   { value: 'COD', label: 'COD' },
   { value: 'PAYOS', label: 'PayOS' },
   { value: 'RETURN', label: 'Hoàn hàng' },
+  { value: 'CAMPAIGN', label: 'Chiến dịch' },
 ]
 
 export default function ShipperEarnings() {
   const history = useShipperHistory()
   const myReturns = useShipperMyReturns('COMPLETED')
+  const hubTrips = useHubTrips()
+  const campaignOrders = useShipperPreOrders()
   const wallet = useMyWallet()
   const [period, setPeriod] = useState<EarningsPeriod>('7d')
   const [sourceFilter, setSourceFilter] = useState<EarningsSourceFilter>('ALL')
@@ -172,13 +206,15 @@ export default function ShipperEarnings() {
     useCallback(() => {
       void history.refetch()
       void myReturns.refetch()
+      void hubTrips.mine.refetch()
+      void campaignOrders.mine.refetch()
       void wallet.refetch()
-    }, [history.refetch, myReturns.refetch, wallet.refetch]),
+    }, [history.refetch, myReturns.refetch, hubTrips.mine.refetch, campaignOrders.mine.refetch, wallet.refetch]),
   )
 
   const all = useMemo(() => {
     const base = history.data ?? []
-    const returnTrips: OrderResponse[] = (myReturns.data ?? [])
+    const returnTrips: (OrderResponse & { netShippingFee?: number })[] = (myReturns.data ?? [])
       .filter((r) => Number(r.returnShippingFee ?? 0) > 0)
       .map((r) => ({
         id: r.orderId,
@@ -196,8 +232,51 @@ export default function ShipperEarnings() {
         deliveredAt: r.returnedAt || r.updatedAt || r.createdAt,
         items: [{ productName: r.productName, quantity: r.quantity ?? 1, unitPrice: Number(r.unitPrice ?? 0) }],
       }))
-    return [...base, ...returnTrips]
-  }, [history.data, myReturns.data])
+    const doneHubTrips: (OrderResponse & { netShippingFee?: number })[] = (hubTrips.mine.data ?? [])
+      .filter((t) => t.status === 'DELIVERED')
+      .map((t) => ({
+        id: 1_000_000 + t.tripId,
+        orderId: 1_000_000 + t.tripId,
+        status: 'COMPLETED',
+        recipientName: t.campaignTitle || 'Chiến dịch giải cứu',
+        recipientPhone: '',
+        shippingAddress: t.stops.map((s) => s.hubName).join(', '),
+        paymentMethod: 'WALLET',
+        note: `__CAMPAIGN_TRIP__:${t.tripNo}:${t.tripId}`,
+        totalAmount: 0,
+        shippingFee: Number(t.feeAmount ?? t.netAmount ?? 0),
+        netShippingFee: Number(t.netAmount ?? 0),
+        shopName: t.collectionSiteName || 'Điểm tập kết',
+        createdAt: t.pickupDate || '',
+        deliveredAt: t.paidAt || t.pickupDate || '',
+        items: [{ productName: `${t.campaignTitle} (${t.totalKg} kg)`, quantity: 1, unitPrice: 0 }],
+      }))
+    const doneCampaignOrders: (OrderResponse & { netShippingFee?: number })[] = (campaignOrders.mine.data ?? [])
+      .filter((o) => o.status === 'DELIVERED' || (o.status === 'FAILED' && Number(o.shipperIncomeAmount ?? 0) > 0))
+      .map((o) => {
+        const gross = Number(o.shippingBaseFee ?? o.shippingFee ?? 0)
+        const net = Number(o.shipperIncomeAmount ?? o.shipperEarnEstimate ?? Math.round(gross * 0.97))
+        return {
+          id: 2_000_000 + o.preOrderId,
+          orderId: 2_000_000 + o.preOrderId,
+          status: o.status === 'DELIVERED' ? 'DELIVERED' : 'FAILED',
+          shipperPaidAt: o.deliveredAt || o.readyAt || undefined,
+          recipientName: o.recipientName || 'Khách hàng',
+          recipientPhone: o.recipientPhone || '',
+          shippingAddress: o.shippingAddress || '',
+          paymentMethod: 'COD',
+          note: `__CAMPAIGN_ORD__:${o.code}:${o.preOrderId}`,
+          totalAmount: Number(o.remainingAmount ?? 0),
+          shippingFee: gross,
+          netShippingFee: net,
+          shopName: o.hubName || 'Hub giao hàng',
+          createdAt: o.readyAt || '',
+          deliveredAt: o.deliveredAt || o.readyAt || '',
+          items: [{ productName: o.sourceProductName || `Đơn giải cứu ${o.code}`, quantity: o.crateQuantity ?? 1, unitPrice: 0 }],
+        }
+      })
+    return [...base, ...returnTrips, ...doneHubTrips, ...doneCampaignOrders]
+  }, [history.data, myReturns.data, hubTrips.mine.data, campaignOrders.mine.data])
   const inRange = useMemo(() => all.filter((o) => inPeriod(o, period)), [all, period])
 
   const searched = useMemo(() => {
@@ -237,10 +316,17 @@ export default function ShipperEarnings() {
         contentContainerClassName="gap-4 p-4 pb-10"
         refreshControl={
           <RefreshControl
-            refreshing={history.isRefetching || myReturns.isRefetching}
+            refreshing={
+              history.isRefetching ||
+              myReturns.isRefetching ||
+              hubTrips.mine.isRefetching ||
+              campaignOrders.mine.isRefetching
+            }
             onRefresh={() => {
               void history.refetch()
               void myReturns.refetch()
+              void hubTrips.mine.refetch()
+              void campaignOrders.mine.refetch()
             }}
             tintColor={colors.leaf700}
             colors={[colors.leaf700]}
@@ -382,10 +468,18 @@ export default function ShipperEarnings() {
                 </View>
                 <View className="flex-row items-center justify-between">
                   <AppText className="text-xs text-ink-muted">
-                    Hoàn về Shop & Hoàn trả ({summary.returnCount} chuyến)
+                    Hoàn về nhà vườn & Hoàn trả ({summary.returnCount} chuyến)
                   </AppText>
                   <AppText weight="bold" className="text-xs text-leaf-700">
                     +{money(summary.returnFees)}
+                  </AppText>
+                </View>
+                <View className="flex-row items-center justify-between">
+                  <AppText className="text-xs text-ink-muted">
+                    Chuyến xe & Đơn chiến dịch ({summary.campaignCount} chuyến)
+                  </AppText>
+                  <AppText weight="bold" className="text-xs text-leaf-700">
+                    +{money(summary.campaignFees)}
                   </AppText>
                 </View>
               </View>
@@ -407,22 +501,11 @@ export default function ShipperEarnings() {
 
             <WeekChart bars={bars} />
 
-            <View className="flex-row items-center justify-between rounded-xl bg-leaf-50 p-3">
-              <View className="flex-1 flex-row items-center gap-2">
-                <Info size={15} color={colors.leaf700} />
-                <AppText className="text-xs text-leaf-800 flex-1">
-                  Thu nhập thực nhận đã trừ 3% phí sàn CapNong và được cộng vào ví tài xế.
-                </AppText>
-              </View>
-              <Pressable
-                onPress={() => router.push('/shipper/wallet' as any)}
-                className="ml-2 flex-row items-center gap-0.5 rounded-lg bg-white px-2.5 py-1.5 border border-leaf-200"
-              >
-                <Wallet size={12} color={colors.leaf700} />
-                <AppText weight="bold" className="text-xs text-leaf-700">
-                  Ví tiền
-                </AppText>
-              </Pressable>
+            <View className="flex-row items-center gap-2 rounded-xl bg-leaf-50 p-3">
+              <Info size={15} color={colors.leaf700} />
+              <AppText className="flex-1 text-xs leading-relaxed text-leaf-800">
+                Thu nhập thực nhận đã trừ 3% phí sàn CapNong và được cộng vào ví tài xế.
+              </AppText>
             </View>
 
             <View className="flex-row items-center justify-between pt-1">
@@ -454,7 +537,7 @@ export default function ShipperEarnings() {
             </View>
 
             {/* Chip lọc theo nguồn tiền */}
-            <View className="flex-row gap-2">
+            <View className="flex-row flex-wrap gap-2">
               {SOURCE_FILTERS.map((f) => {
                 const active = sourceFilter === f.value
                 return (
@@ -500,16 +583,16 @@ export default function ShipperEarnings() {
                   </View>
                   <View className="rounded-panel border border-line bg-white">
                     {d.orders.map((o, i) => (
-                      <HistoryRow key={orderIdOf(o)} order={o} first={i === 0} />
+                      <HistoryRow key={`${o.note ?? 'ord'}-${orderIdOf(o)}`} order={o} first={i === 0} />
                     ))}
                   </View>
                 </View>
               ))
             )}
 
-            {inRange.length > shown && (
+            {searched.length > shown && (
               <Button
-                title={`Xem thêm ${Math.min(PAGE, inRange.length - shown)} chuyến`}
+                title={`Xem thêm ${Math.min(PAGE, searched.length - shown)} chuyến`}
                 variant="outline"
                 onPress={() => setShown((n) => n + PAGE)}
               />

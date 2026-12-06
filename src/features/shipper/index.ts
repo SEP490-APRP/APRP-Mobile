@@ -3,6 +3,12 @@ export { ShipperDeliveryActions } from './components/ShipperDeliveryActions'
 export { ShipperReturnCard } from './components/ShipperReturnCard'
 export { ShipperReturnActions } from './components/ShipperReturnActions'
 export { ReturnActionSheet, type ReturnActionKind } from './components/ReturnActionSheet'
+export {
+  CompletedCampaignOrderCard,
+  CompletedHubTripCard,
+  CampaignHistoryDetailSheet,
+  type CampaignHistoryTarget,
+} from './components/CampaignHistoryCards'
 export { useBroadcastLocation, useBroadcastState, type BroadcastState } from './hooks/useBroadcastLocation'
 export { useCurrentPosition, type GpsState } from './hooks/useCurrentPosition'
 export {

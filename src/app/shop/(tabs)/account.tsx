@@ -64,7 +64,7 @@ export default function ShopAccountTab() {
   const verified = p?.status === 'ACTIVE'
 
   const wallet = walletQuery.data
-  const availableBalance = Math.max(0, (wallet?.balance ?? 0) - (wallet?.frozenBalance ?? 0))
+  const availableBalance = Math.max(0, Number(wallet?.availableBalance ?? wallet?.balance ?? 0))
   const pendingDisputes = disputesQuery.data?.totalElements ?? 0
   const avgRating = reviewReport.data?.averageRating ?? 4.8
   const totalOrders = ordersQuery.data?.totalElements ?? 0

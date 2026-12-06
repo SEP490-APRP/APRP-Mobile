@@ -51,12 +51,13 @@ export function TopupSheet({
       subtitle="Thanh toán qua PayOS (chuyển khoản / QR), tiền vào ví ngay"
       footer={
         <>
-          <Button title="Huỷ" variant="outline" disabled={flow.isPending} onPress={onClose} className="min-h-[48px] flex-1" />
+          <Button title="Huỷ" variant="outline" disabled={flow.isPending} onPress={onClose} className="min-h-[48px] flex-1 px-3" textClassName="text-sm" />
           <Button
             title={amount ? `Nạp ${money(amount)}` : 'Nạp tiền'}
             loading={flow.isPending}
             onPress={() => void submit()}
-            className="min-h-[48px] flex-[1.6]"
+            className="min-h-[48px] flex-[1.6] px-3"
+            textClassName="text-sm"
           />
         </>
       }

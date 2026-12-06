@@ -9,6 +9,7 @@ import type { OrderResponse } from '@/types/order.types'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
 import { codToCollect, formatKm, itemsSummary, minutesAgo, orderLegs, type LatLng } from '../utils/shipperOrders'
+import { netShipperFee } from '../utils/shipperEarnings'
 
 /** Một chặng trên lộ trình: chấm màu, nhãn nhỏ, tên và địa chỉ. */
 function Stop({
@@ -45,11 +46,11 @@ function Stop({
             </AppText>
           )}
         </View>
-        <AppText weight="bold" numberOfLines={1} className="text-base">
+        <AppText weight="bold" className="text-base leading-snug">
           {name || '—'}
         </AppText>
         {!!address && (
-          <AppText numberOfLines={2} className="text-sm leading-snug text-ink-muted">
+          <AppText className="text-sm leading-snug text-ink-muted">
             {address}
           </AppText>
         )}
@@ -74,6 +75,9 @@ export function ShipperOrderCard({
 }) {
   const legs = orderLegs(order, me)
   const cod = codToCollect(order)
+  const grossFee = Number(order.shippingFee ?? 0)
+  const netFee = netShipperFee(grossFee)
+  const isReturning = order.status === 'RETURNING_TO_SHOP'
   const handlePress = onPress ?? (() => router.push(`/shipper/order/${orderIdOf(order)}` as any))
 
   return (
@@ -95,17 +99,22 @@ export function ShipperOrderCard({
             </View>
           </View>
           <View className="items-end">
-            <AppText className="text-xs text-ink-muted">Phí ship</AppText>
+            <AppText className="text-xs text-ink-muted">Cước thực nhận</AppText>
             <AppText weight="extrabold" className="text-xl text-leaf-700">
-              {money(Number(order.shippingFee ?? 0))}
+              {money(netFee)}
             </AppText>
+            {grossFee > 0 && (
+              <AppText className="text-[11px] text-ink-muted">
+                Cước {money(grossFee)} · -3% phí sàn
+              </AppText>
+            )}
           </View>
         </View>
 
         <View className="gap-3 px-4 py-4">
           <Stop
             tone="shop"
-            label="Lấy hàng"
+            label={isReturning ? 'Hoàn về vườn' : 'Lấy hàng'}
             name={order.shopName}
             address={order.shopAddress}
             badge={legs.toShop != null && order.status !== 'PICKED_UP' ? `Cách bạn ${formatKm(legs.toShop)}` : undefined}
@@ -149,17 +158,16 @@ function Chip({ icon, text, tone }: { icon: ReactNode; text: string; tone?: 'amb
   return (
     <View
       className={cn(
-        'max-w-full flex-row items-center gap-1.5 rounded-full px-2.5 py-1',
-        tone === 'amber' ? 'bg-amber-50' : tone === 'leaf' ? 'bg-leaf-50' : 'bg-paper',
+        'max-w-full flex-row items-center gap-1.5 rounded-2xl px-2.5 py-1.5',
+        tone === 'amber' ? 'bg-sun-100' : tone === 'leaf' ? 'bg-leaf-50' : 'bg-paper',
       )}
     >
       {icon}
       <AppText
         weight="semibold"
-        numberOfLines={1}
         className={cn(
-          'shrink text-xs',
-          tone === 'amber' ? 'text-amber-800' : tone === 'leaf' ? 'text-leaf-800' : 'text-ink-muted',
+          'shrink text-xs leading-snug',
+          tone === 'amber' ? 'text-soil-700' : tone === 'leaf' ? 'text-leaf-800' : 'text-ink-muted',
         )}
       >
         {text}

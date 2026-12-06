@@ -63,12 +63,12 @@ export function ShipperReturnCard({
 
       {/* Thông tin món hàng */}
       <View className="mx-4 mt-3 rounded-card bg-slate-50 p-3">
-        <View className="flex-row items-center justify-between">
-          <AppText weight="bold" numberOfLines={1} className="flex-1 text-sm text-ink">
+        <View className="flex-row items-start justify-between gap-2">
+          <AppText weight="bold" className="flex-1 text-sm leading-snug text-ink">
             {returnItem.productName}
           </AppText>
           {returnItem.quantity && (
-            <AppText weight="semibold" className="text-xs text-ink-muted">
+            <AppText weight="semibold" className="shrink-0 text-xs text-ink-muted">
               x{returnItem.quantity}
             </AppText>
           )}
@@ -96,11 +96,11 @@ export function ShipperReturnCard({
                 </AppText>
               )}
             </View>
-            <AppText weight="bold" numberOfLines={1} className="text-base">
+            <AppText weight="bold" className="text-base leading-snug">
               {returnItem.buyerName || 'Người mua'}
             </AppText>
             {!!returnItem.buyerAddress && (
-              <AppText numberOfLines={2} className="text-sm leading-snug text-ink-muted">
+              <AppText className="text-sm leading-snug text-ink-muted">
                 {returnItem.buyerAddress}
               </AppText>
             )}
@@ -123,11 +123,11 @@ export function ShipperReturnCard({
                 </AppText>
               )}
             </View>
-            <AppText weight="bold" numberOfLines={1} className="text-base">
+            <AppText weight="bold" className="text-base leading-snug">
               {returnItem.shopName || 'Nhà vườn'}
             </AppText>
             {!!returnItem.shopAddress && (
-              <AppText numberOfLines={2} className="text-sm leading-snug text-ink-muted">
+              <AppText className="text-sm leading-snug text-ink-muted">
                 {returnItem.shopAddress}
               </AppText>
             )}

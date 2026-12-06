@@ -2,7 +2,7 @@ import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
 import { Camera, ImagePlus, X } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Modal, Pressable, View } from 'react-native'
 import { AppText, BottomSheet, Button, ChoiceChips, TextField } from '@/components/ui'
 import { uploadService } from '@/services/upload.service'
 import { useUiStore } from '@/stores'
@@ -19,9 +19,9 @@ const FAIL_PICKUP_CHIPS = [
 ]
 
 const FAIL_DELIVER_CHIPS = [
-  { value: 'Shop đóng cửa / Không có người nhận', label: 'Shop đóng cửa' },
-  { value: 'Shop từ chối nhận lại hàng', label: 'Shop từ chối nhận' },
-  { value: 'Không liên lạc được với Shop', label: 'Không gọi được Shop' },
+  { value: 'Nhà vườn đóng cửa / Không có người nhận', label: 'Nhà vườn đóng cửa' },
+  { value: 'Nhà vườn từ chối nhận lại hàng', label: 'Nhà vườn từ chối nhận' },
+  { value: 'Không liên lạc được với nhà vườn', label: 'Không gọi được nhà vườn' },
   { value: 'Lý do khác', label: 'Lý do khác' },
 ]
 
@@ -49,6 +49,7 @@ export function ReturnActionSheet({
   const [uploading, setUploading] = useState(false)
   const [touched, setTouched] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
 
   useEffect(() => {
     if (!visible) return
@@ -57,6 +58,7 @@ export function ReturnActionSheet({
     setNote('')
     setTouched(false)
     setUploadError(null)
+    setPreviewOpen(false)
   }, [visible, returnId, action])
 
   if (!action) return null
@@ -66,19 +68,19 @@ export function ReturnActionSheet({
     action === 'pickup'
       ? `Đã lấy hàng hoàn #${returnId}`
       : action === 'deliver'
-        ? `Đã giao hàng hoàn về Shop #${returnId}`
+        ? `Đã giao hàng hoàn về nhà vườn #${returnId}`
         : isPickedUp
-          ? `Báo giao về Shop thất bại #${returnId}`
+          ? `Báo giao về nhà vườn thất bại #${returnId}`
           : `Không lấy được hàng hoàn #${returnId}`
 
   const subtitle =
     action === 'pickup'
-      ? 'Chụp ảnh gói hàng hoàn nhận từ người mua để đối soát với Shop.'
+      ? 'Chụp ảnh gói hàng hoàn nhận từ người mua để đối soát với nhà vườn.'
       : action === 'deliver'
         ? 'Chụp ảnh bàn giao hàng hoàn tại nhà vườn để hoàn tất & nhận cước.'
         : isPickedUp
           ? 'Yêu cầu sẽ chuyển lên Admin kiểm tra xử lý.'
-          : 'Đơn hoàn sẽ đóng lại và hoàn cước ship hoàn (nếu có) cho Shop.'
+          : 'Đơn hoàn sẽ đóng lại và hoàn cước ship hoàn (nếu có) cho nhà vườn.'
 
   const chips = isPickedUp ? FAIL_DELIVER_CHIPS : FAIL_PICKUP_CHIPS
 
@@ -143,22 +145,31 @@ export function ReturnActionSheet({
   const busy = Boolean(loading || uploading)
 
   return (
+    <>
     <BottomSheet
       visible={visible}
       title={title}
       subtitle={subtitle}
       onClose={onClose}
       footer={
-        <View className="flex-row gap-2">
-          <Button title="Huỷ" variant="outline" disabled={busy} onPress={onClose} className="min-h-[48px] flex-1" />
+        <>
           <Button
-            title={isFail ? 'Xác nhận thất bại' : 'Xác nhận hoàn tất'}
+            title="Huỷ"
+            variant="outline"
+            disabled={busy}
+            onPress={onClose}
+            className="min-h-[48px] flex-1 px-3"
+            textClassName="text-sm"
+          />
+          <Button
+            title={isFail ? 'Báo thất bại' : 'Hoàn tất'}
             variant={isFail ? 'danger' : 'primary'}
             loading={busy}
             onPress={() => void handleConfirm()}
-            className="min-h-[48px] flex-[1.5]"
+            className="min-h-[48px] flex-[1.5] px-3"
+            textClassName="text-sm"
           />
-        </View>
+        </>
       }
     >
       <View className="gap-4">
@@ -203,11 +214,14 @@ export function ReturnActionSheet({
 
           {photo ? (
             <View className="relative h-36 w-full overflow-hidden rounded-xl border border-line bg-white">
-              <Image source={{ uri: photo.uri }} style={{ width: '100%', height: 144 }} contentFit="cover" />
+              <Pressable onPress={() => setPreviewOpen(true)} className="h-full w-full">
+                <Image source={{ uri: photo.uri }} style={{ width: '100%', height: 144 }} contentFit="cover" />
+              </Pressable>
               <Pressable
                 onPress={() => setPhoto(null)}
                 hitSlop={8}
-                className="absolute right-2 top-2 h-7 w-7 items-center justify-center rounded-full bg-black/60"
+                accessibilityLabel="Xoá ảnh bằng chứng"
+                className="absolute right-2 top-2 h-7 w-7 items-center justify-center rounded-full bg-ink/70"
               >
                 <X size={14} color="#fff" />
               </Pressable>
@@ -230,6 +244,9 @@ export function ReturnActionSheet({
               />
             </View>
           )}
+          <AppText className="text-xs text-ink-muted">
+            {photo ? 'Chạm vào ảnh để phóng to kiểm tra độ nét.' : 'Tối thiểu 1 ảnh bằng chứng rõ nét.'}
+          </AppText>
           {photoError && (
             <AppText weight="semibold" className="text-xs text-sale">
               {photoError}
@@ -238,5 +255,33 @@ export function ReturnActionSheet({
         </View>
       </View>
     </BottomSheet>
+
+    <Modal
+      visible={previewOpen && Boolean(photo)}
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType="fade"
+      onRequestClose={() => setPreviewOpen(false)}
+    >
+      <View className="flex-1 items-center justify-center bg-black/90 p-4">
+        <Pressable
+          onPress={() => setPreviewOpen(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Đóng xem ảnh"
+          className="absolute right-4 top-12 z-10 h-10 w-10 items-center justify-center rounded-full bg-white/20 active:bg-white/40"
+        >
+          <X size={22} color="#ffffff" />
+        </Pressable>
+        {Boolean(photo) && (
+          <Image
+            source={{ uri: photo!.uri }}
+            style={{ width: '100%', height: '80%' }}
+            contentFit="contain"
+          />
+        )}
+      </View>
+    </Modal>
+    </>
   )
 }

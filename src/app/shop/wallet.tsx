@@ -22,15 +22,13 @@ import { AppText, Button } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import { money } from '@/features/product'
 import { useMyProfile } from '@/features/profile'
-import { MobileWalletTransactionList } from '@/features/wallet'
+import { MobileWalletTransactionList, WithdrawHistoryList } from '@/features/wallet'
 import {
   MIN_WITHDRAW_AMOUNT,
   useShopWallet,
   useShopWalletTransactions,
   useShopWithdrawals,
   useShopWithdrawMutation,
-  WITHDRAW_STATUS_LABEL,
-  type WithdrawStatus,
 } from '@/features/shop'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
@@ -60,7 +58,10 @@ export default function ShopWalletScreen() {
   const bankNumber = profile?.bankAccountNumber || profile?.bankAccount || ''
   const bankHolder = profile?.bankAccountHolder || profile?.bankAccountName || profile?.fullName || ''
 
-  const availableBalance = Math.max(0, (wallet?.balance ?? 0) - (wallet?.frozenBalance ?? 0))
+  const availableBalance = Math.max(0, Number(wallet?.availableBalance ?? wallet?.balance ?? 0))
+  const pendingWithdrawTotal = ((withdrawalsQuery.data as Array<{ status?: string; amount?: number }> | undefined) ?? [])
+    .filter((item) => item.status === 'PENDING')
+    .reduce((sum, item) => sum + Number(item.amount || 0), 0)
 
   const refreshAll = async () => {
     setRefreshing(true)
@@ -124,7 +125,6 @@ export default function ShopWalletScreen() {
   }
 
   const transactions = txQuery.data?.content ?? []
-  const withdrawals = withdrawalsQuery.data ?? []
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
@@ -167,16 +167,22 @@ export default function ShopWalletScreen() {
           <AppText weight="extrabold" className="mt-2 text-3xl text-white">
             {walletQuery.isLoading ? '...' : money(availableBalance)}
           </AppText>
-          <View className="mt-4 flex-row items-center justify-between border-t border-white/20 pt-3">
-            <View>
-              <AppText className="text-[11px] text-leaf-200">Đang tạm giữ theo đơn</AppText>
-              <AppText weight="bold" className="text-sm text-sun-300">
+          <View className="mt-4 flex-row items-start justify-between gap-2 border-t border-white/20 pt-3">
+            <View className="flex-1">
+              <AppText className="text-[10px] text-leaf-200">Đang tạm giữ</AppText>
+              <AppText weight="bold" className="text-xs text-white">
                 {money(wallet?.frozenBalance ?? 0)}
               </AppText>
             </View>
-            <View className="items-end">
-              <AppText className="text-[11px] text-leaf-200">Đã rút về ngân hàng</AppText>
-              <AppText weight="bold" className="text-sm text-white">
+            <View className="flex-1 border-l border-white/15 pl-2">
+              <AppText className="text-[10px] text-sun-200">Đang chờ rút</AppText>
+              <AppText weight="bold" className="text-xs text-sun-300">
+                {money(pendingWithdrawTotal)}
+              </AppText>
+            </View>
+            <View className="flex-1 border-l border-white/15 pl-2">
+              <AppText className="text-[10px] text-leaf-200">Đã rút ngân hàng</AppText>
+              <AppText weight="bold" className="text-xs text-white">
                 {money(wallet?.totalWithdrawn ?? 0)}
               </AppText>
             </View>
@@ -300,62 +306,13 @@ export default function ShopWalletScreen() {
             {activeTab === 'TRANSACTIONS' ? (
               <MobileWalletTransactionList
                 items={transactions as any}
+                withdrawals={withdrawalsQuery.data as any}
                 isLoading={txQuery.isLoading}
                 showHoldTab={true}
                 emptyText="Chưa có giao dịch biến động nào."
               />
-            ) : withdrawals.length === 0 ? (
-              <View className="items-center rounded-panel border border-line bg-white p-8">
-                <AppText className="text-sm text-ink-muted">Chưa có yêu cầu rút tiền nào</AppText>
-              </View>
             ) : (
-              <View className="overflow-hidden rounded-panel border border-line bg-white">
-                {withdrawals.map((w, idx) => {
-                  const cfg = WITHDRAW_STATUS_LABEL[w.status as WithdrawStatus] ?? {
-                    label: w.status,
-                    color: colors.inkMuted,
-                    bg: '#f3f4f6',
-                  }
-                  return (
-                    <View
-                      key={w.id || idx}
-                      className={cn('gap-2 p-3.5', idx > 0 && 'border-t border-line')}
-                    >
-                      <View className="flex-row items-center justify-between">
-                        <View className="flex-row items-center gap-1.5">
-                          <Landmark size={15} color={colors.inkMuted} />
-                          <AppText weight="bold" className="text-sm text-ink">
-                            {w.bankName} (..{w.bankAccountNumber?.slice(-4)})
-                          </AppText>
-                        </View>
-                        <View
-                          style={{ backgroundColor: cfg.bg }}
-                          className="rounded-full px-2.5 py-0.5"
-                        >
-                          <AppText weight="bold" style={{ color: cfg.color }} className="text-[11px]">
-                            {cfg.label}
-                          </AppText>
-                        </View>
-                      </View>
-
-                      <View className="flex-row items-center justify-between">
-                        <AppText weight="extrabold" className="text-base text-ink">
-                          {money(w.amount)}
-                        </AppText>
-                        <AppText className="text-[11px] text-ink-subtle">
-                          {w.createdAt ? new Date(String(w.createdAt)).toLocaleDateString('vi-VN') : ''}
-                        </AppText>
-                      </View>
-
-                      {!!w.adminNote && (
-                        <View className="rounded-lg bg-red-50 p-2">
-                          <AppText className="text-xs text-red-700">Lý do từ chối: {w.adminNote}</AppText>
-                        </View>
-                      )}
-                    </View>
-                  )
-                })}
-              </View>
+              <WithdrawHistoryList />
             )}
           </View>
         </View>

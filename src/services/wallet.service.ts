@@ -76,6 +76,8 @@ export const walletService = {
             walletId: r.walletId || 1,
             userId: r.userId || 1,
             amount: r.amount,
+            fee: Number(r.fee ?? 0),
+            receiveAmount: Number(r.receiveAmount ?? r.amount ?? 0),
             status: (r.status === 'SUCCESS' ? 'COMPLETED' : r.status) as WithdrawStatus,
             bankName: r.bankName,
             bankAccountNumber: r.bankAccountNumber,

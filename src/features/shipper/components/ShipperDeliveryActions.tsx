@@ -1,8 +1,8 @@
 import { router } from 'expo-router'
 import { CircleCheck, CircleX, Navigation, PackageCheck, Phone } from 'lucide-react-native'
 import { useState } from 'react'
-import { Alert, Linking, Platform, View } from 'react-native'
-import { AppText, Button } from '@/components/ui'
+import { Linking, View } from 'react-native'
+import { AppText, Button, ConfirmDialog } from '@/components/ui'
 import { PickupCodeTag } from '@/features/order/components/PickupCodeTag'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { money } from '@/features/product'
@@ -15,7 +15,7 @@ import { codToCollect, directionsUrl, shipperErrorCode, shipperErrorMessage } fr
 import { DeliveryResultSheet } from './DeliveryResultSheet'
 
 const ASK: Record<DeliveryAction, { title: string; confirm: string; done: string }> = {
-  pickup: { title: 'Đối soát mã đơn', confirm: 'Mã trùng, đã lấy hàng', done: 'Đã lấy hàng. Giao cho khách nhé!' },
+  pickup: { title: 'Đối soát mã đơn', confirm: 'Mã trùng', done: 'Đã lấy hàng. Giao cho khách nhé!' },
   deliver: {
     title: 'Đã giao cho khách?',
     confirm: 'Giao thành công',
@@ -56,6 +56,7 @@ export function ShipperDeliveryActions({
   const gps = useCurrentPosition()
   const showToast = useUiStore((s) => s.showToast)
   const [ask, setAsk] = useState<DeliveryAction | null>(null)
+  const [geoPrompt, setGeoPrompt] = useState<{ title: string; message: string } | null>(null)
 
   const id = orderIdOf(order)
   const picked = order.status === 'PICKED_UP'
@@ -88,38 +89,18 @@ export function ShipperDeliveryActions({
           const code = shipperErrorCode(e)
           const msg = shipperErrorMessage(e, 'Chưa cập nhật được đơn, thử lại nhé.')
           if (code === 7011) {
-            if (Platform.OS === 'web') {
-              showToast(msg)
-            } else {
-              Alert.alert(
-                'Ngoài bán kính cho phép (>500m)',
-                msg,
-                inMap
-                  ? [{ text: 'Đã hiểu', style: 'cancel' }]
-                  : [
-                      { text: 'Mở bản đồ điều hướng', onPress: () => router.push(`/shipper/tracking/${id}` as any) },
-                      { text: 'Đã hiểu', style: 'cancel' },
-                    ],
-              )
-            }
+            setGeoPrompt({
+              title: 'Ngoài bán kính cho phép (>500m)',
+              message: msg,
+            })
           } else if (code === 7012) {
             const gpsMsg = inMap
               ? 'Hãy bật GPS trên điện thoại hoặc dùng "Tới Vườn ngay" / "Tới Khách ngay" trong Demo Fake GPS.'
               : 'Vui lòng bật quyền truy cập vị trí trên điện thoại, hoặc mở Bản đồ để dùng Demo Fake GPS.'
-            if (Platform.OS === 'web') {
-              showToast(gpsMsg)
-            } else {
-              Alert.alert(
-                'Không xác định được vị trí GPS',
-                gpsMsg,
-                inMap
-                  ? [{ text: 'Đã hiểu', style: 'cancel' }]
-                  : [
-                      { text: 'Mở bản đồ', onPress: () => router.push(`/shipper/tracking/${id}` as any) },
-                      { text: 'Đã hiểu', style: 'cancel' },
-                    ],
-              )
-            }
+            setGeoPrompt({
+              title: 'Không xác định được vị trí GPS',
+              message: gpsMsg,
+            })
           } else {
             showToast(msg)
           }
@@ -143,16 +124,18 @@ export function ShipperDeliveryActions({
               icon={Phone}
               variant="outline"
               onPress={() => void Linking.openURL(`tel:${contactPhone}`)}
-              className="min-h-[42px] flex-1"
+              className="min-h-[42px] flex-1 px-3"
+              textClassName="text-sm"
             />
           )}
           {Boolean(dirUrl) && (
             <Button
-              title={picked ? 'Chỉ đường tới khách' : 'Chỉ đường tới vườn'}
+              title="Chỉ đường"
               icon={Navigation}
               variant="outline"
               onPress={() => void Linking.openURL(dirUrl!)}
-              className="min-h-[42px] flex-1"
+              className="min-h-[42px] flex-1 px-3"
+              textClassName="text-sm"
             />
           )}
         </View>
@@ -160,10 +143,11 @@ export function ShipperDeliveryActions({
 
       {returning ? (
         <Button
-          title="Đã trả hàng về Shop"
+          title="Đã trả hàng về vườn"
           icon={PackageCheck}
           onPress={() => setAsk('return_shop')}
-          className="min-h-[48px] w-full"
+          className="min-h-[48px] w-full px-3"
+          textClassName="text-sm"
         />
       ) : picked ? (
         <View className="gap-2">
@@ -196,13 +180,15 @@ export function ShipperDeliveryActions({
             title="Không lấy được"
             variant="outline"
             onPress={() => setAsk('fail')}
-            className="min-h-[48px] flex-1"
+            className="min-h-[48px] flex-1 px-2.5"
+            textClassName="text-sm"
           />
           <Button
             title="Đã lấy hàng"
             icon={PackageCheck}
             onPress={() => setAsk('pickup')}
-            className="min-h-[48px] flex-1"
+            className="min-h-[48px] flex-1 px-2.5"
+            textClassName="text-sm"
           />
         </View>
       )}
@@ -217,6 +203,20 @@ export function ShipperDeliveryActions({
         loading={act.isPending}
         onSubmit={(proof) => run(proof)}
         onClose={() => setAsk(null)}
+      />
+
+      <ConfirmDialog
+        visible={geoPrompt != null}
+        title={geoPrompt?.title ?? ''}
+        message={geoPrompt?.message}
+        confirmLabel={inMap ? 'Đã hiểu' : 'Mở bản đồ điều hướng'}
+        cancelLabel="Đã hiểu"
+        hideCancel={inMap}
+        onConfirm={() => {
+          setGeoPrompt(null)
+          if (!inMap) router.push(`/shipper/tracking/${id}` as any)
+        }}
+        onCancel={() => setGeoPrompt(null)}
       />
     </View>
   )

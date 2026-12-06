@@ -36,6 +36,7 @@ export default function ShipperReturnTrackingScreen() {
         r ? (
           <ShipperReturnActions
             returnItem={r}
+            inMap
             onSuccess={(action) => {
               void detail.refetch()
               if (action === 'deliver' || action === 'fail') {
