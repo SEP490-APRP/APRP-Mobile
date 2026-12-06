@@ -134,6 +134,8 @@ export interface WithdrawResponse {
   walletId: number
   userId: number
   amount: number
+  fee?: number
+  receiveAmount?: number
   status: WithdrawStatus
   bankName: string
   bankAccountNumber: string

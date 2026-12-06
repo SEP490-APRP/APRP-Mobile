@@ -4,11 +4,12 @@ import { AlertTriangle, Ban, CalendarClock, Check, CheckCircle2, Map, Navigation
 import { useState, type ReactNode } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
+import { useActiveOrders, useShipperMyReturns } from '@/features/shipper'
 import type { HubTrip } from '@/services'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { getErrorMessage } from '@/utils/errors'
-import { useArriveStop, useHubTripAction, useLoadBoxes, useReportTripShortage, useStartTrip } from '../hooks/useCampaignQueries'
+import { useArriveStop, useHubTripAction, useHubTrips, useLoadBoxes, useReportTripShortage, useShipperPreOrders, useStartTrip } from '../hooks/useCampaignQueries'
 import { directionsUrl, fmtDate, fmtDateTime, formatKg, formatVnd } from '../utils/campaignFormat'
 import { boxesLeft } from '../utils/crates'
 import { Notice, Pill } from './CampaignBits'
@@ -36,11 +37,29 @@ export function HubTripCard({ t }: { t: HubTrip }) {
   const arrive = useArriveStop()
   const load = useLoadBoxes(t.tripId)
   const reportShortage = useReportTripShortage()
+  const activeOrders = useActiveOrders()
+  const myReturns = useShipperMyReturns()
+  const hubTrips = useHubTrips()
+  const campaignOrders = useShipperPreOrders()
   const [checking, setChecking] = useState(false)
   const [shortageOpen, setShortageOpen] = useState(false)
   const showToast = useUiStore((s) => s.showToast)
   const [pending, setPending] = useState<Kind | null>(null)
   const st = STATUS[t.status] ?? STATUS.OPEN
+
+  const hasOtherOrder = (activeOrders.data?.length ?? 0) > 0
+  const hasOtherReturn = (myReturns.data ?? []).some((r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP')
+  const hasOtherPreOrder = (campaignOrders.mine.data ?? []).some((o) => o.status === 'READY' || o.status === 'SHIPPING')
+  const hasOtherTrip = (hubTrips.mine.data ?? []).some((m) => m.tripId !== t.tripId && m.status !== 'DELIVERED')
+  const tripBusyReason = hasOtherOrder
+    ? 'Đang giao đơn thường — hoàn tất mới nhận được chuyến xe.'
+    : hasOtherReturn
+      ? 'Đang xử lý đơn hoàn trả — hoàn tất mới nhận được chuyến xe.'
+      : hasOtherPreOrder
+        ? 'Đang giữ đơn chiến dịch tại hub — hoàn tất mới nhận được chuyến xe.'
+        : hasOtherTrip
+          ? 'Bạn đang giữ 1 chuyến xe khác chưa giao xong.'
+          : null
 
   const run = async (kind: Kind, done: string) => {
     setPending(kind)
@@ -63,7 +82,7 @@ export function HubTripCard({ t }: { t: HubTrip }) {
           Bạn không nhận · Xe {t.tripNo} · {formatKg(t.totalKg)} · {formatVnd(t.netAmount)}
         </AppText>
         <AppText className="text-xs text-ink-subtle">{t.stops.map((s) => s.hubName).join(', ')}</AppText>
-        <Button title="Nhận lại" variant="ghost" icon={CheckCircle2} loading={pending === 'accept'} onPress={accept} />
+        <Button title={tripBusyReason ? 'Đang bận nhiệm vụ khác' : 'Nhận lại'} variant="ghost" icon={CheckCircle2} disabled={Boolean(tripBusyReason)} loading={pending === 'accept'} onPress={accept} />
       </View>
     )
   }
@@ -82,12 +101,15 @@ export function HubTripCard({ t }: { t: HubTrip }) {
   let actions: ReactNode = null
   if (t.status === 'OPEN') {
     actions = (
-      <View className="flex-row gap-2">
-        <View className="flex-1">
-          <Button title="Không nhận" variant="ghost" icon={Ban} loading={pending === 'decline'} onPress={() => void run('decline', 'Đã bỏ qua chuyến này. Bạn vẫn nhận lại được nếu chưa ai nhận.')} />
-        </View>
-        <View className="flex-[1.4]">
-          <Button title="Nhận chuyến" icon={CheckCircle2} loading={pending === 'accept'} onPress={accept} />
+      <View className="gap-2">
+        {tripBusyReason && <Notice tone="amber">{tripBusyReason}</Notice>}
+        <View className="flex-row gap-2">
+          <View className="flex-1">
+            <Button title="Không nhận" variant="ghost" icon={Ban} loading={pending === 'decline'} onPress={() => void run('decline', 'Đã bỏ qua chuyến này. Bạn vẫn nhận lại được nếu chưa ai nhận.')} className="min-h-[48px] px-3" textClassName="text-sm" />
+          </View>
+          <View className="flex-[1.4]">
+            <Button title={tripBusyReason ? 'Đang bận' : 'Nhận chuyến'} icon={CheckCircle2} disabled={Boolean(tripBusyReason)} loading={pending === 'accept'} onPress={accept} className="min-h-[48px] px-3" textClassName="text-sm" />
+          </View>
         </View>
       </View>
     )
@@ -134,7 +156,7 @@ export function HubTripCard({ t }: { t: HubTrip }) {
     <View className="overflow-hidden rounded-panel border border-line bg-white">
       <View className="flex-row items-start justify-between gap-3 bg-leaf-700 p-4">
         <View className="min-w-0 flex-1 gap-0.5">
-          <AppText className="text-xs text-white/75" numberOfLines={1}>
+          <AppText className="text-xs leading-snug text-white/75">
             {t.campaignTitle}
           </AppText>
           <AppText weight="extrabold" className="text-2xl text-white">

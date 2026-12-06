@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, BackHandler, FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, BottomSheet, Button, EmptyState, ErrorState, Skeleton } from '@/components/ui'
-import { CampaignEntryCard } from '@/features/campaign'
+import { CampaignEntryCard, useHubTrips, useShipperPreOrders } from '@/features/campaign'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { money } from '@/features/product'
 import { useMyProfile } from '@/features/profile'
@@ -13,6 +13,7 @@ import {
   codToCollect,
   DEFAULT_SHIPPER_COORDS,
   formatKm,
+  netShipperFee,
   orderLegs,
   ShipperOrderCard,
   shipperErrorCode,
@@ -63,6 +64,8 @@ export default function ShipperHome() {
 
   const returnsQuery = useShipperAvailableReturns(online)
   const myReturnsQuery = useShipperMyReturns()
+  const hubTripsQuery = useHubTrips()
+  const campaignOrdersQuery = useShipperPreOrders()
   const acceptReturn = useShipperAcceptReturn()
   const returnsList = returnsQuery.data ?? []
 
@@ -71,7 +74,11 @@ export default function ShipperHome() {
   const activeReturn = (myReturnsQuery.data ?? []).find(
     (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
   )
-  const busy = current != null || activeReturn != null
+  const activeHubTrip = (hubTripsQuery.mine.data ?? []).find((t) => t.status !== 'DELIVERED')
+  const activeCampaignOrders = (campaignOrdersQuery.mine.data ?? []).filter(
+    (o) => o.status === 'READY' || o.status === 'SHIPPING',
+  )
+  const busy = current != null || activeReturn != null || activeHubTrip != null || activeCampaignOrders.length > 0
   const orders = useMemo(() => sortReadyOrders(ready.data?.content ?? [], gps.position), [ready.data, gps.position])
   const available = wallet.data?.availableBalance ?? wallet.data?.balance
   const reserve = picked ? codReserveCheck(picked, available) : { required: 0, missing: 0 }
@@ -171,7 +178,7 @@ export default function ShipperHome() {
         </View>
         <View className="min-w-0 flex-1">
           <AppText className="text-xs text-white/70">Xin chào,</AppText>
-          <AppText weight="extrabold" numberOfLines={1} className="text-lg text-white">
+          <AppText weight="extrabold" className="text-lg leading-snug text-white">
             {name}
           </AppText>
         </View>
@@ -206,35 +213,46 @@ export default function ShipperHome() {
     </View>
   )
 
-  const activeBannerItem = current ?? activeReturn
+  const hasCampaignMission = activeHubTrip != null || activeCampaignOrders.length > 0
+  const activeBannerItem = current ?? activeReturn ?? (hasCampaignMission ? true : null)
   const banner = activeBannerItem ? (
     <Pressable
-      onPress={() => router.navigate('/shipper/delivering')}
+      onPress={() =>
+        router.navigate(current || activeReturn ? '/shipper/delivering' : ('/shipper/campaign-orders' as any))
+      }
       accessibilityRole="button"
-      className="flex-row items-center gap-3 rounded-panel bg-amber-50 p-4 active:opacity-80"
+      className="flex-row items-center gap-3 rounded-panel bg-sun-100 p-4 active:opacity-80"
     >
-      <Truck size={20} color="#92400e" />
+      <Truck size={20} color={colors.soil600} />
       <View className="flex-1">
-        <AppText weight="bold" className="text-sm text-amber-900">
+        <AppText weight="bold" className="text-sm text-soil-700">
           {current
             ? current.status === 'RETURNING_TO_SHOP'
               ? `Đang hoàn hàng đơn #${orderIdOf(current)}`
               : `Bạn đang giao đơn #${orderIdOf(current)}`
-            : `Đang thực hiện đơn hoàn trả #${activeReturn!.id}`}
+            : activeReturn
+              ? `Đang thực hiện đơn hoàn trả #${activeReturn.id}`
+              : activeHubTrip
+                ? `Bạn đang chạy chuyến xe ${activeHubTrip.tripNo}`
+                : `Bạn đang giữ ${activeCampaignOrders.length} đơn chiến dịch`}
         </AppText>
-        <AppText className="text-xs text-amber-800">
+        <AppText className="text-xs text-soil-600">
           {current
             ? current.status === 'RETURNING_TO_SHOP'
               ? 'Giao thất bại, đang mang hàng về nhà vườn · trả xong mới nhận được đơn mới'
               : current.status === 'SHIPPING'
                 ? 'Đến nhà vườn lấy hàng · giao xong mới nhận được đơn mới'
                 : 'Đã lấy hàng, đang giao cho khách · giao xong mới nhận được đơn mới'
-            : activeReturn!.status === 'RETURN_PICKED_UP'
-              ? 'Đã lấy hàng hoàn từ khách, đang giao về nhà vườn · hoàn tất mới nhận được đơn mới'
-              : 'Đang đi lấy hàng hoàn từ người mua · hoàn tất mới nhận được đơn mới'}
+            : activeReturn
+              ? activeReturn.status === 'RETURN_PICKED_UP'
+                ? 'Đã lấy hàng hoàn từ khách, đang giao về nhà vườn · hoàn tất mới nhận được đơn mới'
+                : 'Đang đi lấy hàng hoàn từ người mua · hoàn tất mới nhận được đơn mới'
+              : activeHubTrip
+                ? 'Đang phụ trách chuyến chở hàng ra hub · hoàn tất mới nhận được đơn mới'
+                : 'Đang giao đơn chiến dịch từ hub · hoàn tất mới nhận được đơn mới'}
         </AppText>
       </View>
-      <ChevronRight size={18} color="#92400e" />
+      <ChevronRight size={18} color={colors.soil600} />
     </Pressable>
   ) : null
 
@@ -380,9 +398,16 @@ export default function ShipperHome() {
                         </AppText>
                         <ChevronRight size={14} color={colors.leaf700} />
                       </View>
-                      <AppText weight="extrabold" className="text-sm text-leaf-700">
-                        Cước: {money(ret.returnShippingFee ?? 0)}
-                      </AppText>
+                      <View className="items-end">
+                        <AppText weight="extrabold" className="text-sm text-leaf-700">
+                          Thực nhận: {money(netShipperFee(Number(ret.returnShippingFee ?? 0)))}
+                        </AppText>
+                        {Number(ret.returnShippingFee ?? 0) > 0 && (
+                          <AppText className="text-[11px] text-ink-muted">
+                            Cước {money(ret.returnShippingFee ?? 0)} · -3% phí sàn
+                          </AppText>
+                        )}
+                      </View>
                     </View>
                     <View className="gap-1">
                       <AppText weight="bold" className="text-sm text-ink">
@@ -402,10 +427,10 @@ export default function ShipperHome() {
                     </View>
                   </Pressable>
                   <Button
-                    title={busy ? 'Hoàn tất đơn hiện tại để nhận thêm' : 'Nhận đơn hoàn này'}
-                    icon={ChevronRight}
-                    disabled={busy}
-                    loading={acceptReturn.isPending}
+                    title={busy ? 'Đang giao 1 đơn khác' : 'Nhận đơn hoàn này'}
+                    icon={busy ? undefined : ChevronRight}
+                    disabled={busy || acceptReturn.isPending}
+                    loading={acceptReturn.isPending && acceptReturn.variables === ret.id}
                     onPress={() => {
                       acceptReturn.mutate(ret.id, {
                         onSuccess: () => {
@@ -415,7 +440,8 @@ export default function ShipperHome() {
                         onError: (e) => showToast(shipperErrorMessage(e, 'Chưa nhận được đơn hoàn.')),
                       })
                     }}
-                    className="min-h-[44px]"
+                    className="min-h-[44px] px-3"
+                    textClassName="text-sm"
                   />
                 </View>
               </View>
@@ -429,11 +455,12 @@ export default function ShipperHome() {
                 me={gps.position}
                 footer={
                   <Button
-                    title={busy ? 'Giao xong đơn hiện tại để nhận thêm' : 'Nhận đơn này'}
+                    title={busy ? 'Đang giao 1 đơn khác' : 'Nhận đơn này'}
                     icon={busy ? undefined : ChevronRight}
                     disabled={busy}
                     onPress={() => setPicked(item as OrderResponse)}
-                    className={cn('min-h-[48px]', busy && 'opacity-50')}
+                    className={cn('min-h-[48px] px-3', busy && 'opacity-50')}
+                    textClassName="text-sm"
                   />
                 }
               />
@@ -448,23 +475,25 @@ export default function ShipperHome() {
         title={picked ? `Nhận đơn #${orderIdOf(picked)}?` : 'Nhận đơn'}
         subtitle="Sau khi nhận, đến nhà vườn lấy hàng rồi giao cho khách"
         footer={
-          <View className="flex-row gap-3">
+          <View className="flex-1 flex-row gap-3">
             <Button
               title="Để sau"
               variant="outline"
               disabled={accept.isPending}
               onPress={() => setPicked(null)}
-              className="min-h-[48px] flex-1"
+              className="min-h-[48px] flex-1 px-3"
+              textClassName="text-sm"
             />
             {reserve.missing > 0 ? (
-              <Button title="Nạp ví" variant="primary" onPress={() => setTopupOpen(true)} className="min-h-[48px] flex-[1.4]" />
+              <Button title="Nạp ví" variant="primary" onPress={() => setTopupOpen(true)} className="min-h-[48px] flex-[1.4] px-3" textClassName="text-sm" />
             ) : (
               <Button
-                title={reserve.required > 0 ? 'Ký quỹ và nhận' : 'Nhận đơn'}
+                title={reserve.required > 0 ? 'Ký quỹ & nhận' : 'Nhận đơn'}
                 loading={accept.isPending}
                 disabled={wallet.isPending && reserve.required > 0}
                 onPress={confirmAccept}
-                className="min-h-[48px] flex-[1.4]"
+                className="min-h-[48px] flex-[1.4] px-3"
+                textClassName="text-sm"
               />
             )}
           </View>
@@ -497,6 +526,8 @@ function AcceptSummary({
 }) {
   const legs = orderLegs(order, me)
   const cod = codToCollect(order)
+  const grossFee = Number(order.shippingFee ?? 0)
+  const netFee = netShipperFee(grossFee)
   const rows: [string, string][] = [
     ['Lấy hàng tại', order.shopName || '—'],
     ['Giao cho', `${order.recipientName} · ${order.recipientPhone}`],
@@ -508,7 +539,10 @@ function AcceptSummary({
           ? `~${formatKm(legs.total)} (cả 2 chặng)`
           : `Giao ${formatKm(legs.toBuyer)}`,
     ],
-    ['Phí ship bạn nhận', money(Number(order.shippingFee ?? 0))],
+    [
+      'Cước thực nhận',
+      grossFee > 0 ? `${money(netFee)} (cước ${money(grossFee)}, -3% phí sàn)` : money(0),
+    ],
     ['Thu của khách', cod > 0 ? money(cod) : 'Không (đã trả trước)'],
   ]
   return (

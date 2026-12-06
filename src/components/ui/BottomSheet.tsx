@@ -38,12 +38,12 @@ export function BottomSheet({
           className="w-full max-w-lg mx-auto max-h-[85%] rounded-t-panel bg-white shadow-2xl overflow-hidden"
           style={{ paddingBottom: Math.max(insets.bottom, 8) + 6 }}
         >
-          <View className="flex-row items-center gap-3 border-b border-line px-4 py-3 sm:px-5 sm:py-3.5">
-            <View className="flex-1">
-              <AppText accessibilityRole="header" weight="extrabold" numberOfLines={1} className="text-base sm:text-lg">
+          <View className="flex-row items-start gap-3 border-b border-line px-4 py-3 sm:px-5 sm:py-3.5">
+            <View className="min-w-0 flex-1 gap-0.5">
+              <AppText accessibilityRole="header" weight="extrabold" className="text-base leading-snug sm:text-lg">
                 {title}
               </AppText>
-              {!!subtitle && <AppText numberOfLines={1} className="text-xs text-ink-muted">{subtitle}</AppText>}
+              {!!subtitle && <AppText className="text-xs leading-snug text-ink-muted">{subtitle}</AppText>}
             </View>
             <Pressable
               onPress={onClose}
@@ -55,10 +55,14 @@ export function BottomSheet({
               <X size={18} color={colors.ink} />
             </Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-2.5 px-4 py-3 sm:px-5 sm:py-4">
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="gap-2.5 px-4 py-3 sm:px-5 sm:py-4"
+          >
             {children}
           </ScrollView>
-          {footer && <View className="gap-2.5 border-t border-line px-4 pt-2.5 sm:px-5 sm:pt-3">{footer}</View>}
+          {footer && <View className="flex-row items-center gap-2.5 border-t border-line px-4 pt-2.5 sm:px-5 sm:pt-3">{footer}</View>}
         </View>
       </KeyboardAvoidingView>
     </Modal>

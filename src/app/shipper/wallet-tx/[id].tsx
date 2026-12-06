@@ -27,16 +27,16 @@ function walletBucket(tx: { hold?: boolean; reserve?: boolean; type?: string }) 
     return {
       label: 'Đang ký quỹ COD',
       hint: 'Khoản tiền tạm khoá để đảm bảo thu hộ tiền mặt COD, không trừ mất số dư gốc.',
-      badgeBg: 'bg-amber-100',
-      badgeText: 'text-amber-900',
+      badgeBg: 'bg-sun-100',
+      badgeText: 'text-soil-700',
     }
   }
   if (tx.hold || String(tx.type ?? '').includes('HOLD')) {
     return {
       label: 'Cước tạm giữ',
       hint: 'Khoản cước dự kiến, tự động chuyển sang Số dư khả dụng khi đơn hoàn tất.',
-      badgeBg: 'bg-sky-100',
-      badgeText: 'text-sky-900',
+      badgeBg: 'bg-paper-warm',
+      badgeText: 'text-soil-600',
     }
   }
   return {
@@ -120,13 +120,13 @@ export default function ShipperWalletTxDetailScreen() {
           <View
             className={cn(
               'h-12 w-12 items-center justify-center rounded-2xl',
-              soft ? 'bg-amber-100' : isIn ? 'bg-leaf-100' : 'bg-rose-100',
+              soft ? 'bg-sun-100' : isIn ? 'bg-leaf-100' : 'bg-sale-soft',
             )}
           >
             {tx.reserve ? (
-              <ShieldCheck size={22} color="#92400e" />
+              <ShieldCheck size={22} color={colors.soil600} />
             ) : soft ? (
-              <Clock size={22} color="#92400e" />
+              <Clock size={22} color={colors.soil600} />
             ) : isIn ? (
               <ArrowDownLeft size={22} color={colors.leaf700} />
             ) : (
@@ -140,7 +140,7 @@ export default function ShipperWalletTxDetailScreen() {
 
           <AppText
             weight="extrabold"
-            className={cn('text-3xl', soft ? 'text-amber-800' : isIn ? 'text-leaf-700' : 'text-sale')}
+            className={cn('text-3xl', soft ? 'text-soil-600' : isIn ? 'text-leaf-700' : 'text-sale')}
           >
             {isIn ? '+' : '-'}
             {money(Math.abs(Number(tx.amount)))}
@@ -161,9 +161,9 @@ export default function ShipperWalletTxDetailScreen() {
           </AppText>
           <InfoLine label="Mã giao dịch" value={`#${tx.id}`} />
           <InfoLine label="Thời gian" value={formatTxTime(tx.createdAt)} />
-          <InfoLine label="Mã loại bút toán" value={tx.type} />
-          <InfoLine label="Tổng số dư sau GD" value={money(Number(tx.balanceAfter ?? 0))} />
-          {tx.frozenAfter != null && <InfoLine label="Cước tạm giữ sau GD" value={money(Number(tx.frozenAfter))} />}
+          <InfoLine label="Phân loại" value={WALLET_TX_LABEL[tx.type] ?? bucket.label} />
+          <InfoLine label="Tổng số dư sau giao dịch" value={money(Number(tx.balanceAfter ?? 0))} />
+          {tx.frozenAfter != null && <InfoLine label="Cước tạm giữ sau giao dịch" value={money(Number(tx.frozenAfter))} />}
           {Boolean(tx.description) && (
             <View className="mt-1 rounded-xl bg-paper p-3">
               <AppText className="text-xs leading-relaxed text-ink">{tx.description}</AppText>

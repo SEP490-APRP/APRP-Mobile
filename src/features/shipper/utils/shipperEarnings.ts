@@ -23,22 +23,36 @@ export const EARNINGS_PERIODS: { value: EarningsPeriod; label: string }[] = [
   { value: 'all', label: 'Tất cả' },
 ]
 
+/** Thu nhập thực nhận cho 1 chuyến: ưu tiên số thực nhận đã tính sẵn (chiến dịch) nếu có, không thì trừ 3% phí sàn */
+export function tripNetShipperFee(o: Pick<OrderResponse, 'shippingFee'> & { netShippingFee?: number }): number {
+  if (o.netShippingFee != null && Number.isFinite(o.netShippingFee)) {
+    return Math.round(o.netShippingFee)
+  }
+  return netShipperFee(Number(o.shippingFee ?? 0))
+}
+
 export const isDelivered = (o: Pick<OrderResponse, 'status'>) => o.status === 'DELIVERED' || o.status === 'COMPLETED'
 
-/** Đơn có phát sinh thu nhập cước cho Shipper (giao thành công hoặc đã trả hàng hoàn về Shop và được quyết toán). */
+export const isCampaignEarningsTrip = (o: Pick<OrderResponse, 'note'>) =>
+  Boolean(o.note?.startsWith('__CAMPAIGN_TRIP__:') || o.note?.startsWith('__CAMPAIGN_ORD__:'))
+
+/** Đơn có phát sinh thu nhập cước cho Shipper (giao thành công, đơn hoàn về Shop đã quyết toán, hoặc chuyến chiến dịch đã giao). */
 export const isPaidTrip = (o: Pick<OrderResponse, 'status' | 'shipperPaidAt' | 'returnConfirmedAt'>) =>
   isDelivered(o) || (o.status === 'FAILED' && Boolean(o.shipperPaidAt || o.returnConfirmedAt))
 
 export const isReturnEarningsTrip = (o: Pick<OrderResponse, 'status' | 'note' | 'shipperPaidAt' | 'returnConfirmedAt'>) =>
   Boolean(o.note?.startsWith('__RETURN__:')) || (o.status === 'FAILED' && Boolean(o.shipperPaidAt || o.returnConfirmedAt))
 
-export type EarningsSourceFilter = 'ALL' | 'COD' | 'PAYOS' | 'RETURN'
+export type EarningsSourceFilter = 'ALL' | 'COD' | 'PAYOS' | 'RETURN' | 'CAMPAIGN'
 
 export function matchEarningsSource(
   o: Pick<OrderResponse, 'status' | 'note' | 'paymentMethod' | 'shipperPaidAt' | 'returnConfirmedAt'>,
   filter: EarningsSourceFilter,
 ): boolean {
   if (filter === 'ALL') return true
+  const isCamp = isCampaignEarningsTrip(o)
+  if (filter === 'CAMPAIGN') return isCamp
+  if (isCamp) return false
   const isRet = isReturnEarningsTrip(o)
   if (filter === 'RETURN') return isRet
   if (isRet) return false
@@ -82,11 +96,13 @@ export interface EarningsSummary {
   prepaidFees: number
   returnCount: number
   returnFees: number
+  campaignCount: number
+  campaignFees: number
   /** Phần trăm chuyến có thu nhập trên tổng chuyến kết thúc, undefined khi chưa có đơn nào kết thúc */
   successRate?: number
 }
 
-export function earningsSummary(orders: readonly OrderResponse[]): EarningsSummary {
+export function earningsSummary(orders: readonly (OrderResponse & { netShippingFee?: number })[]): EarningsSummary {
   let delivered = 0
   let paidReturns = 0
   let failed = 0
@@ -99,14 +115,20 @@ export function earningsSummary(orders: readonly OrderResponse[]): EarningsSumma
   let prepaidFees = 0
   let returnCount = 0
   let returnFees = 0
+  let campaignCount = 0
+  let campaignFees = 0
 
   for (const o of orders) {
     if (isPaidTrip(o)) {
       const gross = Math.round(Number(o.shippingFee ?? 0))
-      const net = netShipperFee(gross)
-      grossFees += gross
+      const net = tripNetShipperFee(o)
+      grossFees += Math.max(gross, net)
       fees += net
-      if (isReturnEarningsTrip(o)) {
+      if (isCampaignEarningsTrip(o)) {
+        delivered++
+        campaignCount++
+        campaignFees += net
+      } else if (isReturnEarningsTrip(o)) {
         paidReturns++
         returnCount++
         returnFees += net
@@ -140,6 +162,8 @@ export function earningsSummary(orders: readonly OrderResponse[]): EarningsSumma
     prepaidFees,
     returnCount,
     returnFees,
+    campaignCount,
+    campaignFees,
     successRate: done ? Math.round(((delivered + paidReturns) / done) * 100) : undefined,
   }
 }
@@ -156,7 +180,7 @@ export interface DayBar {
 }
 
 /** Phí giao theo từng ngày trong `days` ngày gần nhất, ngày cũ trước. */
-export function dailyFees(orders: readonly OrderResponse[], days = 7, now = new Date()): DayBar[] {
+export function dailyFees(orders: readonly (OrderResponse & { netShippingFee?: number })[], days = 7, now = new Date()): DayBar[] {
   const today = startOfDay(now)
   const bars: DayBar[] = Array.from({ length: days }, (_, i) => {
     const d = new Date(today.getTime() - (days - 1 - i) * DAY_MS)
@@ -168,7 +192,7 @@ export function dailyFees(orders: readonly OrderResponse[], days = 7, now = new 
     const d = workDate(o)
     const bar = d && byKey.get(dayKey(d))
     if (!bar) continue
-    bar.fees += netShipperFee(Number(o.shippingFee ?? 0))
+    bar.fees += tripNetShipperFee(o)
     bar.count++
   }
   return bars
@@ -189,7 +213,7 @@ export interface HistoryDay {
 }
 
 /** Nhóm lịch sử theo ngày chạy đơn, ngày mới trước, trong ngày đơn mới trước. */
-export function groupByDay(orders: readonly OrderResponse[], now = new Date()): HistoryDay[] {
+export function groupByDay(orders: readonly (OrderResponse & { netShippingFee?: number })[], now = new Date()): HistoryDay[] {
   const groups = new Map<string, HistoryDay>()
   const sorted = [...orders].sort((a, b) => (workDate(b)?.getTime() ?? 0) - (workDate(a)?.getTime() ?? 0))
   for (const o of sorted) {
@@ -201,7 +225,7 @@ export function groupByDay(orders: readonly OrderResponse[], now = new Date()): 
       groups.set(key, g)
     }
     g.orders.push(o)
-    if (isPaidTrip(o)) g.fees += netShipperFee(Number(o.shippingFee ?? 0))
+    if (isPaidTrip(o)) g.fees += tripNetShipperFee(o)
   }
   return [...groups.values()]
 }
