@@ -183,6 +183,9 @@ export interface ShippingQuote {
   totalKg: number
   distanceKm?: number | null
   baseFee?: number | null
+  weightFee?: number | null
+  longHaulFee?: number | null
+  freeDistanceKm?: number | null
   shippingFee?: number | null
   discountPercent: number
   nextTierKg?: number | null

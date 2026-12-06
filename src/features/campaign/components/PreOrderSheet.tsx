@@ -188,6 +188,24 @@ export function PreOrderSheet({ c, visible, onClose }: { c: CampaignResponse; vi
               label={method === 'PICKUP' ? 'Phí giao (tự đến lấy)' : quote.data?.distanceKm != null ? `Phí giao (${quote.data.distanceKm} km)` : 'Phí giao'}
               value={shipFee === 0 ? (method === 'PICKUP' ? '0đ' : 'Miễn phí') : formatVnd(shipFee)}
             />
+            {method === 'DELIVERY' && quote.data?.longHaulFee != null && quote.data.longHaulFee > 0 && (
+              <View className="gap-0.5 rounded-xl bg-amber-50/70 px-2.5 py-1.5">
+                <View className="flex-row justify-between">
+                  <AppText className="text-[11px] text-ink-muted">· Phí theo khối lượng ({formatKg(totalKg)})</AppText>
+                  <AppText weight="semibold" className="text-[11px] text-ink">
+                    {(quote.data.weightFee ?? 0) === 0 ? 'Miễn phí' : formatVnd(quote.data.weightFee ?? 0)}
+                  </AppText>
+                </View>
+                <View className="flex-row justify-between">
+                  <AppText className="text-[11px] text-amber-800">
+                    · Phụ phí tuyến xa (&gt; {quote.data.freeDistanceKm ?? 300} km, hỗ trợ 50%)
+                  </AppText>
+                  <AppText weight="semibold" className="text-[11px] text-amber-800">
+                    +{formatVnd(quote.data.longHaulFee)}
+                  </AppText>
+                </View>
+              </View>
+            )}
             <Row label="Tổng đơn" value={formatVnd(grandTotal)} />
             <View className="my-1 border-t border-dashed border-line" />
             <Row label={`Cọc ngay (${Math.round(pct * 100)}% tổng đơn)`} value={formatVnd(deposit)} strong />
@@ -340,7 +358,7 @@ export function PreOrderSheet({ c, visible, onClose }: { c: CampaignResponse; vi
             <View className="gap-1 p-3.5">
               <Row label={`Tiền hàng · ${qty} × ${crate} kg`} value={formatVnd(goods)} />
               <Row
-                label={method === 'PICKUP' ? 'Phí giao (tự đến lấy)' : 'Phí giao'}
+                label={method === 'PICKUP' ? 'Phí giao (tự đến lấy)' : quote.data?.distanceKm != null ? `Phí giao (${quote.data.distanceKm} km)` : 'Phí giao'}
                 value={
                   method === 'PICKUP'
                     ? '0đ'
@@ -355,6 +373,24 @@ export function PreOrderSheet({ c, visible, onClose }: { c: CampaignResponse; vi
                             : '—'
                 }
               />
+              {method === 'DELIVERY' && quote.data?.longHaulFee != null && quote.data.longHaulFee > 0 && (
+                <View className="gap-0.5 rounded-xl bg-amber-50/70 px-2.5 py-1.5">
+                  <View className="flex-row justify-between">
+                    <AppText className="text-[11px] text-ink-muted">· Phí theo khối lượng ({formatKg(totalKg)})</AppText>
+                    <AppText weight="semibold" className="text-[11px] text-ink">
+                      {(quote.data.weightFee ?? 0) === 0 ? 'Miễn phí' : formatVnd(quote.data.weightFee ?? 0)}
+                    </AppText>
+                  </View>
+                  <View className="flex-row justify-between">
+                    <AppText className="text-[11px] text-amber-800">
+                      · Phụ phí tuyến xa (&gt; {quote.data.freeDistanceKm ?? 300} km, hỗ trợ 50%)
+                    </AppText>
+                    <AppText weight="semibold" className="text-[11px] text-amber-800">
+                      +{formatVnd(quote.data.longHaulFee)}
+                    </AppText>
+                  </View>
+                </View>
+              )}
               <Row label="Tổng đơn" value={feeKnown ? formatVnd(grandTotal) : '—'} />
             </View>
             <View className="flex-row border-t border-line">
