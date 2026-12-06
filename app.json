@@ -4,19 +4,19 @@
     "slug": "capnong-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/logo-icon.png",
+    "icon": "./assets/images/app-icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.nongsanxauma"
+      "bundleIdentifier": "vn.capnong.mobile"
     },
     "android": {
-      "package": "com.nongsanxauma",
+      "package": "vn.capnong.mobile",
       "versionCode": 1,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "backgroundColor": "#ffffff",
-        "foregroundImage": "./assets/images/logo-icon.png"
+        "backgroundColor": "#f8faf6",
+        "foregroundImage": "./assets/images/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -26,6 +26,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-asset",
       "expo-secure-store",
       "expo-font",
       [
@@ -53,16 +54,30 @@
         }
       ],
       [
+        "expo-audio",
+        {
+          "microphonePermission": "CapNong cần quyền micro để ghi âm tin nhắn thoại trong trò chuyện."
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/images/logo-icon.png",
           "color": "#16a34a"
         }
-      ]
+      ],
+      "expo-build-properties"
     ],
     "scheme": "capnong",
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "01218642-d23f-4c76-b211-761caaf3ec7e"
+      }
+    },
+    "owner": "vinhhien88"
   }
 }
