@@ -14,7 +14,7 @@ import { colors } from '@/theme/colors'
 import { getErrorMessage } from '@/utils/errors'
 
 const DIETS = [
-  { value: 'NON_VEGETARIAN', label: 'Ăn mặn' },
+  { value: 'NON_VEGETARIAN', label: 'Ăn đa dạng' },
   { value: 'VEGETARIAN', label: 'Ăn chay' },
   { value: 'VEGAN', label: 'Thuần chay' },
 ]

@@ -34,6 +34,7 @@ import type {
 } from '@/services/mealPlan.service'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
+import { getErrorMessage } from '@/utils/errors'
 import { cn } from '@/utils/helpers'
 
 interface PlanAiCopilotModalProps {
@@ -368,19 +369,18 @@ export default function PlanAiCopilotModal({
         if (data?.quickSuggestions && data.quickSuggestions.length > 0) {
           setQuickChips(data.quickSuggestions)
         }
-      } catch (err: any) {
-        const rawErr = err?.data?.message || err?.response?.data?.message || err?.message
-        const msg =
-          rawErr && !/timeout of|network error/i.test(String(rawErr))
-            ? rawErr
-            : 'Xin lỗi, kết nối tới AI Đồng Hành đang gặp sự cố. Vui lòng thử lại sau ít phút!'
+      } catch (err: unknown) {
+        const fallback =
+          'Xin lỗi, kết nối tới AI Đồng Hành đang gặp sự cố. Vui lòng thử lại sau ít phút!'
+        const msg = getErrorMessage(err, fallback)
+        const displayMsg = /timeout of|network error/i.test(msg) ? fallback : msg
         setMessages((prev) => [
           ...prev,
           {
             id: `err-${Date.now()}`,
             role: 'assistant',
             isError: true,
-            content: msg,
+            content: displayMsg,
             timestamp: nowTimeLabel(),
           },
         ])
@@ -447,13 +447,8 @@ export default function PlanAiCopilotModal({
           ? `Đã cập nhật ${action.newComboName || 'món ăn'} thành ${action.quantity || 1} suất!`
           : `Đã áp dụng: Đổi sang ${action.newComboName || 'combo mới'}${action.quantity && action.quantity > 1 ? ` (×${action.quantity} suất)` : ''}!`
       showToast(toastMsg)
-    } catch (err: any) {
-      const msg =
-        err?.data?.message ||
-        err?.response?.data?.message ||
-        err?.message ||
-        'Không thể áp dụng thay đổi lúc này.'
-      showToast(msg)
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Không thể áp dụng thay đổi lúc này.'))
     } finally {
       setApplyingMsgId(null)
     }
