@@ -501,12 +501,12 @@ export default function MealPlanScreen() {
                     <AppText className="text-xs text-ink-muted">Tổng Calo</AppText>
                   </View>
                   <AppText weight="bold" className="text-sm text-ink">
-                    {Math.round(planSummary.totalCalories).toLocaleString('vi-VN')} kcal
+                    {Math.round(planSummary.totalCalories).toLocaleString('vi-VN')} calo
                   </AppText>
                 </View>
                 <View className="h-6 w-px bg-leaf-200" />
                 <View className="items-center">
-                  <AppText className="text-xs text-ink-muted">Đạm / Carb</AppText>
+                  <AppText className="text-xs text-ink-muted">Đạm / Bột đường</AppText>
                   <AppText weight="semibold" className="text-xs text-ink">
                     {Math.round(planSummary.totalProtein)}g / {Math.round(planSummary.totalCarbs)}g
                   </AppText>
@@ -638,7 +638,7 @@ export default function MealPlanScreen() {
                             <View className="mt-1 flex-row items-center justify-between">
                               <AppText className="text-xs text-ink-muted">
                                 SL: {item.quantity}
-                                {item.calories ? ` · ${Math.round(item.calories)} kcal` : ''}
+                                {item.calories ? ` · ${Math.round(item.calories)} calo` : ''}
                               </AppText>
                               <AppText weight="bold" className="text-xs text-leaf-700">
                                 {money(item.unitPriceSnapshot)}
