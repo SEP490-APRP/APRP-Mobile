@@ -9,9 +9,9 @@ export function voucherLabels(v: VoucherResponse) {
   const isFreeShip = v.voucherType === 'FREE_SHIPPING' || v.voucherTarget === 'SHIPPING'
   const discount =
     v.voucherType === 'PERCENTAGE'
-      ? `Giảm ${v.discountValue}%`
+      ? `Giảm ${v.discountValue}%${isFreeShip ? ' phí ship' : ''}`
       : isFreeShip
-        ? 'Miễn phí vận chuyển'
+        ? `Giảm ${vnd(v.discountValue)} phí ship`
         : `Giảm ${vnd(v.discountValue)}`
   const isPlatform = v.voucherScope === 'PLATFORM' || v.creatorRole === 'ADMIN'
   const isPercent = v.voucherType === 'PERCENTAGE'
@@ -43,13 +43,13 @@ export function VoucherCard({
           </View>
           <View className={cn('rounded-full px-2 py-0.5', isPlatform ? 'bg-purple-100' : 'bg-amber-100')}>
             <AppText weight="bold" className={cn('text-xs', isPlatform ? 'text-purple-700' : 'text-amber-800')}>
-              {isPlatform ? 'Toàn sàn' : 'Shop'}
+              {isPlatform ? 'Toàn sàn' : 'Cửa hàng'}
             </AppText>
           </View>
           {isFreeShip && (
             <View className="rounded-full bg-blue-100 px-2 py-0.5">
               <AppText weight="bold" className="text-xs text-blue-700">
-                Freeship
+                Giảm phí ship
               </AppText>
             </View>
           )}
@@ -60,7 +60,7 @@ export function VoucherCard({
         <AppText className="text-xs text-ink-muted">{condition}</AppText>
       </View>
       <Button
-        title={saving ? 'Đang lưu...' : canReceive ? 'Lưu voucher' : 'Đã trong ví voucher'}
+        title={saving ? 'Đang lưu...' : canReceive ? 'Lưu mã giảm giá' : 'Đã trong ví mã giảm giá'}
         disabled={!canReceive || saving}
         onPress={onSave}
       />

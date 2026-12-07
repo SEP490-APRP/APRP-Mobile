@@ -310,7 +310,7 @@ export function NotificationDetailBottomSheet({
   } else if (categoryLabel === 'TÀI CHÍNH') {
     smartActionTitle = 'Đến ví tiền'
   } else if (categoryLabel === 'ƯU ĐÃI') {
-    smartActionTitle = role === 'shop' ? 'Quản lý voucher' : 'Xem kho voucher'
+    smartActionTitle = role === 'shop' ? 'Quản lý mã giảm giá' : 'Xem kho mã giảm giá'
   }
 
   const liveOrder = shipperOrderQuery.data ?? shipperReadyQuery.data ?? null

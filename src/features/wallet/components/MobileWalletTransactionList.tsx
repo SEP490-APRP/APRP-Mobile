@@ -236,10 +236,10 @@ export function getTransactionTitle(tx: WalletTransactionResponse): string {
     return 'Phí dịch vụ giao hàng'
   }
   if (tx.type === 'PLATFORM_VOUCHER_SUBSIDY') {
-    return 'Sàn bù voucher'
+    return 'Sàn bù mã giảm giá'
   }
   if (tx.type === 'PLATFORM_FREESHIP_SUBSIDY') {
-    return 'Sàn bù freeship'
+    return 'Sàn bù giảm phí ship'
   }
   if (WALLET_TX_LABEL[tx.type]) {
     return WALLET_TX_LABEL[tx.type]
