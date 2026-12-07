@@ -123,6 +123,7 @@ export function useCopilotApply(planId: number) {
     mutationFn: (req: PlanCopilotApplyRequest) => mealPlanService.copilotApply(planId, req),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.detail(planId) })
+      qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.shoppingList(planId) })
       qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.lists() })
     },
   })

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Archive,
   ArrowRight,
+  Bot,
   Calendar,
   CheckCircle2,
   ChevronLeft,
@@ -23,6 +24,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
 import { AppText, Button, ChoiceChips, TextField } from '@/components/ui'
 import { money } from '@/features/product'
+import PlanAiCopilotModal from '@/features/meal-plan/components/PlanAiCopilotModal'
 import {
   useAddPlanToCart,
   useArchivePlan,
@@ -82,6 +84,7 @@ export default function MealPlanScreen() {
 
   const [selectedDayIdx, setSelectedDayIdx] = useState(0)
   const [createModalVisible, setCreateModalVisible] = useState(false)
+  const [copilotVisible, setCopilotVisible] = useState(false)
 
   // Form tạo thực đơn AI
   const [goal, setGoal] = useState(GOAL_OPTIONS[0].value)
@@ -1061,6 +1064,27 @@ export default function MealPlanScreen() {
           </View>
         </View>
       </Modal>
+      {/* Nút AI Đồng Hành nổi góc dưới phải (đồng bộ phong cách Web) */}
+      {plan && !copilotVisible && (
+        <Pressable
+          onPress={() => setCopilotVisible(true)}
+          className="absolute right-4 bottom-6 flex-row items-center gap-2 rounded-full border border-leaf-500/40 bg-leaf-600 px-4 py-3 shadow-lg active:bg-leaf-700"
+        >
+          <View className="size-7 items-center justify-center rounded-full bg-sun-500">
+            <Bot size={15} color={colors.ink} />
+          </View>
+          <AppText weight="bold" className="text-xs text-white">
+            AI Đồng Hành
+          </AppText>
+        </Pressable>
+      )}
+
+      {/* Modal AI Đồng Hành Thực Đơn */}
+      <PlanAiCopilotModal
+        visible={copilotVisible}
+        onClose={() => setCopilotVisible(false)}
+        plan={plan}
+      />
     </SafeAreaView>
   )
 }
