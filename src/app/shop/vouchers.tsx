@@ -1,9 +1,9 @@
 import { router } from 'expo-router'
 import { Pause, Play, Plus, TicketPercent, Trash2 } from 'lucide-react-native'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
+import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, PaginationBar, Skeleton } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import { formatStoryDate } from '@/features/blog/utils/storyContent'
 import {
@@ -28,11 +28,16 @@ const STATE_CHIP: Record<VoucherState, string> = {
   USED_UP: 'bg-amber-50 text-amber-800',
 }
 
+const PAGE_SIZE = 10
+
 /** Mã giảm giá của gian hàng, chuyển từ pages/farmer/Vouchers.tsx. */
 export default function ShopVouchers() {
+  const listRef = useRef<FlatList<VoucherResponse>>(null)
+  const didMount = useRef(false)
   const vouchers = useShopVouchers()
   const action = useShopVoucherAction()
   const showToast = useUiStore((s) => s.showToast)
+  const [page, setPage] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<VoucherResponse | null>(null)
 
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/shop/account'))
@@ -63,6 +68,20 @@ export default function ShopVouchers() {
 
   const list = vouchers.data ?? []
   const running = list.filter((v) => voucherState(v) === 'RUNNING').length
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages - 1)
+  const pagedList = useMemo(() => list.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE), [list, safePage])
+
+  useEffect(() => {
+    if (!didMount.current) {
+      didMount.current = true
+      return
+    }
+    const id = requestAnimationFrame(() => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: false })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [safePage])
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
@@ -79,7 +98,8 @@ export default function ShopVouchers() {
       </View>
 
       <FlatList
-        data={vouchers.isPending || vouchers.isError ? [] : list}
+        ref={listRef}
+        data={vouchers.isPending || vouchers.isError ? [] : pagedList}
         keyExtractor={(v) => String(v.voucherId)}
         contentContainerClassName="gap-3 p-4 pb-6"
         refreshControl={
@@ -198,11 +218,18 @@ export default function ShopVouchers() {
           )
         }}
         ListFooterComponent={
-          list.length > 0 && list.some((v) => v.active !== false) ? (
-            <AppText className="pt-1 text-center text-xs text-ink-subtle">
-              Muốn xoá mã thì tạm dừng mã đó trước.
-            </AppText>
-          ) : undefined
+          <View className="gap-2">
+            <PaginationBar
+              page={safePage}
+              totalPages={totalPages}
+              onChange={setPage}
+            />
+            {list.length > 0 && list.some((v) => v.active !== false) && (
+              <AppText className="pt-1 text-center text-xs text-ink-subtle">
+                Muốn xoá mã thì tạm dừng mã đó trước.
+              </AppText>
+            )}
+          </View>
         }
       />
 

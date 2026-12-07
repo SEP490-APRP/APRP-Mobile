@@ -14,7 +14,7 @@ export function useMyWallet(enabled = true) {
   return useQuery({ queryKey: walletKeys.me(), queryFn: walletApi.getMyWallet, enabled })
 }
 
-export function useMyWalletTransactions(page = 0, size = 20) {
+export function useMyWalletTransactions(page = 0, size = 10) {
   return useQuery({
     queryKey: walletKeys.transactions(page, size),
     queryFn: () => walletApi.getMyTransactions(page, size),

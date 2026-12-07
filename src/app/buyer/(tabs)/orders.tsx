@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { ClipboardList, Search, X } from 'lucide-react-native'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
+import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, PaginationBar, Skeleton } from '@/components/ui'
 import { NotificationBellButton } from '@/features/notification'
 import {
   CancelOrderSheet,
@@ -24,11 +24,16 @@ import { fontFamily } from '@/theme/fonts'
 import { getErrorMessage } from '@/utils/errors'
 import { cn } from '@/utils/helpers'
 
+const PAGE_SIZE = 10
+
 /** Đơn hàng của tôi, chuyển từ BuyerOrdersView bản web. Hỗ trợ tất cả tabs và luồng nhận hàng / hoàn tiền. */
 export default function OrdersTab() {
   const params = useLocalSearchParams<{ tab?: OrderTab }>()
+  const listRef = useRef<FlatList>(null)
+  const didMount = useRef(false)
   const [tab, setTab] = useState<OrderTab>('ALL')
   const [keyword, setKeyword] = useState('')
+  const [page, setPage] = useState(0)
   const [cancelId, setCancelId] = useState<number | null>(null)
   const [completingId, setCompletingId] = useState<number | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -43,6 +48,24 @@ export default function OrdersTab() {
   const complete = useCompleteOrder()
   const payment = usePayOrder()
   const orders = useMemo(() => (ordersQuery.data ?? []).filter((o) => matchOrder(o, keyword)), [ordersQuery.data, keyword])
+  const totalPages = Math.max(1, Math.ceil(orders.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages - 1)
+  const pagedOrders = useMemo(() => orders.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE), [orders, safePage])
+
+  useEffect(() => {
+    setPage(0)
+  }, [tab, keyword])
+
+  useEffect(() => {
+    if (!didMount.current) {
+      didMount.current = true
+      return
+    }
+    const id = requestAnimationFrame(() => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: false })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [safePage])
 
   const refresh = async () => {
     setRefreshing(true)
@@ -142,9 +165,17 @@ export default function OrdersTab() {
         </View>
       ) : (
         <FlatList
-          data={orders}
+          ref={listRef}
+          data={pagedOrders}
           keyExtractor={(o) => String(orderIdOf(o))}
           contentContainerClassName="gap-4 p-4 pb-8"
+          ListFooterComponent={
+            <PaginationBar
+              page={safePage}
+              totalPages={totalPages}
+              onChange={setPage}
+            />
+          }
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.leaf700} colors={[colors.leaf700]} />
           }

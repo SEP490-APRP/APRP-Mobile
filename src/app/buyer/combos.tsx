@@ -1,10 +1,10 @@
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
 import { ArrowRight, ArrowUpDown, Check, CheckCircle2, Gift, RotateCcw, SlidersHorizontal, X } from 'lucide-react-native'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, BottomSheet, Button, EmptyState, ErrorState } from '@/components/ui'
+import { AppText, BottomSheet, Button, EmptyState, ErrorState, PaginationBar } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import { useAddProductToCart } from '@/features/cart'
 import {
@@ -30,17 +30,40 @@ const PERKS = [
   'Đổi trả 100% nếu nông sản hư hỏng',
 ] as const
 
+const PAGE_SIZE = 10
+
 /** Combo & Túi mù, chuyển từ pages/Combos.tsx: lọc theo loại, giá, sắp xếp và thêm vào giỏ. */
 export default function CombosScreen() {
+  const listRef = useRef<FlatList>(null)
+  const didMount = useRef(false)
   const cards = useComboCards()
   const { addProduct, pendingId } = useAddProductToCart()
   const [kind, setKind] = useState<ComboFilterKind>('ALL')
   const [price, setPrice] = useState<ComboPrice>('all')
   const [sort, setSort] = useState<ComboSort>('featured')
+  const [page, setPage] = useState(0)
   const [filterSheet, setFilterSheet] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
   const list = useMemo(() => filterCombos(cards.data ?? [], { kind, price, sort }), [cards.data, kind, price, sort])
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages - 1)
+  const pagedList = useMemo(() => list.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE), [list, safePage])
+
+  useEffect(() => {
+    setPage(0)
+  }, [kind, price, sort])
+
+  useEffect(() => {
+    if (!didMount.current) {
+      didMount.current = true
+      return
+    }
+    const id = requestAnimationFrame(() => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: false })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [safePage])
   const filtered = kind !== 'ALL' || price !== 'all' || sort !== 'featured'
   const activePriceLabel = price !== 'all' ? COMBO_PRICES.find((p) => p.id === price)?.label : undefined
   const activeSortLabel = COMBO_SORTS.find((s) => s.id === sort)?.label ?? 'Nổi bật'
@@ -153,6 +176,11 @@ export default function CombosScreen() {
 
   const footer = (
     <View className="gap-4 pt-2">
+      <PaginationBar
+        page={safePage}
+        totalPages={totalPages}
+        onChange={setPage}
+      />
       <Pressable
         onPress={() => router.push('/buyer/combo/builder')}
         accessibilityRole="button"
@@ -192,7 +220,8 @@ export default function CombosScreen() {
         </AppText>
       </View>
       <FlatList
-        data={cards.isPending || cards.isError ? [] : list}
+        ref={listRef}
+        data={cards.isPending || cards.isError ? [] : pagedList}
         keyExtractor={(c) => c.key}
         ListHeaderComponent={header}
         ListFooterComponent={footer}

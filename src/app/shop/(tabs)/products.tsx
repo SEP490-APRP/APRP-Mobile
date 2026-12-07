@@ -1,9 +1,9 @@
 import { router } from 'expo-router'
 import { Gift, Layers, type LucideIcon, Package, Plus, Search, Sprout, X } from 'lucide-react-native'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, BottomSheet, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
+import { AppText, BottomSheet, Button, ConfirmDialog, EmptyState, ErrorState, PaginationBar, Skeleton } from '@/components/ui'
 import {
   buildShopListings,
   countByStatus,
@@ -44,8 +44,12 @@ const NEW_OPTIONS: { icon: LucideIcon; title: string; hint: string; go: () => vo
   },
 ]
 
+const PAGE_SIZE = 10
+
 /** Sản phẩm của Nhà vườn, chuyển từ pages/farmer/Products.tsx: nông sản, combo, túi mù trong một danh sách. */
 export default function ShopProductsTab() {
+  const listRef = useRef<FlatList<ShopListing>>(null)
+  const didMount = useRef(false)
   const products = useMyShopProducts()
   const combos = useMyShopCombos()
   const boxes = useMyShopBoxes()
@@ -54,6 +58,7 @@ export default function ShopProductsTab() {
   const [status, setStatus] = useState<string>('ALL')
   const [kind, setKind] = useState<string>('ALL')
   const [query, setQuery] = useState('')
+  const [page, setPage] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<ShopListing | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -64,6 +69,24 @@ export default function ShopProductsTab() {
   )
   const counts = useMemo(() => countByStatus(all), [all])
   const list = useMemo(() => filterListings(all, { status, kind, query }), [all, status, kind, query])
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages - 1)
+  const pagedList = useMemo(() => list.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE), [list, safePage])
+
+  useEffect(() => {
+    setPage(0)
+  }, [status, kind, query])
+
+  useEffect(() => {
+    if (!didMount.current) {
+      didMount.current = true
+      return
+    }
+    const id = requestAnimationFrame(() => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: false })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [safePage])
 
   // Combo và túi mù vẫn hiện khi API nông sản lỗi; chỉ báo lỗi cả trang khi không tải được gì.
   const loading = products.isPending && combos.isPending && boxes.isPending
@@ -194,9 +217,17 @@ export default function ShopProductsTab() {
       </View>
 
       <FlatList
-        data={loading || failed ? [] : list}
+        ref={listRef}
+        data={loading || failed ? [] : pagedList}
         keyExtractor={(l) => l.key}
         contentContainerClassName="gap-3 p-4 pb-10"
+        ListFooterComponent={
+          <PaginationBar
+            page={safePage}
+            totalPages={totalPages}
+            onChange={setPage}
+          />
+        }
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

@@ -1,9 +1,9 @@
 import { router } from 'expo-router'
 import { Sparkles, Ticket } from 'lucide-react-native'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, EmptyState, ErrorState, Skeleton } from '@/components/ui'
+import { AppText, Button, EmptyState, ErrorState, PaginationBar, Skeleton } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import {
   isPlatformVoucher,
@@ -38,13 +38,18 @@ const formatDate = (value?: unknown) => {
   return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString('vi-VN')
 }
 
+const PAGE_SIZE = 10
+
 /** Kho voucher, chuyển từ MyVouchersPage bản web: nhập mã, lọc theo loại, lưu mã công khai. */
 export default function VouchersScreen() {
+  const listRef = useRef<FlatList<CheckoutVoucher>>(null)
+  const didMount = useRef(false)
   const vouchersQuery = useCheckoutVouchers()
   const collect = useCollectVoucher()
   const showToast = useUiStore((s) => s.showToast)
   const [kind, setKind] = useState<Kind>('ALL')
   const [code, setCode] = useState('')
+  const [page, setPage] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
 
   const vouchers = vouchersQuery.data ?? []
@@ -57,6 +62,24 @@ export default function VouchersScreen() {
   const list = vouchers
     .filter((v) => kind === 'ALL' || kindOf(v) === kind)
     .sort((a, b) => Number(!!b.isCollected) - Number(!!a.isCollected))
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages - 1)
+  const pagedList = useMemo(() => list.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE), [list, safePage])
+
+  useEffect(() => {
+    setPage(0)
+  }, [kind])
+
+  useEffect(() => {
+    if (!didMount.current) {
+      didMount.current = true
+      return
+    }
+    const id = requestAnimationFrame(() => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: false })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [safePage])
 
   const save = (raw: string, after?: () => void) => {
     const c = normalizeCode(raw)
@@ -157,9 +180,17 @@ export default function VouchersScreen() {
         </View>
       ) : (
         <FlatList
-          data={list}
+          ref={listRef}
+          data={pagedList}
           keyExtractor={(v) => normalizeCode(v.voucherCode)}
           ListHeaderComponent={top}
+          ListFooterComponent={
+            <PaginationBar
+              page={safePage}
+              totalPages={totalPages}
+              onChange={setPage}
+            />
+          }
           contentContainerClassName="gap-3 p-4 pb-10"
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.leaf700} colors={[colors.leaf700]} />

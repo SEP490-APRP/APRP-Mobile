@@ -7,7 +7,7 @@ export const notificationKeys = {
   unreadCount: () => [...notificationKeys.all, 'unreadCount'] as const,
 }
 
-export function useMyNotifications(page = 0, size = 20) {
+export function useMyNotifications(page = 0, size = 10) {
   return useQuery({
     queryKey: [...notificationKeys.lists(), page, size],
     queryFn: async () => {

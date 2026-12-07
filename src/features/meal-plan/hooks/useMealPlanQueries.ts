@@ -22,7 +22,7 @@ export function useMyPlans(status?: PlanStatus) {
   return useQuery({
     queryKey: MEAL_PLAN_KEYS.list(status),
     queryFn: async () => {
-      const res = await mealPlanService.getMyPlans({ status, page: 1, size: 20 })
+      const res = await mealPlanService.getMyPlans({ status, page: 1, size: 10 })
       return res.result?.content ?? []
     },
   })

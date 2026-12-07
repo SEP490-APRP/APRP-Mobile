@@ -8,7 +8,7 @@ export const shopReviewKeys = {
 }
 
 /** Danh sách đánh giá của khách gửi về gian hàng */
-export function useShopReviews(page = 0, size = 15) {
+export function useShopReviews(page = 0, size = 10) {
   return useQuery({
     queryKey: shopReviewKeys.list(page, size),
     queryFn: async () => (await reviewService.getMyShopReviewsPaged(page, size)).result,

@@ -38,7 +38,7 @@ async function fetchShopVouchers(shopId: number, size: number): Promise<ShopVouc
   }
 }
 
-export function useShopVouchers(shopId: number, size = 6) {
+export function useShopVouchers(shopId: number, size = 10) {
   return useQuery({
     queryKey: voucherKeys.shop(shopId, size),
     queryFn: () => fetchShopVouchers(shopId, size),
