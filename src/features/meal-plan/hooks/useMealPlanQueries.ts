@@ -21,7 +21,7 @@ export function useMyPlans(status?: PlanStatus) {
   return useQuery({
     queryKey: MEAL_PLAN_KEYS.list(status),
     queryFn: async () => {
-      const res = await mealPlanService.getMyPlans({ status, page: 0, size: 20 })
+      const res = await mealPlanService.getMyPlans({ status, page: 1, size: 20 })
       return res.result?.content ?? []
     },
   })
@@ -62,6 +62,17 @@ export function useConfirmPlan() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => mealPlanService.confirmPlan(id),
+    onSuccess: (_, id) => {
+      qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.detail(id) })
+      qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.lists() })
+    },
+  })
+}
+
+export function useArchivePlan() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => mealPlanService.archivePlan(id),
     onSuccess: (_, id) => {
       qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.detail(id) })
       qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.lists() })
@@ -112,6 +123,7 @@ export function useCopilotApply(planId: number) {
     mutationFn: (req: PlanCopilotApplyRequest) => mealPlanService.copilotApply(planId, req),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.detail(planId) })
+      qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.lists() })
     },
   })
 }

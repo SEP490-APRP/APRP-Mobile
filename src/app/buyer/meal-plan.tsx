@@ -1,6 +1,7 @@
 import { router } from 'expo-router'
 import {
   AlertTriangle,
+  Archive,
   ArrowRight,
   Calendar,
   CheckCircle2,
@@ -9,20 +10,22 @@ import {
   DollarSign,
   Flame,
   Info,
+  Layers,
   Lightbulb,
   ShoppingBag,
   Sparkles,
   Trash2,
   Utensils,
 } from 'lucide-react-native'
-import { useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
 import { AppText, Button, ChoiceChips, TextField } from '@/components/ui'
 import { money } from '@/features/product'
 import {
   useAddPlanToCart,
+  useArchivePlan,
   useConfirmPlan,
   useDeletePlan,
   useGenerateAiPlan,
@@ -50,11 +53,21 @@ const GOAL_OPTIONS = [
   { value: 'Giảm cân, thanh lọc cơ thể', label: 'Giảm cân' },
 ]
 
+const DAY_PRESETS = [1, 2, 3, 5, 7] as const
+const PEOPLE_PRESETS = [1, 2, 3, 4, 6] as const
+
 const MEAL_TYPE_LABELS: Record<string, string> = {
   BREAKFAST: 'Bữa sáng',
   LUNCH: 'Bữa trưa',
   DINNER: 'Bữa tối',
   SNACK: 'Bữa phụ',
+}
+
+function parseBudgetDigits(raw: string): number | undefined {
+  const clean = raw.replace(/\D/g, '')
+  if (!clean) return undefined
+  const num = Number(clean)
+  return Number.isFinite(num) && num > 0 ? num : undefined
 }
 
 export default function MealPlanScreen() {
@@ -72,9 +85,10 @@ export default function MealPlanScreen() {
 
   // Form tạo thực đơn AI
   const [goal, setGoal] = useState(GOAL_OPTIONS[0].value)
-  const [days, setDays] = useState('7')
+  const [days, setDays] = useState('3')
   const [people, setPeople] = useState('2')
-  const [budget, setBudget] = useState('300000')
+  const [budget, setBudget] = useState('620000')
+  const [budgetTouched, setBudgetTouched] = useState(false)
   const [preferredMeals, setPreferredMeals] = useState<MealType[]>(['BREAKFAST', 'LUNCH', 'DINNER'])
   const [modalStep, setModalStep] = useState<'INPUT' | 'ADVISORY'>('INPUT')
   const [preCheckData, setPreCheckData] = useState<PlanPreCheckResponse | null>(null)
@@ -82,9 +96,76 @@ export default function MealPlanScreen() {
   const preCheckMutation = usePreCheckPlan()
   const generateMutation = useGenerateAiPlan()
   const confirmMutation = useConfirmPlan()
+  const archiveMutation = useArchivePlan()
   const toggleMealMutation = useToggleMealCompleted()
   const addToCartMutation = useAddPlanToCart()
   const deleteMutation = useDeletePlan()
+
+  const parsedDays = Math.min(7, Math.max(1, Number(days) || 3))
+  const parsedPeople = Math.min(20, Math.max(1, Number(people) || 2))
+  const parsedBudget = parseBudgetDigits(budget)
+
+  // Ước tính chi phí tham khảo realtime ở Step 1
+  const realtimeEstimate = useMemo(() => {
+    const combosPerMeal = Math.max(1, Math.ceil(parsedPeople / 3))
+    let minPerDay = 0
+    let stdPerDay = 0
+    for (const m of preferredMeals) {
+      const isBreakfast = m === 'BREAKFAST'
+      minPerDay += (isBreakfast ? 45000 : 60000) * combosPerMeal
+      stdPerDay += (isBreakfast ? 55000 : 75000) * combosPerMeal
+    }
+    return {
+      minTotal: Math.round((minPerDay * parsedDays) / 10000) * 10000,
+      stdTotal: Math.round((stdPerDay * parsedDays) / 10000) * 10000,
+    }
+  }, [parsedDays, parsedPeople, preferredMeals])
+
+  // Tự động đồng bộ ngân sách tham khảo khi đổi ngày / người / bữa nếu user chưa tự nhập tay
+  useEffect(() => {
+    if (!budgetTouched) {
+      setBudget(String(realtimeEstimate.stdTotal))
+    }
+  }, [realtimeEstimate.stdTotal, budgetTouched])
+
+  // Reset về Ngày 1 mỗi khi đổi kế hoạch đang xem (kể cả sau khi xóa kế hoạch)
+  useEffect(() => {
+    setSelectedDayIdx(0)
+  }, [activePlanId])
+
+  // Tổng hợp chi phí & dinh dưỡng thực tế (ưu tiên field tổng từ BE, fallback cộng từ planDays)
+  const planSummary = useMemo(() => {
+    if (!plan) {
+      return { totalPrice: 0, totalCalories: 0, totalProtein: 0, totalCarbs: 0 }
+    }
+    const bePrice = plan.totalCost ?? plan.totalEstimatedPrice
+    const beCal = plan.totalCalories
+    const bePro = plan.totalProtein
+    const beCarbs = plan.totalCarbs
+
+    let calcPrice = 0
+    let calcCal = 0
+    let calcPro = 0
+    let calcCarbs = 0
+    for (const day of plan.planDays ?? []) {
+      for (const meal of day.planMeals ?? []) {
+        for (const item of meal.planMealItems ?? []) {
+          const qty = item.quantity || 1
+          calcPrice += (item.unitPriceSnapshot ?? 0) * qty
+          calcCal += (item.calories ?? 0) * qty
+          calcPro += (item.protein ?? 0) * qty
+          calcCarbs += (item.carbs ?? 0) * qty
+        }
+      }
+    }
+
+    return {
+      totalPrice: bePrice && bePrice > 0 ? bePrice : calcPrice,
+      totalCalories: beCal && beCal > 0 ? beCal : calcCal,
+      totalProtein: bePro && bePro > 0 ? bePro : calcPro,
+      totalCarbs: beCarbs && beCarbs > 0 ? beCarbs : calcCarbs,
+    }
+  }, [plan])
 
   const toggleMealType = (m: MealType) => {
     setPreferredMeals((prev) => {
@@ -98,6 +179,7 @@ export default function MealPlanScreen() {
   const openCreateModal = () => {
     setModalStep('INPUT')
     setPreCheckData(null)
+    setBudgetTouched(false)
     setCreateModalVisible(true)
   }
 
@@ -114,40 +196,47 @@ export default function MealPlanScreen() {
         numberOfPeople: targetPeople,
         targetBudget: targetBudget && targetBudget > 0 ? targetBudget : undefined,
         preferredMealTypes: targetMeals,
+        mealTypes: targetMeals,
       })
       showToast('AI đã lên thực đơn thành công!')
       setCreateModalVisible(false)
       setModalStep('INPUT')
       if (res.result?.planId) {
         setSelectedPlanId(res.result.planId)
+        setSelectedDayIdx(0)
       }
-    } catch {
-      showToast('Chưa thể sinh thực đơn lúc này. Vui lòng thử lại.')
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.data?.message ||
+        err?.message ||
+        'Chưa thể sinh thực đơn lúc này. Vui lòng thử lại.'
+      showToast(msg)
     }
   }
 
   const handleGenerate = async () => {
-    const parsedDays = Math.min(7, Math.max(1, Number(days) || 7))
-    const parsedPeople = Math.max(1, Number(people) || 2)
-    const parsedBudget = Number(budget.replace(/\D/g, '')) || undefined
-
     try {
       const checkRes = await preCheckMutation.mutateAsync({
         goal,
         numberOfDays: parsedDays,
         numberOfPeople: parsedPeople,
-        targetBudget: parsedBudget && parsedBudget > 0 ? parsedBudget : undefined,
+        targetBudget: parsedBudget,
         preferredMealTypes: preferredMeals,
         mealTypes: preferredMeals,
       })
 
-      if (
-        checkRes &&
-        (!checkRes.isFeasible ||
-          checkRes.hasPortionWarning ||
-          checkRes.hasBudgetWarning ||
-          checkRes.hasStockShortage)
-      ) {
+      // Chỉ mở bước Tư vấn khi thực sự thiếu ngân sách hoặc thiếu tồn kho/loại bữa.
+      // 1-2 người đủ tiền & đủ kho tạo thẳng luôn!
+      const needAdvisory =
+        checkRes?.shouldShowAdvisory !== undefined
+          ? checkRes.shouldShowAdvisory
+          : Boolean(
+              checkRes &&
+                (!checkRes.isFeasible || checkRes.hasBudgetWarning || checkRes.hasStockShortage),
+            )
+
+      if (checkRes && needAdvisory) {
         setPreCheckData(checkRes)
         setModalStep('ADVISORY')
         return
@@ -160,8 +249,6 @@ export default function MealPlanScreen() {
   }
 
   const handleApplyScenario = async (sc: PlanScenarioOption) => {
-    const parsedDays = Math.min(7, Math.max(1, Number(days) || 7))
-    const parsedPeople = Math.max(1, Number(people) || 2)
     const daysToUse = sc.suggestedDays || sc.adjustedDays || parsedDays
     const rawBudget = sc.suggestedBudget || sc.adjustedBudget
     const budgetToUse =
@@ -171,24 +258,40 @@ export default function MealPlanScreen() {
     const rawMeals = sc.suggestedMealTypes || sc.adjustedMealTypes
     const mealsToUse = rawMeals && rawMeals.length > 0 ? (rawMeals as MealType[]) : preferredMeals
 
-    setDays(String(daysToUse))
-    if (budgetToUse) setBudget(String(Math.round(budgetToUse)))
-    setPreferredMeals(mealsToUse)
-
     await triggerGenerate(daysToUse, parsedPeople, budgetToUse, mealsToUse)
   }
 
   const scenariosList: PlanScenarioOption[] =
     preCheckData?.scenarios ?? preCheckData?.suggestedScenarios ?? []
 
+  const canProceedOriginal =
+    preCheckData?.canProceedAsRequested !== undefined
+      ? preCheckData.canProceedAsRequested
+      : !preCheckData?.hasStockShortage
+
   const handleAddToCart = async () => {
     if (!plan) return
     try {
-      await addToCartMutation.mutateAsync(plan.planId)
-      showToast('Đã thêm các món trong thực đơn vào giỏ hàng!')
+      const res = await addToCartMutation.mutateAsync(plan.planId)
+      const list = res?.result
+      const items = list?.items ?? []
+      const addedItems = items.filter((i) => i.stockAvailable > 0)
+      const skippedCount = items.length - addedItems.length
+      if (skippedCount > 0 || list?.allInStock === false) {
+        showToast(
+          `Đã thêm ${addedItems.length}/${items.length} combo còn hàng vào giỏ (một số món thiếu kho đã tự điều chỉnh).`,
+        )
+      } else {
+        showToast(`Đã thêm ${addedItems.length || items.length} combo trong thực đơn vào giỏ hàng!`)
+      }
       router.push('/buyer/(tabs)/cart')
-    } catch {
-      showToast('Không thể thêm vào giỏ hàng lúc này.')
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.data?.message ||
+        err?.message ||
+        'Không thể thêm vào giỏ hàng lúc này.'
+      showToast(msg)
     }
   }
 
@@ -202,14 +305,76 @@ export default function MealPlanScreen() {
     }
   }
 
-  const handleDeletePlan = async () => {
+  const handleArchivePlan = () => {
     if (!plan) return
+    Alert.alert(
+      'Lưu trữ thực đơn?',
+      'Thực đơn sẽ được chuyển vào lịch sử lưu trữ (chỉ xem, không thể chỉnh sửa thêm).',
+      [
+        { text: 'Hủy', style: 'cancel' },
+        {
+          text: 'Lưu trữ',
+          onPress: () => {
+            void (async () => {
+              try {
+                await archiveMutation.mutateAsync(plan.planId)
+                showToast('Đã lưu trữ thực đơn vào lịch sử.')
+              } catch {
+                showToast('Không thể lưu trữ thực đơn lúc này.')
+              }
+            })()
+          },
+        },
+      ],
+    )
+  }
+
+  const handleDeletePlan = () => {
+    if (!plan) return
+    Alert.alert(
+      'Xóa thực đơn?',
+      'Thực đơn đã xóa không thể khôi phục. Bạn có chắc muốn xóa không?',
+      [
+        { text: 'Hủy', style: 'cancel' },
+        {
+          text: 'Xóa',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              try {
+                await deleteMutation.mutateAsync(plan.planId)
+                showToast('Đã xoá thực đơn.')
+                setSelectedPlanId(null)
+                setSelectedDayIdx(0)
+              } catch {
+                showToast('Không thể xoá thực đơn.')
+              }
+            })()
+          },
+        },
+      ],
+    )
+  }
+
+  const handleToggleMeal = async (meal: PlanMealResponse) => {
+    if (!plan) return
+    if (plan.status === 'ARCHIVED') {
+      showToast('Thực đơn đã lưu trữ, không thể thay đổi trạng thái bữa ăn.')
+      return
+    }
+    if (plan.status !== 'CONFIRMED') {
+      showToast('Thực đơn đang ở chế độ Nháp. Hãy bấm "Xác nhận" trước để đánh dấu các bữa đã ăn!')
+      return
+    }
     try {
-      await deleteMutation.mutateAsync(plan.planId)
-      showToast('Đã xoá thực đơn.')
-      setSelectedPlanId(null)
+      await toggleMealMutation.mutateAsync({
+        planId: plan.planId,
+        mealId: meal.id,
+        completed: !meal.completed,
+      })
+      showToast(!meal.completed ? 'Đã đánh dấu: Đã ăn' : 'Đã chuyển về: Chưa ăn')
     } catch {
-      showToast('Không thể xoá thực đơn.')
+      showToast('Không thể cập nhật trạng thái bữa ăn lúc này.')
     }
   }
 
@@ -219,7 +384,10 @@ export default function MealPlanScreen() {
     <SafeAreaView className="flex-1 bg-surface-base" edges={['top', 'bottom']}>
       {/* Header */}
       <View className="flex-row items-center justify-between border-b border-line bg-white px-4 py-3">
-        <Pressable onPress={() => router.back()} className="size-10 items-center justify-center rounded-full bg-slate-100">
+        <Pressable
+          onPress={() => router.back()}
+          className="size-10 items-center justify-center rounded-full bg-paper"
+        >
           <ChevronLeft size={22} color={colors.ink} />
         </Pressable>
         <AppText weight="bold" className="text-base text-ink">
@@ -246,14 +414,14 @@ export default function MealPlanScreen() {
           <AppText weight="bold" className="mt-4 text-center text-lg text-ink">
             Chưa có kế hoạch thực đơn
           </AppText>
-          <AppText className="mt-2 text-center text-xs text-ink-muted leading-relaxed">
-            Hãy để AI thông minh giúp bạn tự động phối các combo nông sản giải cứu thành bữa ăn dinh dưỡng đủ 7 ngày.
+          <AppText className="mt-2 text-center text-xs leading-relaxed text-ink-muted">
+            Hãy để AI thông minh giúp bạn tự động phối các combo nông sản giải cứu thành bữa ăn dinh dưỡng phù hợp với ngân sách.
           </AppText>
           <Button
             title="Tạo thực đơn AI ngay"
             icon={Sparkles}
             className="mt-6 w-full max-w-xs"
-            onPress={() => setCreateModalVisible(true)}
+            onPress={openCreateModal}
           />
         </View>
       ) : (
@@ -273,10 +441,13 @@ export default function MealPlanScreen() {
                       }}
                       className={cn(
                         'rounded-xl border px-3.5 py-2',
-                        isSel ? 'border-leaf-700 bg-leaf-700' : 'border-line bg-white',
+                        isSel ? 'border-leaf-600 bg-leaf-600' : 'border-line bg-white',
                       )}
                     >
-                      <AppText weight={isSel ? 'bold' : 'regular'} className={cn('text-xs', isSel ? 'text-white' : 'text-ink')}>
+                      <AppText
+                        weight={isSel ? 'bold' : 'regular'}
+                        className={cn('text-xs', isSel ? 'text-white' : 'text-ink')}
+                      >
                         {p.planName || `Kế hoạch #${p.planId}`}
                       </AppText>
                     </Pressable>
@@ -288,7 +459,7 @@ export default function MealPlanScreen() {
 
           {/* Card tổng quan kế hoạch */}
           {plan && (
-            <View className="gap-3 rounded-2xl border border-leaf-100 bg-white p-4">
+            <View className="gap-3 rounded-2xl border border-line bg-white p-4">
               <View className="flex-row items-start justify-between">
                 <View className="flex-1 pr-2">
                   <View className="flex-row items-center gap-1.5">
@@ -298,57 +469,73 @@ export default function MealPlanScreen() {
                     </AppText>
                   </View>
                   <AppText className="mt-1 text-xs text-ink-muted">
-                    {plan.numberOfDays} ngày • {plan.numberOfPeople} người ăn • Trạng thái:{' '}
+                    {plan.numberOfDays} ngày · {plan.numberOfPeople} người ăn · Trạng thái:{' '}
                     <AppText weight="semibold" className="text-leaf-700">
-                      {plan.status === 'CONFIRMED' ? 'Đã chốt' : 'Bản nháp AI'}
+                      {plan.status === 'CONFIRMED'
+                        ? 'Đã xác nhận'
+                        : plan.status === 'ARCHIVED'
+                          ? 'Đã lưu trữ'
+                          : 'Bản nháp AI'}
                     </AppText>
                   </AppText>
                 </View>
-                <Pressable onPress={handleDeletePlan} className="p-1.5 opacity-60 active:opacity-100">
-                  <Trash2 size={18} color="#ef4444" />
-                </Pressable>
+                {(plan.status === 'DRAFT' || plan.status === 'AI_DRAFT') && (
+                  <Pressable onPress={handleDeletePlan} className="p-1.5 opacity-70 active:opacity-100">
+                    <Trash2 size={18} color={colors.sale} />
+                  </Pressable>
+                )}
               </View>
 
               {/* Dinh dưỡng & Giá */}
-              <View className="flex-row items-center justify-between rounded-xl bg-leaf-50/60 p-3">
+              <View className="flex-row items-center justify-between rounded-xl bg-leaf-50/70 p-3">
                 <View className="items-center">
-                  <AppText className="text-[11px] text-ink-muted">Ước tính</AppText>
-                  <AppText weight="bold" className="text-sm text-leaf-800">
-                    {money(plan.totalEstimatedPrice ?? 0)}
+                  <AppText className="text-xs text-ink-muted">Ước tính</AppText>
+                  <AppText weight="bold" className="text-sm text-leaf-700">
+                    {money(planSummary.totalPrice)}
                   </AppText>
                 </View>
                 <View className="h-6 w-px bg-leaf-200" />
                 <View className="items-center">
                   <View className="flex-row items-center gap-1">
-                    <Flame size={12} color="#f97316" />
-                    <AppText className="text-[11px] text-ink-muted">Calo</AppText>
+                    <Flame size={12} color={colors.soil600} />
+                    <AppText className="text-xs text-ink-muted">Tổng Calo</AppText>
                   </View>
                   <AppText weight="bold" className="text-sm text-ink">
-                    {Math.round(plan.totalCalories ?? 0)} kcal
+                    {Math.round(planSummary.totalCalories).toLocaleString('vi-VN')} kcal
                   </AppText>
                 </View>
                 <View className="h-6 w-px bg-leaf-200" />
                 <View className="items-center">
-                  <AppText className="text-[11px] text-ink-muted">Đạm/Carb/Béo</AppText>
+                  <AppText className="text-xs text-ink-muted">Đạm / Carb</AppText>
                   <AppText weight="semibold" className="text-xs text-ink">
-                    {Math.round(plan.totalProtein ?? 0)}g / {Math.round(plan.totalCarbs ?? 0)}g
+                    {Math.round(planSummary.totalProtein)}g / {Math.round(planSummary.totalCarbs)}g
                   </AppText>
                 </View>
               </View>
 
               {/* Nút hành động */}
               <View className="flex-row gap-2 pt-1">
-                {plan.status !== 'CONFIRMED' && (
+                {(plan.status === 'DRAFT' || plan.status === 'AI_DRAFT') && (
                   <Button
-                    title="Chốt thực đơn"
+                    title="Xác nhận"
                     variant="outline"
                     loading={confirmMutation.isPending}
                     onPress={handleConfirmPlan}
                     className="flex-1"
                   />
                 )}
+                {plan.status === 'CONFIRMED' && (
+                  <Button
+                    title="Lưu trữ"
+                    icon={Archive}
+                    variant="outline"
+                    loading={archiveMutation.isPending}
+                    onPress={handleArchivePlan}
+                    className="flex-1"
+                  />
+                )}
                 <Button
-                  title="Thêm vào giỏ hàng"
+                  title="Thêm vào giỏ"
                   icon={ShoppingBag}
                   loading={addToCartMutation.isPending}
                   onPress={handleAddToCart}
@@ -370,10 +557,13 @@ export default function MealPlanScreen() {
                       onPress={() => setSelectedDayIdx(idx)}
                       className={cn(
                         'items-center rounded-xl border px-4 py-2',
-                        isSel ? 'border-leaf-700 bg-leaf-700' : 'border-line bg-white',
+                        isSel ? 'border-leaf-600 bg-leaf-600' : 'border-line bg-white',
                       )}
                     >
-                      <AppText weight={isSel ? 'bold' : 'regular'} className={cn('text-xs', isSel ? 'text-white' : 'text-ink-muted')}>
+                      <AppText
+                        weight={isSel ? 'bold' : 'regular'}
+                        className={cn('text-xs', isSel ? 'text-white' : 'text-ink-muted')}
+                      >
                         Ngày {d.dayIndex || idx + 1}
                       </AppText>
                     </Pressable>
@@ -390,7 +580,7 @@ export default function MealPlanScreen() {
                 const label = MEAL_TYPE_LABELS[meal.mealType] || meal.mealType
                 return (
                   <View key={meal.id} className="gap-2.5 rounded-2xl border border-line bg-white p-3.5">
-                    <View className="flex-row items-center justify-between border-b border-slate-100 pb-2">
+                    <View className="flex-row items-center justify-between border-b border-line pb-2">
                       <View className="flex-row items-center gap-2">
                         <Utensils size={15} color={colors.leaf700} />
                         <AppText weight="bold" className="text-sm text-ink">
@@ -398,23 +588,25 @@ export default function MealPlanScreen() {
                         </AppText>
                       </View>
                       <Pressable
-                        onPress={() =>
-                          plan &&
-                          toggleMealMutation.mutate({
-                            planId: plan.planId,
-                            mealId: meal.id,
-                            completed: !meal.completed,
-                          })
-                        }
+                        onPress={() => void handleToggleMeal(meal)}
                         className="flex-row items-center gap-1.5"
                       >
                         {meal.completed ? (
                           <CheckCircle2 size={16} color={colors.leaf700} />
                         ) : (
-                          <Circle size={16} color="#94a3b8" />
+                          <Circle size={16} color={colors.inkSubtle} />
                         )}
-                        <AppText className={cn('text-xs', meal.completed ? 'text-leaf-700' : 'text-slate-400')}>
-                          {meal.completed ? 'Đã ăn' : 'Chưa ăn'}
+                        <AppText
+                          className={cn(
+                            'text-xs',
+                            meal.completed ? 'text-leaf-700' : 'text-ink-muted',
+                          )}
+                        >
+                          {plan?.status !== 'CONFIRMED'
+                            ? 'Bản nháp'
+                            : meal.completed
+                              ? 'Đã ăn'
+                              : 'Chưa ăn'}
                         </AppText>
                       </Pressable>
                     </View>
@@ -423,26 +615,32 @@ export default function MealPlanScreen() {
                       meal.planMealItems.map((item) => (
                         <View key={item.id} className="flex-row items-center gap-3 pt-1">
                           {item.imageUrl ? (
-                            <Image source={{ uri: item.imageUrl }} className="size-14 rounded-xl bg-slate-100" />
+                            <Image
+                              source={{ uri: item.imageUrl }}
+                              className="size-14 rounded-xl bg-paper"
+                            />
                           ) : (
                             <View className="size-14 items-center justify-center rounded-xl bg-leaf-50">
                               <Utensils size={20} color={colors.leaf700} />
                             </View>
                           )}
                           <View className="flex-1">
-                            <AppText weight="bold" numberOfLines={1} className="text-xs text-ink">
+                            <AppText weight="bold" numberOfLines={1} className="text-sm text-ink">
                               {item.comboName}
                             </AppText>
                             {!!item.aiReasonTag && (
-                              <View className="mt-0.5 self-start rounded bg-amber-50 px-1.5 py-0.5">
-                                <AppText className="text-[10px] text-amber-800">{item.aiReasonTag}</AppText>
+                              <View className="mt-1 self-start rounded-md bg-leaf-50 px-2 py-0.5">
+                                <AppText className="text-xs text-leaf-700">
+                                  {item.aiReasonTag}
+                                </AppText>
                               </View>
                             )}
                             <View className="mt-1 flex-row items-center justify-between">
                               <AppText className="text-xs text-ink-muted">
-                                SL: {item.quantity} • {item.calories ? `${Math.round(item.calories)} kcal` : ''}
+                                SL: {item.quantity}
+                                {item.calories ? ` · ${Math.round(item.calories)} kcal` : ''}
                               </AppText>
-                              <AppText weight="bold" className="text-xs text-leaf-800">
+                              <AppText weight="bold" className="text-xs text-leaf-700">
                                 {money(item.unitPriceSnapshot)}
                               </AppText>
                             </View>
@@ -450,15 +648,19 @@ export default function MealPlanScreen() {
                         </View>
                       ))
                     ) : (
-                      <AppText className="py-2 text-center text-xs text-ink-muted">Chưa có món trong bữa này</AppText>
+                      <AppText className="py-2 text-center text-xs text-ink-muted">
+                        Chưa có món trong bữa này
+                      </AppText>
                     )}
                   </View>
                 )
               })}
             </View>
           ) : (
-            <View className="items-center rounded-2xl border border-line p-6 bg-white">
-              <AppText className="text-xs text-ink-muted">Chọn ngày để xem chi tiết bữa ăn</AppText>
+            <View className="items-center rounded-2xl border border-line bg-white p-6">
+              <AppText className="text-xs text-ink-muted">
+                Chọn ngày để xem chi tiết bữa ăn
+              </AppText>
             </View>
           )}
         </ScrollView>
@@ -472,36 +674,116 @@ export default function MealPlanScreen() {
         onRequestClose={() => setCreateModalVisible(false)}
       >
         <View className="flex-1 justify-end bg-black/50">
-          <View className="max-h-[88%] rounded-t-3xl bg-white p-5">
+          <View className="max-h-[90%] rounded-t-3xl bg-white p-5">
             <View className="flex-row items-center justify-between border-b border-line pb-3">
               <View className="flex-row items-center gap-2">
                 <Sparkles size={18} color={colors.leaf700} />
                 <AppText weight="bold" className="text-base text-ink">
-                  {modalStep === 'INPUT' ? 'Tạo Thực Đơn Bằng AI' : 'Trợ Lý AI Tư Vấn'}
+                  {modalStep === 'INPUT' ? 'Tạo Thực Đơn Bằng AI' : 'Gợi Ý Điều Chỉnh Thực Đơn'}
                 </AppText>
               </View>
               <Pressable onPress={() => setCreateModalVisible(false)} className="p-1">
-                <AppText className="text-xs text-ink-muted">Đóng</AppText>
+                <AppText className="text-xs font-semibold text-ink-muted">Đóng</AppText>
               </Pressable>
             </View>
 
             {modalStep === 'INPUT' ? (
-              <ScrollView className="py-4" contentContainerClassName="gap-4">
+              <ScrollView className="py-4" contentContainerClassName="gap-4 pb-4">
                 <View className="gap-1.5">
                   <AppText weight="semibold" className="text-xs text-ink">
                     Mục tiêu dinh dưỡng
                   </AppText>
-                  <ChoiceChips label="Mục tiêu dinh dưỡng" options={GOAL_OPTIONS} value={goal} onChange={setGoal} />
+                  <ChoiceChips
+                    label="Mục tiêu dinh dưỡng"
+                    options={GOAL_OPTIONS}
+                    value={goal}
+                    onChange={setGoal}
+                  />
                 </View>
 
-                <View className="flex-row gap-3">
-                  <View className="flex-1">
-                    <TextField label="Số ngày ăn (1 - 7)" value={days} onChangeText={setDays} keyboardType="number-pad" />
-                  </View>
-                  <View className="flex-1">
-                    <TextField label="Số người ăn" value={people} onChangeText={setPeople} keyboardType="number-pad" />
+                {/* Số ngày nhanh */}
+                <View className="gap-1.5">
+                  <AppText weight="semibold" className="text-xs text-ink">
+                    Số ngày lên kế hoạch ({parsedDays} ngày)
+                  </AppText>
+                  <View className="flex-row gap-2">
+                    {DAY_PRESETS.map((d) => {
+                      const active = parsedDays === d
+                      return (
+                        <Pressable
+                          key={d}
+                          onPress={() => setDays(String(d))}
+                          className={cn(
+                            'flex-1 items-center rounded-xl border py-2.5',
+                            active
+                              ? 'border-leaf-600 bg-leaf-600'
+                              : 'border-line bg-paper',
+                          )}
+                        >
+                          <AppText
+                            weight="bold"
+                            className={cn('text-xs', active ? 'text-white' : 'text-ink-muted')}
+                          >
+                            {d}N
+                          </AppText>
+                        </Pressable>
+                      )
+                    })}
                   </View>
                 </View>
+
+                {/* Số người nhanh */}
+                <View className="gap-1.5">
+                  <AppText weight="semibold" className="text-xs text-ink">
+                    Số người ăn ({parsedPeople} người)
+                  </AppText>
+                  <View className="flex-row gap-2">
+                    {PEOPLE_PRESETS.map((p) => {
+                      const active = parsedPeople === p
+                      return (
+                        <Pressable
+                          key={p}
+                          onPress={() => setPeople(String(p))}
+                          className={cn(
+                            'flex-1 items-center rounded-xl border py-2.5',
+                            active
+                              ? 'border-leaf-600 bg-leaf-600'
+                              : 'border-line bg-paper',
+                          )}
+                        >
+                          <AppText
+                            weight="bold"
+                            className={cn('text-xs', active ? 'text-white' : 'text-ink-muted')}
+                          >
+                            {p}N
+                          </AppText>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                </View>
+
+                {/* Gợi ý khẩu phần nhẹ ngay tại Step 1 */}
+                {parsedPeople <= 2 && (
+                  <View className="gap-2 rounded-xl border border-leaf-200 bg-leaf-50 p-3">
+                    <View className="flex-row items-start gap-2">
+                      <Info size={15} color={colors.leaf700} />
+                      <AppText className="flex-1 text-xs leading-relaxed text-leaf-900">
+                        Combo chuẩn 3–4 người. Với {parsedPeople} người bạn có thể chọn 2 bữa chính để tiết kiệm ~50%.
+                      </AppText>
+                    </View>
+                    {preferredMeals.length >= 3 && (
+                      <Pressable
+                        onPress={() => setPreferredMeals(['LUNCH', 'DINNER'])}
+                        className="self-start rounded-lg border border-leaf-600/30 bg-white px-3 py-1.5"
+                      >
+                        <AppText weight="bold" className="text-xs text-leaf-700">
+                          Chọn nhanh 2 bữa chính
+                        </AppText>
+                      </Pressable>
+                    )}
+                  </View>
+                )}
 
                 <View className="gap-1.5">
                   <AppText weight="semibold" className="text-xs text-ink">
@@ -519,7 +801,10 @@ export default function MealPlanScreen() {
                             active ? 'border-leaf-600 bg-leaf-50' : 'border-line bg-white',
                           )}
                         >
-                          <AppText weight={active ? 'bold' : 'medium'} className={cn('text-xs', active ? 'text-leaf-800' : 'text-ink-muted')}>
+                          <AppText
+                            weight={active ? 'bold' : 'medium'}
+                            className={cn('text-xs', active ? 'text-leaf-800' : 'text-ink-muted')}
+                          >
                             {MEAL_TYPE_LABELS[m]}
                           </AppText>
                         </Pressable>
@@ -528,83 +813,123 @@ export default function MealPlanScreen() {
                   </View>
                 </View>
 
-                <TextField
-                  label="Ngân sách dự kiến (VNĐ)"
-                  value={budget}
-                  onChangeText={setBudget}
-                  keyboardType="number-pad"
-                  placeholder="Ví dụ: 300000"
-                />
-
-                <View className="rounded-xl bg-leaf-50 p-3">
-                  <AppText className="text-xs text-leaf-800 leading-relaxed">
-                    💡 AI sẽ quét toàn bộ kho nông sản giải cứu đang có trên sàn CapNong để thiết kế thực đơn phù hợp nhất với khẩu phần và ngân sách của bạn.
-                  </AppText>
+                <View className="gap-2">
+                  <TextField
+                    label="Ngân sách tối đa (VNĐ)"
+                    value={budget}
+                    onChangeText={(t) => {
+                      setBudgetTouched(true)
+                      setBudget(t.replace(/\D/g, ''))
+                    }}
+                    keyboardType="number-pad"
+                    placeholder="Để trống nếu không giới hạn"
+                  />
+                  <View className="flex-row flex-wrap gap-1.5">
+                    <Pressable
+                      onPress={() => {
+                        setBudgetTouched(true)
+                        setBudget(String(realtimeEstimate.minTotal))
+                      }}
+                      className="rounded-lg border border-line bg-paper px-2.5 py-1.5"
+                    >
+                      <AppText weight="semibold" className="text-xs text-ink-muted">
+                        Tiết kiệm (~{money(realtimeEstimate.minTotal)})
+                      </AppText>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setBudgetTouched(false)
+                        setBudget(String(realtimeEstimate.stdTotal))
+                      }}
+                      className="rounded-lg border border-line bg-paper px-2.5 py-1.5"
+                    >
+                      <AppText weight="semibold" className="text-xs text-ink-muted">
+                        Vừa đủ (~{money(realtimeEstimate.stdTotal)})
+                      </AppText>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setBudgetTouched(true)
+                        setBudget('')
+                      }}
+                      className={cn(
+                        'rounded-lg border px-2.5 py-1.5',
+                        !budget ? 'border-leaf-600 bg-leaf-50' : 'border-line bg-paper',
+                      )}
+                    >
+                      <AppText
+                        weight="semibold"
+                        className={cn('text-xs', !budget ? 'text-leaf-700' : 'text-ink-muted')}
+                      >
+                        Không giới hạn
+                      </AppText>
+                    </Pressable>
+                  </View>
                 </View>
 
                 <Button
-                  title="Bắt đầu tạo thực đơn với AI"
+                  title="Tạo thực đơn với AI"
                   icon={Sparkles}
                   loading={preCheckMutation.isPending || generateMutation.isPending}
                   onPress={handleGenerate}
-                  className="mt-2"
+                  className="mt-1"
                 />
               </ScrollView>
             ) : (
               <ScrollView className="py-4" contentContainerClassName="gap-3.5 pb-6">
                 {/* Tóm tắt */}
-                <View className="flex-row rounded-2xl border border-line bg-slate-50 p-3">
+                <View className="flex-row rounded-2xl border border-line bg-paper p-3.5">
                   <View className="flex-1">
-                    <AppText className="text-[10px] text-ink-muted">Cấu hình</AppText>
-                    <AppText weight="bold" className="text-xs text-ink">
-                      {Math.min(7, Math.max(1, Number(days) || 7))} ngày · {Math.max(1, Number(people) || 2)} người
+                    <AppText className="text-xs text-ink-muted">Cấu hình</AppText>
+                    <AppText weight="bold" className="text-sm text-ink">
+                      {parsedDays} ngày · {parsedPeople} người
                     </AppText>
                   </View>
                   <View className="flex-1">
-                    <AppText className="text-[10px] text-ink-muted">Ước tính chuẩn</AppText>
-                    <AppText weight="bold" className="text-xs text-leaf-700">
-                      {money(preCheckData?.estimatedStandardCost ?? 0)}
+                    <AppText className="text-xs text-ink-muted">Tối thiểu kho</AppText>
+                    <AppText weight="bold" className="text-sm text-leaf-700">
+                      {money(preCheckData?.estimatedMinCost ?? 0)}
                     </AppText>
                   </View>
                 </View>
 
                 {preCheckData?.hasStockShortage && preCheckData.stockShortageMessage && (
-                  <View className="flex-row gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-3.5">
-                    <AlertTriangle size={18} color="#e11d48" />
+                  <View className="flex-row gap-2.5 rounded-2xl border border-sale/30 bg-sale-soft p-3.5">
+                    <AlertTriangle size={18} color={colors.sale} />
                     <View className="flex-1 gap-1">
-                      <AppText weight="bold" className="text-xs text-rose-900">
-                        Kho nông sản chưa đủ combo
+                      <AppText weight="bold" className="text-xs text-sale">
+                        Kho nông sản chưa đáp ứng đủ
                       </AppText>
-                      <AppText className="text-[11px] text-rose-800 leading-relaxed">
+                      <AppText className="text-xs leading-relaxed text-ink">
                         {preCheckData.stockShortageMessage}
                       </AppText>
                     </View>
                   </View>
                 )}
 
-                {preCheckData?.hasPortionWarning && preCheckData.portionAdvice && (
-                  <View className="flex-row gap-2.5 rounded-2xl border border-blue-200 bg-blue-50 p-3.5">
-                    <Info size={18} color="#2563eb" />
+                {preCheckData?.hasBudgetWarning && preCheckData.budgetAdvice && (
+                  <View className="flex-row gap-2.5 rounded-2xl border border-sun-500/45 bg-sun-100/70 p-3.5">
+                    <AlertTriangle size={18} color={colors.soil600} />
                     <View className="flex-1 gap-1">
-                      <AppText weight="bold" className="text-xs text-blue-900">
-                        Lưu ý khẩu phần (Chuẩn 3–4 người)
+                      <AppText weight="bold" className="text-xs text-soil-900">
+                        Ngân sách thấp hơn chi phí tối thiểu
                       </AppText>
-                      <AppText className="text-[11px] text-blue-800 leading-relaxed">
-                        {preCheckData.portionAdvice}
+                      <AppText className="text-xs leading-relaxed text-soil-800">
+                        {preCheckData.budgetAdvice}
                       </AppText>
                     </View>
                   </View>
                 )}
 
-                {preCheckData?.hasBudgetWarning && preCheckData.budgetAdvice && (
-                  <View className="flex-row gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5">
-                    <AlertTriangle size={18} color="#d97706" />
+                {preCheckData?.hasPortionWarning && preCheckData.portionAdvice && (
+                  <View className="flex-row gap-2.5 rounded-2xl border border-leaf-200 bg-leaf-50 p-3.5">
+                    <Info size={18} color={colors.leaf700} />
                     <View className="flex-1 gap-1">
-                      <AppText weight="bold" className="text-xs text-amber-900">
-                        Ngân sách thấp hơn chi phí tối thiểu
+                      <AppText weight="bold" className="text-xs text-leaf-900">
+                        Lưu ý khẩu phần (Chuẩn 3–4 người)
                       </AppText>
-                      <AppText className="text-[11px] text-amber-800 leading-relaxed">
-                        {preCheckData.budgetAdvice}
+                      <AppText className="text-xs leading-relaxed text-leaf-800">
+                        {preCheckData.portionAdvice}
                       </AppText>
                     </View>
                   </View>
@@ -613,58 +938,94 @@ export default function MealPlanScreen() {
                 {scenariosList.length > 0 && (
                   <View className="gap-2.5 pt-1">
                     <View className="flex-row items-center gap-1.5">
-                      <Lightbulb size={14} color="#d97706" />
-                      <AppText weight="bold" className="text-[11px] uppercase tracking-wider text-ink-muted">
-                        AI Đề xuất các phương án tối ưu khả thi:
+                      <Lightbulb size={15} color={colors.soil600} />
+                      <AppText weight="bold" className="text-xs text-ink">
+                        Các phương án khả thi AI đề xuất:
                       </AppText>
                     </View>
 
                     {scenariosList.map((sc, idx) => {
                       const key = sc.scenarioKey || sc.scenarioId || `scenario-${idx}`
-                      const isMealOpt = key === 'OPTIMIZE_MEALS' || key === 'OPTIMIZE_TWO_MEALS'
+                      const isFits = sc.fitsBudget === true
                       const isDaysOpt = key === 'REDUCE_DAYS'
+                      const isHybridOpt =
+                        key === 'HYBRID_OPTIMIZE' || key === 'HYBRID_EXTEND_DAYS'
+                      const isBudgetOpt =
+                        key === 'REALISTIC_BUDGET' || key === 'MIN_STARTER'
                       const estCost = sc.estimatedCost || sc.suggestedBudget || sc.adjustedBudget
+                      const delta = sc.budgetDelta ?? 0
+
                       return (
                         <View
                           key={key}
                           className={cn(
                             'gap-2.5 rounded-2xl border p-3.5',
-                            isMealOpt
-                              ? 'border-emerald-200 bg-emerald-50/50'
-                              : isDaysOpt
-                              ? 'border-teal-200 bg-teal-50/50'
-                              : 'border-line bg-slate-50',
+                            idx === 0 && isFits
+                              ? 'border-leaf-600/40 bg-leaf-50/70'
+                              : 'border-line bg-white',
                           )}
                         >
-                          <View className="flex-row items-center justify-between gap-2">
+                          <View className="flex-row items-start justify-between gap-2">
                             <View className="flex-1 flex-row items-center gap-1.5">
-                              {isMealOpt ? (
-                                <Utensils size={14} color={colors.leaf700} />
-                              ) : isDaysOpt ? (
-                                <Calendar size={14} color="#0f766e" />
+                              {isDaysOpt ? (
+                                <Calendar size={14} color={colors.leaf700} />
+                              ) : isHybridOpt ? (
+                                <Layers size={14} color={colors.leaf700} />
+                              ) : isBudgetOpt ? (
+                                <DollarSign size={14} color={colors.soil600} />
                               ) : (
-                                <DollarSign size={14} color="#d97706" />
+                                <Utensils size={14} color={colors.leaf700} />
                               )}
                               <AppText weight="bold" className="flex-1 text-xs text-ink">
                                 {sc.title}
                               </AppText>
                             </View>
-                            {!!estCost && (
-                              <View className="rounded-md border border-line bg-white px-2 py-0.5">
-                                <AppText weight="bold" className="text-[10px] text-leaf-800">
-                                  ~{money(estCost)}
+                            {!!sc.badge && (
+                              <View
+                                className={cn(
+                                  'rounded-full px-2.5 py-0.5',
+                                  isFits ? 'bg-leaf-600' : 'bg-soil-100',
+                                )}
+                              >
+                                <AppText
+                                  weight="bold"
+                                  className={cn('text-xs', isFits ? 'text-white' : 'text-soil-800')}
+                                >
+                                  {sc.badge}
                                 </AppText>
                               </View>
                             )}
                           </View>
 
-                          <AppText className="text-[11px] text-ink-muted leading-relaxed">
+                          <AppText className="text-xs leading-relaxed text-ink-muted">
                             {sc.description}
                           </AppText>
 
+                          <View className="flex-row flex-wrap items-center gap-2">
+                            {!!estCost && (
+                              <View className="rounded-lg border border-line bg-white px-2.5 py-1">
+                                <AppText weight="bold" className="text-xs text-leaf-700">
+                                  Ước tính: {money(estCost)}
+                                </AppText>
+                              </View>
+                            )}
+                            {parsedBudget ? (
+                              isFits ? (
+                                <AppText weight="semibold" className="text-xs text-leaf-700">
+                                  ✓ Vừa ngân sách
+                                </AppText>
+                              ) : delta > 0 ? (
+                                <AppText weight="semibold" className="text-xs text-soil-700">
+                                  Cần thêm +{money(delta)}
+                                </AppText>
+                              ) : null
+                            ) : null}
+                          </View>
+
                           <Button
-                            title="Áp dụng phương án này"
+                            title="Chọn phương án này"
                             icon={ArrowRight}
+                            variant={idx === 0 ? 'primary' : 'outline'}
                             loading={generateMutation.isPending}
                             onPress={() => handleApplyScenario(sc)}
                           />
@@ -675,19 +1036,20 @@ export default function MealPlanScreen() {
                 )}
 
                 <View className="gap-2 border-t border-line pt-3">
-                  <Button
-                    title="Vẫn tiếp tục tạo với cấu hình ban đầu"
-                    variant="outline"
-                    loading={generateMutation.isPending}
-                    onPress={() =>
-                      triggerGenerate(
-                        Math.min(7, Math.max(1, Number(days) || 7)),
-                        Math.max(1, Number(people) || 2),
-                        Number(budget.replace(/\D/g, '')) || undefined,
-                        preferredMeals,
-                      )
-                    }
-                  />
+                  {canProceedOriginal ? (
+                    <Button
+                      title="Vẫn tạo theo cấu hình ban đầu"
+                      variant="outline"
+                      loading={generateMutation.isPending}
+                      onPress={() =>
+                        triggerGenerate(parsedDays, parsedPeople, parsedBudget, preferredMeals)
+                      }
+                    />
+                  ) : (
+                    <AppText className="text-center text-xs text-sale">
+                      Không thể tạo với cấu hình gốc do thiếu tồn kho — hãy chọn phương án trên hoặc quay lại chỉnh sửa.
+                    </AppText>
+                  )}
                   <Pressable onPress={() => setModalStep('INPUT')} className="items-center py-2">
                     <AppText weight="semibold" className="text-xs text-ink-muted">
                       ← Quay lại chỉnh sửa

@@ -63,7 +63,7 @@ export const mealPlanService = {
   }): Promise<ApiResponse<PageResponse<BuildPlanResponse>>> {
     const res = await axiosInstance.get('/build-plans', {
       params: {
-        page: params?.page ?? 0,
+        page: params?.page ?? 1,
         size: params?.size ?? 10,
         status: params?.status,
       },
@@ -79,7 +79,7 @@ export const mealPlanService = {
 
   // Cập nhật tiêu đề & ngân sách
   async updatePlanHeader(id: number, request: PlanHeaderUpdateRequest): Promise<ApiResponse<BuildPlanResponse>> {
-    const res = await axiosInstance.patch(`/build-plans/${id}`, request)
+    const res = await axiosInstance.put(`/build-plans/${id}`, request)
     return { code: 200, result: unwrap<BuildPlanResponse>(res) }
   },
 
