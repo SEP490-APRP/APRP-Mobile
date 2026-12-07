@@ -10,6 +10,7 @@ import {
   Circle,
   DollarSign,
   Flame,
+  HeartPulse,
   Info,
   Layers,
   Lightbulb,
@@ -52,6 +53,7 @@ import type {
 } from '@/services/mealPlan.service'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
+import { getErrorMessage } from '@/utils/errors'
 import { cn } from '@/utils/helpers'
 
 const GOAL_OPTIONS = [
@@ -395,13 +397,8 @@ export default function MealPlanScreen() {
         setSelectedPlanId(res.result.planId)
         setSelectedDayIdx(0)
       }
-    } catch (err: any) {
-      const msg =
-        err?.response?.data?.message ||
-        err?.data?.message ||
-        err?.message ||
-        'Chưa thể sinh thực đơn lúc này. Vui lòng thử lại.'
-      showToast(msg)
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Chưa thể sinh thực đơn lúc này. Vui lòng thử lại.'))
     }
   }
 
@@ -484,13 +481,8 @@ export default function MealPlanScreen() {
         showToast(
           `Đã cập nhật thêm ${cartSyncState.deltaItems.length} combo mới vào giỏ hàng!`,
         )
-      } catch (err: any) {
-        const msg =
-          err?.response?.data?.message ||
-          err?.data?.message ||
-          err?.message ||
-          'Không thể cập nhật giỏ hàng lúc này.'
-        showToast(msg)
+      } catch (err: unknown) {
+        showToast(getErrorMessage(err, 'Không thể cập nhật giỏ hàng lúc này.'))
       } finally {
         setIsAddingMissingToCart(false)
       }
@@ -511,13 +503,8 @@ export default function MealPlanScreen() {
       } else {
         showToast(`Đã thêm ${addedItems.length || items.length} combo trong thực đơn vào giỏ hàng!`)
       }
-    } catch (err: any) {
-      const msg =
-        err?.response?.data?.message ||
-        err?.data?.message ||
-        err?.message ||
-        'Không thể thêm vào giỏ hàng lúc này.'
-      showToast(msg)
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Không thể thêm vào giỏ hàng lúc này.'))
     }
   }
 
@@ -542,14 +529,9 @@ export default function MealPlanScreen() {
       await archiveMutation.mutateAsync(plan.planId)
       setArchiveConfirmVisible(false)
       showToast('Đã lưu trữ thực đơn vào lịch sử.')
-    } catch (err: any) {
+    } catch (err: unknown) {
       setArchiveConfirmVisible(false)
-      const msg =
-        err?.response?.data?.message ||
-        err?.data?.message ||
-        err?.message ||
-        'Không thể lưu trữ thực đơn lúc này.'
-      showToast(msg)
+      showToast(getErrorMessage(err, 'Không thể lưu trữ thực đơn lúc này.'))
     }
   }
 
@@ -571,14 +553,9 @@ export default function MealPlanScreen() {
       setSelectedPlanId(remaining.length > 0 ? remaining[0].planId : null)
       setSelectedDayIdx(0)
       showToast('Đã xóa thực đơn.')
-    } catch (err: any) {
+    } catch (err: unknown) {
       setDeleteConfirmVisible(false)
-      const msg =
-        err?.response?.data?.message ||
-        err?.data?.message ||
-        err?.message ||
-        'Không thể xóa thực đơn.'
-      showToast(msg)
+      showToast(getErrorMessage(err, 'Không thể xóa thực đơn.'))
     }
   }
 
@@ -619,12 +596,22 @@ export default function MealPlanScreen() {
         <AppText weight="bold" className="text-base text-ink">
           Thực Đơn Dinh Dưỡng AI
         </AppText>
-        <Pressable
-          onPress={openCreateModal}
-          className="size-10 items-center justify-center rounded-full bg-leaf-50 active:bg-leaf-100"
-        >
-          <Sparkles size={20} color={colors.leaf700} />
-        </Pressable>
+        <View className="flex-row items-center gap-2">
+          <Pressable
+            onPress={() => router.push('/buyer/health-profile' as any)}
+            accessibilityLabel="Hồ sơ dinh dưỡng và dị ứng"
+            className="size-10 items-center justify-center rounded-full bg-paper active:bg-leaf-50"
+          >
+            <HeartPulse size={19} color={colors.leaf700} />
+          </Pressable>
+          <Pressable
+            onPress={openCreateModal}
+            accessibilityLabel="Tạo thực đơn AI mới"
+            className="size-10 items-center justify-center rounded-full bg-leaf-50 active:bg-leaf-100"
+          >
+            <Sparkles size={20} color={colors.leaf700} />
+          </Pressable>
+        </View>
       </View>
 
       {myPlansQuery.isLoading ? (
@@ -649,6 +636,15 @@ export default function MealPlanScreen() {
             className="mt-6 w-full max-w-xs"
             onPress={openCreateModal}
           />
+          <Pressable
+            onPress={() => router.push('/buyer/health-profile' as any)}
+            className="mt-3 flex-row items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2.5"
+          >
+            <HeartPulse size={15} color={colors.leaf700} />
+            <AppText weight="bold" className="text-xs text-leaf-700">
+              Cài đặt Dinh dưỡng & Dị ứng
+            </AppText>
+          </Pressable>
         </View>
       ) : (
         <ScrollView className="flex-1" contentContainerClassName="p-4 pb-24 gap-4">

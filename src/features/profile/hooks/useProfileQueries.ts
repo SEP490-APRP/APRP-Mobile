@@ -43,6 +43,8 @@ function useProfileMutation<T>(fn: (input: T) => Promise<{ result?: UserResponse
       if (!res.result) return
       queryClient.setQueryData(profileKeys.me, res.result)
       syncSession(res.result)
+      queryClient.invalidateQueries({ queryKey: ['health-profile'] })
+      queryClient.invalidateQueries({ queryKey: ['meal-plans'] })
     },
   })
 }
