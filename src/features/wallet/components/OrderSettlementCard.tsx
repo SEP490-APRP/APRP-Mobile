@@ -89,10 +89,10 @@ export function OrderSettlementCard({ orderId, viewer }: { orderId: number; view
         <View className="rounded-xl border border-line bg-paper p-3">
           <Row label="Tiền hàng" value={money(s.goodsAmount)} />
           {s.shopVoucherDiscount > 0 && (
-            <Row label="Voucher của shop (shop chịu)" value={`-${money(s.shopVoucherDiscount)}`} tone="minus" />
+            <Row label="Mã giảm giá của cửa hàng (cửa hàng chịu)" value={`-${money(s.shopVoucherDiscount)}`} tone="minus" />
           )}
           {s.platformVoucherDiscount > 0 && (
-            <Row label="Voucher sàn (sàn bù)" value={money(s.platformVoucherDiscount)} />
+            <Row label="Mã giảm giá sàn (sàn bù)" value={money(s.platformVoucherDiscount)} />
           )}
           <Row label={`Phí dịch vụ nông dân ${pct(s.farmerFeeRate)}`} value={`-${money(s.farmerFee)}`} tone="minus" />
           <Row label="Shop nhận" value={money(s.shopReceive)} strong tone="plus" />
@@ -103,7 +103,7 @@ export function OrderSettlementCard({ orderId, viewer }: { orderId: number; view
         <View className="rounded-xl border border-line bg-paper p-3">
           <Row label="Cước giao hàng" value={money(s.shippingFee)} />
           {s.platformFreeshipDiscount > 0 && (
-            <Row label="Freeship sàn (sàn bù)" value={money(s.platformFreeshipDiscount)} />
+            <Row label="Giảm phí ship sàn (sàn bù)" value={money(s.platformFreeshipDiscount)} />
           )}
           <Row label={`Phí dịch vụ giao hàng ${pct(s.shipperFeeRate)}`} value={`-${money(s.shipperFee)}`} tone="minus" />
           <Row

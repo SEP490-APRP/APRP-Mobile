@@ -26,9 +26,9 @@ const kindOf = (v: CheckoutVoucher): Exclude<Kind, 'ALL'> =>
   isShippingVoucher(v) ? 'SHIPPING' : isPlatformVoucher(v) ? 'PLATFORM' : 'SHOP'
 
 const KIND_STYLE = {
-  SHIPPING: { strip: 'bg-blue-600', chip: 'bg-blue-100', chipText: 'text-blue-700', label: 'Freeship' },
+  SHIPPING: { strip: 'bg-blue-600', chip: 'bg-blue-100', chipText: 'text-blue-700', label: 'Giảm phí ship' },
   PLATFORM: { strip: 'bg-purple-600', chip: 'bg-purple-100', chipText: 'text-purple-700', label: 'Toàn sàn' },
-  SHOP: { strip: 'bg-amber-500', chip: 'bg-amber-100', chipText: 'text-amber-800', label: 'Shop' },
+  SHOP: { strip: 'bg-amber-500', chip: 'bg-amber-100', chipText: 'text-amber-800', label: 'Cửa hàng' },
 } as const
 
 const formatDate = (value?: unknown) => {
@@ -63,7 +63,7 @@ export default function VouchersScreen() {
     if (!c) return
     collect.mutate(c, {
       onSuccess: () => {
-        showToast(`Đã lưu mã ${c} vào kho voucher.`)
+        showToast(`Đã lưu mã ${c} vào kho mã giảm giá.`)
         after?.()
       },
       onError: (err) => showToast(getErrorMessage(err, 'Mã không hợp lệ, đã hết lượt hoặc đã hết hạn.')),
@@ -83,9 +83,9 @@ export default function VouchersScreen() {
 
   const tabs: { key: Kind; label: string }[] = [
     { key: 'ALL', label: `Tất cả (${counts.ALL})` },
-    { key: 'SHIPPING', label: `Freeship (${counts.SHIPPING})` },
+    { key: 'SHIPPING', label: `Giảm phí ship (${counts.SHIPPING})` },
     { key: 'PLATFORM', label: `Toàn sàn (${counts.PLATFORM})` },
-    { key: 'SHOP', label: `Shop (${counts.SHOP})` },
+    { key: 'SHOP', label: `Cửa hàng (${counts.SHOP})` },
   ]
 
   const top = (
@@ -104,7 +104,7 @@ export default function VouchersScreen() {
             placeholder="VD: CAPNONG10K"
             placeholderTextColor={colors.inkSubtle}
             autoCapitalize="characters"
-            accessibilityLabel="Mã voucher"
+            accessibilityLabel="Mã giảm giá"
             className="min-h-[48px] flex-1 rounded-xl border border-line-strong bg-paper px-3.5 text-base text-ink"
             style={{ fontFamily: fontFamily.semibold }}
           />
@@ -143,7 +143,7 @@ export default function VouchersScreen() {
       <View className="flex-row items-center gap-2 border-b border-line bg-paper px-3 pb-2">
         <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/buyer/account'))} />
         <AppText accessibilityRole="header" weight="extrabold" className="flex-1 text-base">
-          Kho voucher của tôi
+          Kho mã giảm giá của tôi
         </AppText>
       </View>
       {vouchersQuery.isPending ? (
@@ -167,8 +167,8 @@ export default function VouchersScreen() {
           ListEmptyComponent={
             <EmptyState
               icon={<Ticket size={30} color={colors.leaf600} />}
-              title="Chưa có voucher"
-              description="Lưu voucher ở trang cửa hàng hoặc nhập mã bạn nhận được."
+              title="Chưa có mã giảm giá"
+              description="Lưu mã giảm giá ở trang cửa hàng hoặc nhập mã bạn nhận được."
             />
           }
           renderItem={({ item }) => {

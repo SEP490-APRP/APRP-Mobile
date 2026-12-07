@@ -95,7 +95,7 @@ function VoucherRow({ voucher }: { voucher: VoucherItemDto }) {
         </AppText>
         {claimed && <Chip label="Đã trong ví" />}
         {outOfStock && <Chip tone="danger" label="Hết lượt lưu" />}
-        {isFreeship ? <Chip tone="sun" label="Freeship" /> : !voucher.shopName && <Chip label="Toàn sàn" />}
+        {isFreeship ? <Chip tone="sun" label="Giảm phí ship" /> : !voucher.shopName && <Chip label="Toàn sàn" />}
       </View>
       {!!voucher.shopId && !!voucher.shopName && (
         <Pressable
@@ -151,7 +151,7 @@ export function VoucherListCard({ vouchers }: { vouchers: VoucherItemDto[] }) {
       {vouchers.map((voucher) => (
         <VoucherRow key={voucher.code} voucher={voucher} />
       ))}
-      <ChatAction label="Xem tất cả tại Kho Voucher" icon={Ticket} variant="outline" onPress={() => openChatbotUrl('/my-vouchers')} />
+      <ChatAction label="Xem tất cả tại Kho Mã Giảm Giá" icon={Ticket} variant="outline" onPress={() => openChatbotUrl('/my-vouchers')} />
     </View>
   )
 }
@@ -257,7 +257,7 @@ export function ShippingTipsCard({ tips }: { tips: ShippingTipDto }) {
       )}
       <View className="flex-row gap-2">
         <ChatAction label="Xem giỏ hàng" icon={ShoppingBag} variant="outline" className="flex-1" onPress={() => openChatbotUrl('/cart')} />
-        <ChatAction label="Mã Freeship" icon={Ticket} className="flex-1" onPress={() => openChatbotUrl('/my-vouchers')} />
+        <ChatAction label="Mã Giảm Phí Ship" icon={Ticket} className="flex-1" onPress={() => openChatbotUrl('/my-vouchers')} />
       </View>
     </ChatCard>
   )
