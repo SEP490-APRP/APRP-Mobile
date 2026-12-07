@@ -17,7 +17,7 @@ export function useShopWallet() {
 }
 
 /** Lấy lịch sử biến động số dư ví */
-export function useShopWalletTransactions(page = 0, size = 20) {
+export function useShopWalletTransactions(page = 0, size = 10) {
   return useQuery({
     queryKey: shopWalletKeys.transactions(page, size),
     queryFn: async () => (await walletService.getMyTransactions(page, size)).result,

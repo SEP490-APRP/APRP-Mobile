@@ -69,7 +69,7 @@ export function useMyShopBoxes() {
   })
 }
 
-const FEED_SIZE = 15
+const FEED_SIZE = 10
 
 /** Đơn theo thẻ trạng thái, tải thêm khi cuộn (trang Đơn hàng). */
 export function useShopOrderFeed(tab: ShopOrderTab) {

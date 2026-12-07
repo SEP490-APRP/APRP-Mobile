@@ -9,7 +9,7 @@ export const shopDisputeKeys = {
 }
 
 /** Danh sách khiếu nại gửi đến shop */
-export function useShopDisputes(page = 0, size = 20, status?: ReturnStatus) {
+export function useShopDisputes(page = 0, size = 10, status?: ReturnStatus) {
   return useQuery({
     queryKey: shopDisputeKeys.list(status, page, size),
     queryFn: async () => (await returnService.getShopReturns(page, size, status)).result,

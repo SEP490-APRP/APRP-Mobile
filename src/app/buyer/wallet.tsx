@@ -63,7 +63,7 @@ export default function BuyerWalletScreen() {
   const withdrawalsQuery = useMyWithdrawals()
   const dashboardQuery = useReferralDashboard()
   const linksQuery = useMyReferralLinks({ page: 0, size: 10 })
-  const commissionsQuery = useMyReferralCommissions({ page: 0, size: 20 })
+  const commissionsQuery = useMyReferralCommissions({ page: 0, size: 10 })
 
   const w = walletQuery.data
   const pendingWithdrawTotal = (withdrawalsQuery.data ?? [])

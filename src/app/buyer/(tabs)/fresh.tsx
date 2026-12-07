@@ -1,10 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { ArrowUpDown, Camera, Leaf, MapPin, RotateCcw, Search, SlidersHorizontal, Sparkles, Truck, X } from 'lucide-react-native'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ImageSearchModal } from '@/components/common/ImageSearchModal'
-import { AppText, Button, EmptyState, ErrorState } from '@/components/ui'
+import { AppText, Button, EmptyState, ErrorState, PaginationBar } from '@/components/ui'
 import { useAddProductToCart, useCartQuantities } from '@/features/cart'
 import {
   applyFilters,
@@ -33,13 +33,17 @@ const HIGHLIGHTS = [
 ] as const
 
 const SKELETONS = Array.from({ length: 6 }, (_, i) => `skeleton-${i}`)
+const PAGE_SIZE = 10
 
 /** Trang Nông sản tươi, chuyển từ pages/Fresh.tsx: tìm, lọc, sắp xếp và lưới 2 cột. */
 export default function FreshScreen() {
   const params = useLocalSearchParams<{ category?: string; openCamera?: string }>()
+  const listRef = useRef<FlatList<Product>>(null)
+  const didMount = useRef(false)
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS)
   const [sort, setSort] = useState<SortId>('featured')
+  const [page, setPage] = useState(0)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [imageSearchOpen, setImageSearchOpen] = useState(false)
   const [aiRecognized, setAiRecognized] = useState<string | null>(null)
@@ -67,6 +71,27 @@ export default function FreshScreen() {
     () => applyFilters(products.data ?? [], query, filters, sort, visualMatchedIds),
     [products.data, query, filters, sort, visualMatchedIds],
   )
+  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages - 1)
+  const pagedItems = useMemo(
+    () => items.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE),
+    [items, safePage],
+  )
+
+  useEffect(() => {
+    setPage(0)
+  }, [query, filters, sort, visualMatchedIds])
+
+  useEffect(() => {
+    if (!didMount.current) {
+      didMount.current = true
+      return
+    }
+    const id = requestAnimationFrame(() => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: false })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [safePage])
 
   const activeCount = countActiveFilters(filters) + (query.trim() ? 1 : 0)
   const categoryLabel = CATEGORIES.find((c) => c.id === filters.category)?.label ?? filters.category
@@ -188,6 +213,11 @@ export default function FreshScreen() {
   const listFooter =
     items.length > 0 ? (
       <View className="mt-6 gap-3">
+        <PaginationBar
+          page={safePage}
+          totalPages={totalPages}
+          onChange={setPage}
+        />
         {HIGHLIGHTS.map(({ icon: Icon, title, text }) => (
           <View key={title} className="flex-row items-start gap-3 rounded-card border border-line bg-white p-4">
             <View className="h-10 w-10 items-center justify-center rounded-xl bg-leaf-50">
@@ -296,7 +326,8 @@ export default function FreshScreen() {
       </View>
 
       <FlatList<Product>
-        data={products.isPending ? [] : items}
+        ref={listRef}
+        data={products.isPending ? [] : pagedItems}
         keyExtractor={(p) => p.id}
         numColumns={2}
         columnWrapperClassName="gap-3"
