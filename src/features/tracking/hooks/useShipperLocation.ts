@@ -2,7 +2,7 @@ import { Client } from '@stomp/stompjs'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import axiosInstance from '@/services/api/axiosInstance'
-import { useAuthStore } from '@/stores'
+import { useAuthStore, useServerConfigStore } from '@/stores'
 import type { ApiResponse } from '@/types'
 import { ENV } from '@/utils'
 import { stompBrokerUrl, type ShipperLocationPayload } from '../utils/trackingRules'
@@ -25,6 +25,7 @@ async function fetchLocation(orderId: number): Promise<ShipperLocationPayload | 
  */
 export function useShipperLocation(orderId: number) {
   const token = useAuthStore((s) => s.token)
+  const serverRevision = useServerConfigStore((s) => s.revision)
   const [live, setLive] = useState<ShipperLocationPayload | null>(null)
   const [connected, setConnected] = useState(false)
   const [gpsPaused, setGpsPaused] = useState(false)
@@ -88,7 +89,7 @@ export function useShipperLocation(orderId: number) {
     return () => {
       void client.deactivate()
     }
-  }, [orderId, token, isFinished])
+  }, [orderId, token, serverRevision, isFinished])
 
   // REST và WebSocket gộp theo thứ tự đến: bản đến sau là bản mới hơn.
   useEffect(() => {

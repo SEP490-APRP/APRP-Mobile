@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Client } from '@stomp/stompjs'
 import { stompBrokerUrl } from '@/features/tracking/utils/trackingRules'
 import { queryClient } from '@/lib/queryClient'
-import { useAuthStore } from '@/stores'
+import { useAuthStore, useServerConfigStore } from '@/stores'
 import { ENV } from '@/utils/env'
 import { showLocalNotificationAsync } from './pushNotification'
 import type { NotificationItem } from './notification.types'
@@ -16,9 +16,11 @@ import type { NotificationItem } from './notification.types'
 export function useNotificationListener() {
   const token = useAuthStore((s) => s.token)
   const user = useAuthStore((s) => s.user)
+  const serverHydrated = useServerConfigStore((s) => s.hasHydrated)
+  const serverRevision = useServerConfigStore((s) => s.revision)
 
   useEffect(() => {
-    if (!token || !user?.id) return
+    if (!serverHydrated || !token || !user?.id) return
 
     const userId = String(user.id)
     const client = new Client({
@@ -67,6 +69,6 @@ export function useNotificationListener() {
     return () => {
       void client.deactivate()
     }
-  }, [token, user?.id])
+  }, [serverHydrated, serverRevision, token, user?.id])
 }
 

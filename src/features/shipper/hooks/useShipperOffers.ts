@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { Vibration } from 'react-native'
 import { stompBrokerUrl } from '@/features/tracking/utils/trackingRules'
-import { useAuthStore, useUiStore } from '@/stores'
+import { useAuthStore, useServerConfigStore, useUiStore } from '@/stores'
 import { ENV } from '@/utils/env'
 import { shipperKeys } from './useShipperQueries'
 
@@ -22,6 +22,7 @@ interface ShipperOfferMessage {
  */
 export function useShipperOffers() {
   const token = useAuthStore((s) => s.token)
+  const serverRevision = useServerConfigStore((s) => s.revision)
   const queryClient = useQueryClient()
   const showToast = useUiStore((s) => s.showToast)
 
@@ -56,5 +57,5 @@ export function useShipperOffers() {
     })
     client.activate()
     return () => void client.deactivate()
-  }, [token, queryClient, showToast])
+  }, [token, serverRevision, queryClient, showToast])
 }

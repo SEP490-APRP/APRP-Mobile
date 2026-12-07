@@ -3,7 +3,7 @@ import * as Location from 'expo-location'
 import { useEffect, useRef } from 'react'
 import { create } from 'zustand'
 import { stompBrokerUrl } from '@/features/tracking/utils/trackingRules'
-import { useAuthStore } from '@/stores'
+import { useAuthStore, useServerConfigStore } from '@/stores'
 import { ENV } from '@/utils/env'
 
 export type BroadcastState = 'off' | 'connecting' | 'live' | 'no-permission' | 'error'
@@ -43,6 +43,7 @@ export function useBroadcastLocation(orderId: number | undefined, orderStatus?: 
   const phaseRef = useRef(phase)
   phaseRef.current = phase
   const token = useAuthStore((s) => s.token)
+  const serverRevision = useServerConfigStore((s) => s.revision)
   const state = useBroadcastState((s) => s.state)
   const set = useBroadcastState((s) => s.set)
   const last = useRef<{ latitude: number; longitude: number } | null>(null)
@@ -108,7 +109,7 @@ export function useBroadcastLocation(orderId: number | undefined, orderStatus?: 
       if (timer) clearInterval(timer)
       void client.deactivate()
     }
-  }, [orderId, token, set])
+  }, [orderId, token, serverRevision, set])
 
   return { state, position: last.current }
 }
