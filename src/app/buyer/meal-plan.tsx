@@ -19,12 +19,18 @@ import {
   Utensils,
 } from 'lucide-react-native'
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, View } from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
+import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
-import { AppText, Button, ChoiceChips, TextField } from '@/components/ui'
+import { AppText, Button, ChoiceChips, ConfirmDialog, TextField } from '@/components/ui'
+import { useMyCart } from '@/features/cart/hooks/useCartQueries'
 import { money } from '@/features/product'
 import PlanAiCopilotModal from '@/features/meal-plan/components/PlanAiCopilotModal'
+import {
+  buildPlanItemsSignature,
+  useAddedMealPlansStore,
+} from '@/features/meal-plan/stores/useAddedMealPlansStore'
 import {
   useAddPlanToCart,
   useArchivePlan,
@@ -36,6 +42,7 @@ import {
   usePreCheckPlan,
   useToggleMealCompleted,
 } from '@/features/meal-plan/hooks/useMealPlanQueries'
+import { cartService } from '@/services'
 import type {
   BuildPlanResponse,
   MealType,
@@ -74,17 +81,49 @@ function parseBudgetDigits(raw: string): number | undefined {
 
 export default function MealPlanScreen() {
   const showToast = useUiStore((s) => s.showToast)
+  const queryClient = useQueryClient()
   const myPlansQuery = useMyPlans()
   const plans = myPlansQuery.data ?? []
+  const addedPlans = useAddedMealPlansStore((s) => s.addedPlans)
+  const markPlanAdded = useAddedMealPlansStore((s) => s.markPlanAdded)
+  const clearPlanAdded = useAddedMealPlansStore((s) => s.clearPlanAdded)
+  const cartQuery = useMyCart((cart) => {
+    const map: Record<number, number> = {}
+    cart.shopCarts?.forEach((sc) => {
+      sc.items?.forEach((item) => {
+        if (item.itemType === 'BUILD_COMBO') {
+          const comboId = item.buildComboId ?? item.itemId
+          if (comboId) {
+            map[comboId] = (map[comboId] ?? 0) + (item.quantity || 0)
+          }
+        }
+      })
+    })
+    return map
+  })
+  const cartComboQuantities = cartQuery.data
+  const isCartFetched = cartQuery.isFetched
   const [selectedPlanId, setSelectedPlanId] = useState<number | null>(null)
-  const activePlanId = selectedPlanId || (plans.length > 0 ? plans[0].planId : null)
+  const activePlanId =
+    (selectedPlanId && plans.some((p) => p.planId === selectedPlanId) ? selectedPlanId : null) ||
+    (plans.length > 0 ? plans[0].planId : null)
 
   const detailQuery = usePlanDetail(activePlanId)
-  const plan: BuildPlanResponse | null = detailQuery.data ?? null
+  const plan: BuildPlanResponse | null =
+    activePlanId && detailQuery.data?.planId === activePlanId ? detailQuery.data : null
 
   const [selectedDayIdx, setSelectedDayIdx] = useState(0)
   const [createModalVisible, setCreateModalVisible] = useState(false)
   const [copilotVisible, setCopilotVisible] = useState(false)
+  const [copilotInitialPrompt, setCopilotInitialPrompt] = useState<string | null>(null)
+  const [archiveConfirmVisible, setArchiveConfirmVisible] = useState(false)
+  const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false)
+  const [isAddingMissingToCart, setIsAddingMissingToCart] = useState(false)
+
+  const openCopilotWithPrompt = (prompt?: string) => {
+    setCopilotInitialPrompt(prompt ?? null)
+    setCopilotVisible(true)
+  }
 
   // Form tạo thực đơn AI
   const [goal, setGoal] = useState(GOAL_OPTIONS[0].value)
@@ -169,6 +208,154 @@ export default function MealPlanScreen() {
       totalCarbs: beCarbs && beCarbs > 0 ? beCarbs : calcCarbs,
     }
   }, [plan])
+
+  const planAlerts = useMemo(() => {
+    const emptyMap = new Map<number, number>()
+    if (!plan?.planDays) {
+      return { totalNeededByCombo: emptyMap, stockIssueCount: 0, overBudgetDelta: 0 }
+    }
+    for (const day of plan.planDays) {
+      for (const meal of day.planMeals ?? []) {
+        for (const item of meal.planMealItems ?? []) {
+          const qty = item.quantity || 1
+          emptyMap.set(item.comboId, (emptyMap.get(item.comboId) ?? 0) + qty)
+        }
+      }
+    }
+    let stockIssueCount = 0
+    for (const day of plan.planDays) {
+      for (const meal of day.planMeals ?? []) {
+        for (const item of meal.planMealItems ?? []) {
+          const qty = item.quantity || 1
+          const rem = item.remainingStock ?? item.combo?.remainingStock
+          const totalNeeded = emptyMap.get(item.comboId) ?? qty
+          if (item.inStock === false || (rem !== undefined && (rem < qty || rem < totalNeeded))) {
+            stockIssueCount++
+          }
+        }
+      }
+    }
+    const overBudgetDelta =
+      plan.targetBudget && plan.targetBudget > 0 && planSummary.totalPrice > plan.targetBudget
+        ? planSummary.totalPrice - plan.targetBudget
+        : 0
+    return { totalNeededByCombo: emptyMap, stockIssueCount, overBudgetDelta }
+  }, [plan, planSummary.totalPrice])
+
+  const isDraftPlan = plan?.status === 'AI_DRAFT' || plan?.status === 'DRAFT'
+
+  // Theo dõi trạng thái ĐÃ THÊM VÀO GIỎ theo từng planId kết hợp giỏ hàng thật (useMyCart)
+  const cartSyncState = useMemo(() => {
+    const emptyResult = {
+      status: 'NO_PURCHASABLE_ITEMS' as
+        | 'NO_PURCHASABLE_ITEMS'
+        | 'NOT_ADDED'
+        | 'PLAN_UPDATED_AFTER_ADD'
+        | 'ALREADY_ADDED',
+      purchasableItems: {} as Record<number, number>,
+      signature: '',
+      deltaItems: [] as { comboId: number; deltaQty: number }[],
+      purchasableCount: 0,
+    }
+    if (!plan?.planDays) return emptyResult
+
+    const stockByCombo = new Map<number, number>()
+    const inStockFlagByCombo = new Map<number, boolean>()
+    for (const day of plan.planDays) {
+      for (const meal of day.planMeals ?? []) {
+        for (const item of meal.planMealItems ?? []) {
+          const rem = item.remainingStock ?? item.combo?.remainingStock
+          if (rem !== undefined) {
+            stockByCombo.set(item.comboId, rem)
+          }
+          if (item.inStock === false) {
+            inStockFlagByCombo.set(item.comboId, false)
+          } else if (!inStockFlagByCombo.has(item.comboId)) {
+            inStockFlagByCombo.set(item.comboId, true)
+          }
+        }
+      }
+    }
+
+    const purchasableItems: Record<number, number> = {}
+    let purchasableCount = 0
+    for (const [comboId, neededQty] of planAlerts.totalNeededByCombo.entries()) {
+      const rem = stockByCombo.get(comboId)
+      const flag = inStockFlagByCombo.get(comboId) !== false
+      const purchasableQty =
+        rem !== undefined ? (rem > 0 ? Math.min(neededQty, rem) : 0) : flag ? neededQty : 0
+      if (purchasableQty <= 0) continue
+      purchasableItems[comboId] = purchasableQty
+      purchasableCount++
+    }
+
+    if (purchasableCount === 0) {
+      return emptyResult
+    }
+
+    const signature = buildPlanItemsSignature(purchasableItems)
+    const addedRecord = addedPlans[plan.planId]
+    if (!addedRecord) {
+      return {
+        status: 'NOT_ADDED' as const,
+        purchasableItems,
+        signature,
+        deltaItems: [],
+        purchasableCount,
+      }
+    }
+
+    const deltaItems: { comboId: number; deltaQty: number }[] = []
+    for (const [cidStr, targetQty] of Object.entries(purchasableItems)) {
+      const comboId = Number(cidStr)
+      const inCartQty = cartComboQuantities?.[comboId] ?? 0
+      const deltaQty = Math.max(0, targetQty - inCartQty)
+      if (deltaQty > 0) {
+        deltaItems.push({ comboId, deltaQty })
+      }
+    }
+
+    if (addedRecord.signature === signature && deltaItems.length === 0) {
+      return {
+        status: 'ALREADY_ADDED' as const,
+        purchasableItems,
+        signature,
+        deltaItems: [],
+        purchasableCount,
+      }
+    }
+
+    if (deltaItems.length > 0) {
+      return {
+        status: 'PLAN_UPDATED_AFTER_ADD' as const,
+        purchasableItems,
+        signature,
+        deltaItems,
+        purchasableCount,
+      }
+    }
+
+    return {
+      status: 'ALREADY_ADDED' as const,
+      purchasableItems,
+      signature,
+      deltaItems: [],
+      purchasableCount,
+    }
+  }, [plan, planAlerts.totalNeededByCombo, addedPlans, cartComboQuantities])
+
+  // Tự động gỡ dấu đã thêm nếu người dùng đã xóa hết món của thực đơn này khỏi giỏ hoặc thanh toán xong
+  useEffect(() => {
+    if (!plan || !isCartFetched || !cartComboQuantities) return
+    const record = addedPlans[plan.planId]
+    if (!record) return
+    const anyStillInCart = Object.keys(record.items).some(
+      (cid) => (cartComboQuantities[Number(cid)] ?? 0) > 0,
+    )
+    if (!anyStillInCart) {
+      clearPlanAdded(plan.planId)
+    }
+  }, [plan, isCartFetched, cartComboQuantities, addedPlans, clearPlanAdded])
 
   const toggleMealType = (m: MealType) => {
     setPreferredMeals((prev) => {
@@ -273,13 +460,50 @@ export default function MealPlanScreen() {
       : !preCheckData?.hasStockShortage
 
   const handleAddToCart = async () => {
-    if (!plan) return
+    if (!plan || addToCartMutation.isPending || isAddingMissingToCart) return
+    if (cartSyncState.status === 'ALREADY_ADDED') {
+      router.push('/buyer/(tabs)/cart')
+      return
+    }
+    if (cartSyncState.status === 'NO_PURCHASABLE_ITEMS') {
+      showToast('Tất cả combo trong thực đơn hiện đã hết hàng hoặc chưa có món.')
+      return
+    }
+    if (cartSyncState.status === 'PLAN_UPDATED_AFTER_ADD' && cartSyncState.deltaItems.length > 0) {
+      setIsAddingMissingToCart(true)
+      try {
+        for (const item of cartSyncState.deltaItems) {
+          await cartService.addToCart({
+            itemType: 'BUILD_COMBO',
+            itemId: item.comboId,
+            quantity: item.deltaQty,
+          })
+        }
+        await queryClient.refetchQueries({ queryKey: ['cart'] })
+        markPlanAdded(plan.planId, cartSyncState.signature, cartSyncState.purchasableItems)
+        showToast(
+          `Đã cập nhật thêm ${cartSyncState.deltaItems.length} combo mới vào giỏ hàng!`,
+        )
+      } catch (err: any) {
+        const msg =
+          err?.response?.data?.message ||
+          err?.data?.message ||
+          err?.message ||
+          'Không thể cập nhật giỏ hàng lúc này.'
+        showToast(msg)
+      } finally {
+        setIsAddingMissingToCart(false)
+      }
+      return
+    }
+
     try {
       const res = await addToCartMutation.mutateAsync(plan.planId)
       const list = res?.result
       const items = list?.items ?? []
       const addedItems = items.filter((i) => i.stockAvailable > 0)
       const skippedCount = items.length - addedItems.length
+      markPlanAdded(plan.planId, cartSyncState.signature, cartSyncState.purchasableItems)
       if (skippedCount > 0 || list?.allInStock === false) {
         showToast(
           `Đã thêm ${addedItems.length}/${items.length} combo còn hàng vào giỏ (một số món thiếu kho đã tự điều chỉnh).`,
@@ -287,7 +511,6 @@ export default function MealPlanScreen() {
       } else {
         showToast(`Đã thêm ${addedItems.length || items.length} combo trong thực đơn vào giỏ hàng!`)
       }
-      router.push('/buyer/(tabs)/cart')
     } catch (err: any) {
       const msg =
         err?.response?.data?.message ||
@@ -310,53 +533,53 @@ export default function MealPlanScreen() {
 
   const handleArchivePlan = () => {
     if (!plan) return
-    Alert.alert(
-      'Lưu trữ thực đơn?',
-      'Thực đơn sẽ được chuyển vào lịch sử lưu trữ (chỉ xem, không thể chỉnh sửa thêm).',
-      [
-        { text: 'Hủy', style: 'cancel' },
-        {
-          text: 'Lưu trữ',
-          onPress: () => {
-            void (async () => {
-              try {
-                await archiveMutation.mutateAsync(plan.planId)
-                showToast('Đã lưu trữ thực đơn vào lịch sử.')
-              } catch {
-                showToast('Không thể lưu trữ thực đơn lúc này.')
-              }
-            })()
-          },
-        },
-      ],
-    )
+    setArchiveConfirmVisible(true)
+  }
+
+  const confirmArchivePlan = async () => {
+    if (!plan || archiveMutation.isPending) return
+    try {
+      await archiveMutation.mutateAsync(plan.planId)
+      setArchiveConfirmVisible(false)
+      showToast('Đã lưu trữ thực đơn vào lịch sử.')
+    } catch (err: any) {
+      setArchiveConfirmVisible(false)
+      const msg =
+        err?.response?.data?.message ||
+        err?.data?.message ||
+        err?.message ||
+        'Không thể lưu trữ thực đơn lúc này.'
+      showToast(msg)
+    }
   }
 
   const handleDeletePlan = () => {
     if (!plan) return
-    Alert.alert(
-      'Xóa thực đơn?',
-      'Thực đơn đã xóa không thể khôi phục. Bạn có chắc muốn xóa không?',
-      [
-        { text: 'Hủy', style: 'cancel' },
-        {
-          text: 'Xóa',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              try {
-                await deleteMutation.mutateAsync(plan.planId)
-                showToast('Đã xoá thực đơn.')
-                setSelectedPlanId(null)
-                setSelectedDayIdx(0)
-              } catch {
-                showToast('Không thể xoá thực đơn.')
-              }
-            })()
-          },
-        },
-      ],
-    )
+    setDeleteConfirmVisible(true)
+  }
+
+  const confirmDeletePlan = async () => {
+    if (!plan || deleteMutation.isPending) return
+    const deletedId = plan.planId
+    try {
+      await deleteMutation.mutateAsync(deletedId)
+      clearPlanAdded(deletedId)
+      setDeleteConfirmVisible(false)
+      setCopilotVisible(false)
+      setCopilotInitialPrompt(null)
+      const remaining = plans.filter((p) => p.planId !== deletedId)
+      setSelectedPlanId(remaining.length > 0 ? remaining[0].planId : null)
+      setSelectedDayIdx(0)
+      showToast('Đã xóa thực đơn.')
+    } catch (err: any) {
+      setDeleteConfirmVisible(false)
+      const msg =
+        err?.response?.data?.message ||
+        err?.data?.message ||
+        err?.message ||
+        'Không thể xóa thực đơn.'
+      showToast(msg)
+    }
   }
 
   const handleToggleMeal = async (meal: PlanMealResponse) => {
@@ -517,34 +740,117 @@ export default function MealPlanScreen() {
               </View>
 
               {/* Nút hành động */}
-              <View className="flex-row gap-2 pt-1">
-                {(plan.status === 'DRAFT' || plan.status === 'AI_DRAFT') && (
-                  <Button
-                    title="Xác nhận"
-                    variant="outline"
-                    loading={confirmMutation.isPending}
-                    onPress={handleConfirmPlan}
-                    className="flex-1"
-                  />
-                )}
-                {plan.status === 'CONFIRMED' && (
-                  <Button
-                    title="Lưu trữ"
-                    icon={Archive}
-                    variant="outline"
-                    loading={archiveMutation.isPending}
-                    onPress={handleArchivePlan}
-                    className="flex-1"
-                  />
-                )}
-                <Button
-                  title="Thêm vào giỏ"
-                  icon={ShoppingBag}
-                  loading={addToCartMutation.isPending}
-                  onPress={handleAddToCart}
-                  className="flex-1"
-                />
+              {plan.status === 'ARCHIVED' ? (
+                <View className="flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-paper-warm py-2.5">
+                  <Archive size={14} color={colors.inkMuted} />
+                  <AppText weight="semibold" className="text-xs text-ink-muted">
+                    Thực đơn đã lưu trữ · Chế độ chỉ xem
+                  </AppText>
+                </View>
+              ) : (
+                <View className="flex-row gap-2 pt-1">
+                  {(plan.status === 'DRAFT' || plan.status === 'AI_DRAFT') && (
+                    <Button
+                      title="Xác nhận"
+                      variant="outline"
+                      loading={confirmMutation.isPending}
+                      onPress={handleConfirmPlan}
+                      className="flex-1"
+                    />
+                  )}
+                  {plan.status === 'CONFIRMED' && (
+                    <Button
+                      title="Lưu trữ"
+                      icon={Archive}
+                      variant="outline"
+                      loading={archiveMutation.isPending}
+                      onPress={handleArchivePlan}
+                      className="flex-1"
+                    />
+                  )}
+                  {cartSyncState.status === 'ALREADY_ADDED' ? (
+                    <Button
+                      title="Đã thêm · Xem giỏ"
+                      icon={CheckCircle2}
+                      variant="outline"
+                      onPress={() => router.push('/buyer/(tabs)/cart')}
+                      className="flex-1"
+                    />
+                  ) : (
+                    <Button
+                      title={
+                        cartSyncState.status === 'NO_PURCHASABLE_ITEMS'
+                          ? 'Hết hàng'
+                          : cartSyncState.status === 'PLAN_UPDATED_AFTER_ADD'
+                            ? 'Cập nhật giỏ hàng'
+                            : 'Thêm vào giỏ'
+                      }
+                      icon={ShoppingBag}
+                      disabled={cartSyncState.status === 'NO_PURCHASABLE_ITEMS'}
+                      loading={addToCartMutation.isPending || isAddingMissingToCart}
+                      onPress={handleAddToCart}
+                      className="flex-1"
+                    />
+                  )}
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* Cảnh báo tồn kho / vượt ngân sách (shortcut 1 chạm sang AI Đồng Hành) */}
+          {plan && isDraftPlan && planAlerts.stockIssueCount > 0 && (
+            <View className="gap-2.5 rounded-2xl border border-sale/30 bg-sale-soft p-3.5">
+              <View className="flex-row items-start gap-2.5">
+                <AlertTriangle size={18} color={colors.sale} />
+                <View className="flex-1 gap-0.5">
+                  <AppText weight="bold" className="text-xs text-sale">
+                    Có {planAlerts.stockIssueCount} món đang thiếu hoặc hết tồn kho
+                  </AppText>
+                  <AppText className="text-xs leading-relaxed text-ink">
+                    Bạn có thể nhờ AI Đồng Hành tìm combo còn hàng thay thế ngay trước khi đặt đi chợ.
+                  </AppText>
+                </View>
               </View>
+              <Pressable
+                onPress={() =>
+                  openCopilotWithPrompt('Đổi giúp tôi các món đang hết hoặc thiếu hàng trong thực đơn')
+                }
+                className="flex-row items-center justify-center gap-1.5 rounded-xl bg-sale py-2.5 active:opacity-85"
+              >
+                <Sparkles size={14} color={colors.white} />
+                <AppText weight="bold" className="text-xs text-white">
+                  Nhờ AI đổi món còn hàng
+                </AppText>
+              </Pressable>
+            </View>
+          )}
+
+          {plan && isDraftPlan && planAlerts.stockIssueCount === 0 && planAlerts.overBudgetDelta > 0 && (
+            <View className="gap-2.5 rounded-2xl border border-sun-500/45 bg-sun-100/70 p-3.5">
+              <View className="flex-row items-start gap-2.5">
+                <DollarSign size={18} color={colors.soil600} />
+                <View className="flex-1 gap-0.5">
+                  <AppText weight="bold" className="text-xs text-soil-900">
+                    Chi phí vượt ngân sách khoảng +{money(planAlerts.overBudgetDelta)}
+                  </AppText>
+                  <AppText className="text-xs leading-relaxed text-soil-800">
+                    Nhờ AI Đồng Hành gợi ý đổi sang combo tiết kiệm hơn nhưng vẫn đủ dinh dưỡng.
+                  </AppText>
+                </View>
+              </View>
+              <Pressable
+                onPress={() =>
+                  openCopilotWithPrompt(
+                    'Chi phí thực đơn đang vượt ngân sách mục tiêu, hãy giúp tôi cân đối lại chi phí tiết kiệm hơn nhé!',
+                  )
+                }
+                className="flex-row items-center justify-center gap-1.5 rounded-xl bg-soil-600 py-2.5 active:opacity-85"
+              >
+                <Sparkles size={14} color={colors.white} />
+                <AppText weight="bold" className="text-xs text-white">
+                  Nhờ AI cân đối tiết kiệm
+                </AppText>
+              </Pressable>
             </View>
           )}
 
@@ -615,41 +921,67 @@ export default function MealPlanScreen() {
                     </View>
 
                     {meal.planMealItems && meal.planMealItems.length > 0 ? (
-                      meal.planMealItems.map((item) => (
-                        <View key={item.id} className="flex-row items-center gap-3 pt-1">
-                          {item.imageUrl ? (
-                            <Image
-                              source={{ uri: item.imageUrl }}
-                              className="size-14 rounded-xl bg-paper"
-                            />
-                          ) : (
-                            <View className="size-14 items-center justify-center rounded-xl bg-leaf-50">
-                              <Utensils size={20} color={colors.leaf700} />
-                            </View>
-                          )}
-                          <View className="flex-1">
-                            <AppText weight="bold" numberOfLines={1} className="text-sm text-ink">
-                              {item.comboName}
-                            </AppText>
-                            {!!item.aiReasonTag && (
-                              <View className="mt-1 self-start rounded-md bg-leaf-50 px-2 py-0.5">
-                                <AppText className="text-xs text-leaf-700">
-                                  {item.aiReasonTag}
-                                </AppText>
+                      meal.planMealItems.map((item) => {
+                        const qty = item.quantity || 1
+                        const rem = item.remainingStock ?? item.combo?.remainingStock
+                        const totalNeeded = planAlerts.totalNeededByCombo.get(item.comboId) ?? qty
+                        const isOut = rem !== undefined ? rem <= 0 : item.inStock === false
+                        const isPartial =
+                          !isOut &&
+                          rem !== undefined &&
+                          rem > 0 &&
+                          (item.inStock === false || rem < totalNeeded)
+                        return (
+                          <View key={item.id} className="flex-row items-center gap-3 pt-1">
+                            {item.imageUrl ? (
+                              <Image
+                                source={{ uri: item.imageUrl }}
+                                className="size-14 rounded-xl bg-paper"
+                              />
+                            ) : (
+                              <View className="size-14 items-center justify-center rounded-xl bg-leaf-50">
+                                <Utensils size={20} color={colors.leaf700} />
                               </View>
                             )}
-                            <View className="mt-1 flex-row items-center justify-between">
-                              <AppText className="text-xs text-ink-muted">
-                                SL: {item.quantity}
-                                {item.calories ? ` · ${Math.round(item.calories)} calo` : ''}
+                            <View className="flex-1">
+                              <AppText weight="bold" numberOfLines={1} className="text-sm text-ink">
+                                {item.comboName}
                               </AppText>
-                              <AppText weight="bold" className="text-xs text-leaf-700">
-                                {money(item.unitPriceSnapshot)}
-                              </AppText>
+                              <View className="mt-1 flex-row flex-wrap items-center gap-1.5">
+                                {isOut ? (
+                                  <View className="rounded-md bg-sale-soft px-2 py-0.5">
+                                    <AppText weight="bold" className="text-xs text-sale">
+                                      Hết hàng
+                                    </AppText>
+                                  </View>
+                                ) : isPartial ? (
+                                  <View className="rounded-md bg-sun-100 px-2 py-0.5">
+                                    <AppText weight="bold" className="text-xs text-soil-800">
+                                      Chỉ còn {rem}/{totalNeeded} suất
+                                    </AppText>
+                                  </View>
+                                ) : null}
+                                {!!item.aiReasonTag && (
+                                  <View className="rounded-md bg-leaf-50 px-2 py-0.5">
+                                    <AppText className="text-xs text-leaf-700">
+                                      {item.aiReasonTag}
+                                    </AppText>
+                                  </View>
+                                )}
+                              </View>
+                              <View className="mt-1 flex-row items-center justify-between">
+                                <AppText className="text-xs text-ink-muted">
+                                  SL: {item.quantity}
+                                  {item.calories ? ` · ${Math.round(item.calories)} calo` : ''}
+                                </AppText>
+                                <AppText weight="bold" className="text-xs text-leaf-700">
+                                  {money(item.unitPriceSnapshot)}
+                                </AppText>
+                              </View>
                             </View>
                           </View>
-                        </View>
-                      ))
+                        )
+                      })
                     ) : (
                       <AppText className="py-2 text-center text-xs text-ink-muted">
                         Chưa có món trong bữa này
@@ -1082,8 +1414,38 @@ export default function MealPlanScreen() {
       {/* Modal AI Đồng Hành Thực Đơn */}
       <PlanAiCopilotModal
         visible={copilotVisible}
-        onClose={() => setCopilotVisible(false)}
+        onClose={() => {
+          setCopilotVisible(false)
+          setCopilotInitialPrompt(null)
+        }}
         plan={plan}
+        initialPrompt={copilotInitialPrompt}
+        onInitialPromptConsumed={() => setCopilotInitialPrompt(null)}
+      />
+
+      {/* Hộp xác nhận Lưu trữ (tương thích cả mobile native lẫn Expo Web) */}
+      <ConfirmDialog
+        visible={archiveConfirmVisible}
+        title="Lưu trữ thực đơn?"
+        message="Thực đơn sẽ được chuyển vào lịch sử lưu trữ (chỉ xem, không thể chỉnh sửa thêm)."
+        confirmLabel="Lưu trữ"
+        cancelLabel="Hủy"
+        loading={archiveMutation.isPending}
+        onConfirm={confirmArchivePlan}
+        onCancel={() => !archiveMutation.isPending && setArchiveConfirmVisible(false)}
+      />
+
+      {/* Hộp xác nhận Xóa (tương thích cả mobile native lẫn Expo Web) */}
+      <ConfirmDialog
+        visible={deleteConfirmVisible}
+        title="Xóa bản nháp thực đơn?"
+        message="Thực đơn đã xóa không thể khôi phục. Bạn có chắc muốn xóa không?"
+        confirmLabel="Xóa thực đơn"
+        cancelLabel="Hủy"
+        destructive
+        loading={deleteMutation.isPending}
+        onConfirm={confirmDeletePlan}
+        onCancel={() => !deleteMutation.isPending && setDeleteConfirmVisible(false)}
       />
     </SafeAreaView>
   )

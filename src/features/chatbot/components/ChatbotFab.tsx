@@ -15,8 +15,8 @@ const EDGE_GAP = 16
 /** Chừa chỗ cho thanh tab (cao khoảng 66). */
 const TAB_BAR_HEIGHT = 66
 
-/** Các màn không nên bị che hoặc thoát giữa chừng, giống hideFAB của app cũ. */
-const HIDDEN_PATTERN = /^\/(?:buyer|shop|shipper)\/(?:chatbot|checkout|payment|campaign-orders|messages\/)/
+/** Các màn không nên bị che hoặc thoát giữa chừng, giống hideFAB của app cũ (ẩn ở Thực đơn AI vì đã có AI Đồng Hành). */
+const HIDDEN_PATTERN = /^\/(?:buyer|shop|shipper)\/(?:chatbot|checkout|payment|campaign-orders|meal-plan(?:\/|$)|messages\/)/
 
 /** Nút mở chat kéo được. Chuyển từ ChatBotFAB của app cũ, giao diện theo APRP-Mobile. */
 export function ChatbotFab({ role }: { role: ChatbotRole }) {

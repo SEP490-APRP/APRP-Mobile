@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   mealPlanService,
+  type BuildPlanResponse,
   type PlanGenerateRequest,
   type PlanPreCheckRequest,
   type PlanStatus,
@@ -52,8 +53,19 @@ export function useGenerateAiPlan() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (req: PlanGenerateRequest) => mealPlanService.generateAiPlan(req),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.all })
+    onSuccess: (res) => {
+      const newPlan = res?.result
+      if (newPlan?.planId) {
+        qc.setQueryData(MEAL_PLAN_KEYS.detail(newPlan.planId), newPlan)
+        qc.setQueriesData<BuildPlanResponse[]>(
+          { queryKey: MEAL_PLAN_KEYS.lists() },
+          (old) => {
+            if (!old) return [newPlan]
+            return [newPlan, ...old.filter((p) => p.planId !== newPlan.planId)]
+          },
+        )
+      }
+      qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.lists() })
     },
   })
 }
@@ -95,8 +107,8 @@ export function useAddPlanToCart() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (planId: number) => mealPlanService.addPlanToCart(planId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['cart'] })
+    onSuccess: async () => {
+      await qc.refetchQueries({ queryKey: ['cart'] })
     },
   })
 }
@@ -105,8 +117,13 @@ export function useDeletePlan() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => mealPlanService.deletePlan(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.all })
+    onSuccess: (_, deletedPlanId) => {
+      qc.removeQueries({ queryKey: MEAL_PLAN_KEYS.detail(deletedPlanId) })
+      qc.setQueriesData<BuildPlanResponse[]>(
+        { queryKey: MEAL_PLAN_KEYS.lists() },
+        (old) => (old ? old.filter((p) => p.planId !== deletedPlanId) : old),
+      )
+      qc.invalidateQueries({ queryKey: MEAL_PLAN_KEYS.lists() })
     },
   })
 }
