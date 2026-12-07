@@ -175,7 +175,7 @@ export default function ShopAccountTab() {
       iconBg: 'bg-pink-50',
       iconColor: '#db2777',
       label: 'Mã giảm giá của vườn',
-      desc: 'Tạo voucher khuyến mãi kích cầu mua sắm',
+      desc: 'Tạo mã giảm giá khuyến mãi kích cầu mua sắm',
       href: '/shop/vouchers',
     },
     {

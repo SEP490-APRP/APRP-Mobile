@@ -202,7 +202,7 @@ export default function CheckoutScreen() {
         return setVoucherError(getErrorMessage(err, 'Mã không tồn tại, đã hết lượt hoặc hết hạn.'))
       }
     }
-    if (!found) return setVoucherError('Không tìm thấy voucher này.')
+    if (!found) return setVoucherError('Không tìm thấy mã giảm giá này.')
     toggleVoucher(found, list)
   }
 
@@ -375,7 +375,7 @@ export default function CheckoutScreen() {
                     </AppText>
                   )}
                   {shopPreview.voucherDiscount > 0 && (
-                    <Line label="Voucher shop" value={`-${money(shopPreview.voucherDiscount)}`} tone="sale" />
+                    <Line label="Mã giảm giá cửa hàng" value={`-${money(shopPreview.voucherDiscount)}`} tone="sale" />
                   )}
                 </View>
               )}
@@ -476,7 +476,7 @@ export default function CheckoutScreen() {
               </AppText>
             )
           })()}
-          {discount > 0 && <Line label="Giảm giá voucher" value={`-${money(discount)}`} tone="sale" />}
+          {discount > 0 && <Line label="Giảm giá từ mã" value={`-${money(discount)}`} tone="sale" />}
           {voucherBreakdown.length > 0 && (
             <View className="my-1 gap-1.5 border-l-2 border-red-300 pl-3">
               <AppText weight="bold" className="text-[11px] uppercase tracking-wider text-ink-muted">

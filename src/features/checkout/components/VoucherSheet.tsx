@@ -41,8 +41,8 @@ export function VoucherSheet({
   return (
     <BottomSheet
       visible={visible}
-      title="CapNong Voucher"
-      subtitle="Mỗi đơn dùng tối đa 1 mã freeship, 1 mã sàn và 1 mã cho mỗi shop"
+      title="Mã Giảm Giá CapNong"
+      subtitle="Mỗi đơn dùng tối đa 1 mã giảm phí ship, 1 mã sàn và 1 mã cho mỗi cửa hàng"
       onClose={onClose}
       footer={<Button title={`Xong (${selectedCodes.length} mã)`} onPress={onClose} className="flex-1" />}
     >
@@ -50,10 +50,10 @@ export function VoucherSheet({
         <TextInput
           value={code}
           onChangeText={(v) => setCode(v.toUpperCase())}
-          placeholder="Nhập mã voucher"
+          placeholder="Nhập mã giảm giá"
           placeholderTextColor={colors.inkSubtle}
           autoCapitalize="characters"
-          accessibilityLabel="Mã voucher"
+          accessibilityLabel="Mã giảm giá"
           className="min-h-[48px] flex-1 rounded-xl border border-line-strong bg-white px-3.5 text-base text-ink"
           style={{ fontFamily: fontFamily.semibold }}
         />
@@ -74,8 +74,8 @@ export function VoucherSheet({
       {sorted.length === 0 ? (
         <EmptyState
           icon={<Ticket size={30} color={colors.leaf600} />}
-          title="Chưa có voucher"
-          description="Lưu voucher ở trang cửa hàng hoặc nhập mã bạn có."
+          title="Chưa có mã giảm giá"
+          description="Lưu mã giảm giá ở trang cửa hàng hoặc nhập mã bạn có."
         />
       ) : (
         sorted.map(({ voucher, eligible }) => {
@@ -104,7 +104,7 @@ export function VoucherSheet({
                   {discount}
                 </AppText>
                 <AppText numberOfLines={1} className="text-xs text-ink-muted">
-                  {voucher.voucherCode} · {isFreeShip ? 'Freeship' : isPlatform ? 'Toàn sàn' : 'Shop'}
+                  {voucher.voucherCode} · {isFreeShip ? 'Giảm phí ship' : isPlatform ? 'Toàn sàn' : 'Cửa hàng'}
                 </AppText>
                 <AppText numberOfLines={1} className={cn('text-xs', eligible ? 'text-ink-muted' : 'text-sale')}>
                   {eligible ? condition : `Chưa đủ điều kiện · ${condition}`}

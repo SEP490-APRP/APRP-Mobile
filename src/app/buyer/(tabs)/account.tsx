@@ -49,7 +49,7 @@ const MENU: { icon: LucideIcon; label: string; href: Href; badgeKey?: 'notif' | 
   { icon: Bell, label: 'Thông báo của tôi', href: '/buyer/notifications' as any, badgeKey: 'notif' },
   { icon: MessageSquare, label: 'Tin nhắn & Hỗ trợ', href: '/buyer/chat' as any, badgeKey: 'chat' },
   { icon: MapPin, label: 'Sổ địa chỉ', href: '/buyer/addresses' },
-  { icon: Ticket, label: 'Kho voucher của tôi', href: '/buyer/vouchers' },
+  { icon: Ticket, label: 'Kho mã giảm giá của tôi', href: '/buyer/vouchers' },
   { icon: BookOpen, label: 'Chuyện nhà nông', href: '/buyer/stories' },
   { icon: KeyRound, label: 'Đổi mật khẩu', href: '/buyer/password' },
 ]
