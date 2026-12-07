@@ -2,13 +2,14 @@ import { Client } from '@stomp/stompjs'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { stompBrokerUrl } from '@/features/tracking/utils/trackingRules'
-import { useAuthStore } from '@/stores'
+import { useAuthStore, useServerConfigStore } from '@/stores'
 import { ENV } from '@/utils'
 import { chatKeys } from './useChatQueries'
 
 /** Có tin mới qua STOMP thì tải lại ngay. Gửi tin đi bằng REST, mất kết nối thì đã có polling dự phòng. */
 export function useChatSocket() {
   const token = useAuthStore((s) => s.token)
+  const serverRevision = useServerConfigStore((s) => s.revision)
   const queryClient = useQueryClient()
 
   useEffect(() => {
@@ -28,5 +29,5 @@ export function useChatSocket() {
     })
     client.activate()
     return () => void client.deactivate()
-  }, [token, queryClient])
+  }, [token, serverRevision, queryClient])
 }

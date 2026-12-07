@@ -10,7 +10,7 @@ import * as Notifications from 'expo-notifications'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { CapNongLoading } from '@/components/ui'
 import { queryClient, setupReactQueryForMobile } from '@/lib/queryClient'
-import { useAuth } from '@/stores'
+import { useAuth, useServerConfigStore } from '@/stores'
 import { appFonts } from '@/theme/fonts'
 import {
   registerForPushNotificationsAsync,
@@ -23,7 +23,9 @@ SplashScreen.preventAutoHideAsync().catch(() => {})
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(appFonts)
   const { hasHydrated, isAuthenticated, user } = useAuth()
+  const serverHydrated = useServerConfigStore((s) => s.hasHydrated)
   const fontsReady = fontsLoaded || !!fontError
+  const appHydrated = hasHydrated && serverHydrated
 
   // Lắng nghe WebSocket thông báo thời gian thực để kích hoạt banner native
   useNotificationListener()
@@ -36,16 +38,16 @@ export default function RootLayout() {
 
   // Tự động đăng ký Push Token với Backend khi người dùng đã có phiên đăng nhập hợp lệ
   useEffect(() => {
-    if (isAuthenticated) {
+    if (serverHydrated && isAuthenticated) {
       registerForPushNotificationsAsync().catch((err) => {
         console.warn('[RootLayout] Auto push token registration failed:', err)
       })
     }
-  }, [isAuthenticated])
+  }, [serverHydrated, isAuthenticated])
 
   // Kiểm tra Cold-start: Người dùng bấm vào thông báo khi app đang tắt hoàn toàn hoặc chạy ngầm bị kill
   useEffect(() => {
-    if (!hasHydrated || !isAuthenticated) return
+    if (!appHydrated || !isAuthenticated) return
 
     Notifications.getLastNotificationResponseAsync()
       .then((response) => {
@@ -58,7 +60,7 @@ export default function RootLayout() {
       .catch((err) => {
         console.warn('[RootLayout] Error reading cold-start notification response:', err)
       })
-  }, [hasHydrated, isAuthenticated, user?.role])
+  }, [appHydrated, isAuthenticated, user?.role])
 
   // Lắng nghe sự kiện thông báo (khi mở app & khi bấm vào banner ngoài màn hình khóa/khay thông báo)
   useEffect(() => {
@@ -83,7 +85,7 @@ export default function RootLayout() {
   // Giữ splash tới khi có font; sau đó hiện CapNongLoading (như PageLoading bản web)
   // cho tới khi đọc xong phiên từ SecureStore, tránh nháy màn đăng nhập.
   if (!fontsReady) return null
-  if (!hasHydrated) return <CapNongLoading message="Đang tải nông sản tươi ngon..." />
+  if (!appHydrated) return <CapNongLoading message="Đang tải nông sản tươi ngon..." />
 
   const role = isAuthenticated ? user?.role : undefined
 

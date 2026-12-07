@@ -31,7 +31,13 @@ export const axiosInstance = create({
   timeout: 8_000,
 })
 
+/** Đồng bộ lại baseURL khi người dùng đổi server runtime trong bản test/APK preview. */
+export function syncAxiosBaseUrl(): void {
+  axiosInstance.defaults.baseURL = ENV.API_URL
+}
+
 axiosInstance.interceptors.request.use((config) => {
+  config.baseURL = ENV.API_URL
   const token = readToken()
   if (token) config.headers.Authorization = `Bearer ${token}`
   return config

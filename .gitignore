@@ -6,12 +6,27 @@ expo-env.d.ts
 ios/
 android/
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
 *.mobileprovision
+credentials.json
+*service-account*.json
+google-services.json
+GoogleService-Info.plist
+
+# File build APK/AAB/IPA & archive tam khi build local
+*.apk
+*.aab
+*.ipa
+build-*.tar.gz
+.eas/
+
+# Bien moi truong (chi commit .env.example)
 .env
-.env*.local
+.env.*
+!.env.example
 npm-debug.*
 *.tsbuildinfo
 .DS_Store
