@@ -396,6 +396,9 @@ export interface HubTripStop {
   depositShare?: number | null
   penaltyDeducted?: number | null
   depositReleasedAt?: string | null
+  hubPhone?: string | null
+  hubManagerName?: string | null
+  hubManagerPhone?: string | null
 }
 
 /** Câu chuyện hàng tại điểm tập kết (kg) */
