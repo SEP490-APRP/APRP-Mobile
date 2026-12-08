@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
 import { Image } from 'expo-image'
-import { AlertTriangle, Ban, CalendarClock, Check, CheckCircle2, Map, Navigation, PackageCheck, Undo2 } from 'lucide-react-native'
+import { AlertTriangle, Ban, CalendarClock, Check, CheckCircle2, Map, Navigation, PackageCheck, Phone, Undo2 } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
@@ -266,6 +266,8 @@ export function HubTripCard({ t }: { t: HubTrip }) {
               kicker={`Giao ${formatKg(s.kg)}${s.orderCount ? ` · ${s.orderCount} đơn` : ''}`}
               title={s.hubName || 'Hub'}
               address={s.hubAddress}
+              contactName={s.hubManagerName}
+              phone={s.hubManagerPhone || s.hubPhone}
               href={directionsUrl(s.hubLatitude, s.hubLongitude, s.hubAddress)}
               last={i === t.stops.length - 1}
               footer={(() => {
@@ -411,12 +413,14 @@ export function HubTripCard({ t }: { t: HubTrip }) {
 }
 
 /** Một điểm trên lộ trình, nối với điểm kế tiếp bằng đường kẻ dọc */
-function Stop({ mark, markCls, kicker, title, address, href, last, footer }: {
+function Stop({ mark, markCls, kicker, title, address, contactName, phone, href, last, footer }: {
   mark: ReactNode
   markCls: string
   kicker: string
   title: string
   address?: string | null
+  contactName?: string | null
+  phone?: string | null
   href: string | null
   last: boolean
   footer?: ReactNode
@@ -435,13 +439,38 @@ function Stop({ mark, markCls, kicker, title, address, href, last, footer }: {
           {title}
         </AppText>
         {!!address && <AppText className="text-[11px] text-ink-muted">{address}</AppText>}
+        {(!!contactName || !!phone) && (
+          <Pressable
+            disabled={!phone}
+            onPress={() => phone && void Linking.openURL(`tel:${phone}`)}
+            className="mt-1 flex-row items-center gap-1"
+          >
+            <Phone size={11} color={colors.leaf700} />
+            <AppText weight="bold" className="text-[11px] text-leaf-700">
+              {contactName ? `Trực hub: ${contactName}` : 'SĐT hub'}
+              {phone ? ` · ${phone}` : ''}
+            </AppText>
+          </Pressable>
+        )}
         {footer && <View className="mt-2">{footer}</View>}
       </View>
-      {href && (
-        <Pressable accessibilityRole="link" accessibilityLabel={`Chỉ đường tới ${title}`} onPress={() => void Linking.openURL(href)} className="h-9 w-9 items-center justify-center rounded-xl border border-line active:bg-paper">
-          <Navigation size={15} color={colors.ink} />
-        </Pressable>
-      )}
+      <View className="flex-row gap-1.5">
+        {!!phone && (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={`Gọi ${title}`}
+            onPress={() => void Linking.openURL(`tel:${phone}`)}
+            className="h-9 w-9 items-center justify-center rounded-xl border border-line bg-leaf-50 active:bg-leaf-100"
+          >
+            <Phone size={15} color={colors.leaf700} />
+          </Pressable>
+        )}
+        {href && (
+          <Pressable accessibilityRole="link" accessibilityLabel={`Chỉ đường tới ${title}`} onPress={() => void Linking.openURL(href)} className="h-9 w-9 items-center justify-center rounded-xl border border-line active:bg-paper">
+            <Navigation size={15} color={colors.ink} />
+          </Pressable>
+        )}
+      </View>
     </View>
   )
 }
