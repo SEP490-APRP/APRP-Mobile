@@ -428,8 +428,9 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
               kicker={`Giao ${formatKg(s.kg)}${s.orderCount ? ` · ${s.orderCount} đơn` : ''}`}
               title={s.hubName || 'Hub'}
               address={s.hubAddress}
-              href={directionsUrl(s.hubLatitude, s.hubLongitude, s.hubAddress)}
+              contactName={s.hubManagerName}
               phone={s.hubManagerPhone || s.hubPhone}
+              href={directionsUrl(s.hubLatitude, s.hubLongitude, s.hubAddress)}
               last={i === t.stops.length - 1}
               footer={(() => {
                 const prevPending = t.stops.slice(0, i).find((prev) => !prev.arrivedAt)
@@ -654,14 +655,15 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
 }
 
 /** Một điểm trên lộ trình, nối với điểm kế tiếp bằng đường kẻ dọc */
-function Stop({ mark, markCls, kicker, title, address, href, phone, last, footer }: {
+function Stop({ mark, markCls, kicker, title, address, contactName, phone, href, last, footer }: {
   mark: ReactNode
   markCls: string
   kicker: string
   title: string
   address?: string | null
-  href: string | null
+  contactName?: string | null
   phone?: string | null
+  href: string | null
   last: boolean
   footer?: ReactNode
 }) {
@@ -679,6 +681,19 @@ function Stop({ mark, markCls, kicker, title, address, href, phone, last, footer
           {title}
         </AppText>
         {!!address && <AppText className="text-[11px] text-ink-muted">{address}</AppText>}
+        {(!!contactName || !!phone) && (
+          <Pressable
+            disabled={!phone}
+            onPress={() => phone && void safeCallPhone(phone)}
+            className="mt-1 flex-row items-center gap-1"
+          >
+            <Phone size={11} color={colors.leaf700} />
+            <AppText weight="bold" className="text-[11px] text-leaf-700">
+              {contactName ? `Trực hub: ${contactName}` : 'SĐT hub'}
+              {phone ? ` · ${phone}` : ''}
+            </AppText>
+          </Pressable>
+        )}
         {footer && <View className="mt-2">{footer}</View>}
       </View>
       {(phone || href) && (
@@ -688,7 +703,7 @@ function Stop({ mark, markCls, kicker, title, address, href, phone, last, footer
               accessibilityRole="link"
               accessibilityLabel={`Gọi ${title}`}
               onPress={() => void safeCallPhone(phone)}
-              className="h-9 w-9 items-center justify-center rounded-xl border border-line active:bg-paper"
+              className="h-9 w-9 items-center justify-center rounded-xl border border-line bg-leaf-50 active:bg-leaf-100"
             >
               <Phone size={15} color={colors.leaf700} />
             </Pressable>
