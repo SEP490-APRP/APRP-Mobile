@@ -3,8 +3,16 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Toast } from '@/components/ui'
 import { ChatbotFab, useChatbotSession } from '@/features/chatbot'
+import { useMyHubTrips } from '@/features/campaign'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
-import { useActiveOrders, useBroadcastLocation, useShipperHeartbeat, useShipperOffers } from '@/features/shipper'
+import {
+  isExecutingHubTrip,
+  useActiveOrders,
+  useBroadcastHubTripLocation,
+  useBroadcastLocation,
+  useShipperHeartbeat,
+  useShipperOffers,
+} from '@/features/shipper'
 
 /** Khu vực Tài xế: các tab chính, bản đồ giao hàng, đổi mật khẩu. */
 export default function ShipperLayout() {
@@ -12,6 +20,9 @@ export default function ShipperLayout() {
   // Đang cầm đơn thì gửi vị trí liên tục, dù tài xế đang ở tab nào.
   const current = useActiveOrders().data?.[0]
   useBroadcastLocation(current ? orderIdOf(current) : undefined, current?.status)
+  // Đang giữ chuyến xe tải thực thi -> phát GPS chuyến xe tới Admin
+  const activeTrip = (useMyHubTrips().data ?? []).find(isExecutingHubTrip)
+  useBroadcastHubTripLocation(activeTrip?.tripId, activeTrip?.status)
   // Đang nhận đơn: báo BE còn hoạt động mỗi 60s, và nghe đơn mới / đơn đã có người nhận qua STOMP
   useShipperHeartbeat()
   useShipperOffers()

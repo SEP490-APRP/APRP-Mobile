@@ -11,6 +11,7 @@ export type ButtonProps = Omit<PressableProps, 'children'> & {
   variant?: Variant
   loading?: boolean
   icon?: LucideIcon
+  lines?: number
   className?: string
   textClassName?: string
 }
@@ -35,6 +36,7 @@ export function Button({
   loading = false,
   disabled,
   icon: Icon,
+  lines = 2,
   className,
   textClassName,
   ...props
@@ -60,7 +62,7 @@ export function Button({
         ) : (
           Icon && <Icon size={18} color={iconColor} />
         )}
-        <AppText weight="bold" numberOfLines={2} className={cn('shrink text-center text-base leading-snug', textByVariant[variant], textClassName)}>
+        <AppText weight="bold" numberOfLines={lines} className={cn('shrink text-center text-base leading-snug', textByVariant[variant], textClassName)}>
           {title}
         </AppText>
       </View>

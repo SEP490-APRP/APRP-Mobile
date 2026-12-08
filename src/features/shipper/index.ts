@@ -10,6 +10,11 @@ export {
   type CampaignHistoryTarget,
 } from './components/CampaignHistoryCards'
 export { useBroadcastLocation, useBroadcastState, type BroadcastState } from './hooks/useBroadcastLocation'
+export {
+  useBroadcastHubTripLocation,
+  isExecutingHubTrip,
+  isHubTripTooEarly,
+} from './hooks/useBroadcastHubTripLocation'
 export { useCurrentPosition, type GpsState } from './hooks/useCurrentPosition'
 export {
   shipperKeys,

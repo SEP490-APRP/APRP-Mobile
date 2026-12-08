@@ -125,7 +125,7 @@ export function earningsSummary(orders: readonly (OrderResponse & { netShippingF
       grossFees += Math.max(gross, net)
       fees += net
       if (isCampaignEarningsTrip(o)) {
-        delivered++
+        if (o.status !== 'FAILED') delivered++
         campaignCount++
         campaignFees += net
       } else if (isReturnEarningsTrip(o)) {

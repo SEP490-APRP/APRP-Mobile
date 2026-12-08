@@ -1,6 +1,6 @@
 import { Image } from 'expo-image'
 import { AlertTriangle, Camera, X } from 'lucide-react-native'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppText, Button } from '@/components/ui'
@@ -40,6 +40,14 @@ export function IssuePhotoSheet({
   const [photo, setPhoto] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [sourceOpen, setSourceOpen] = useState(false)
+
+  useEffect(() => {
+    if (!visible) {
+      setNote('')
+      setPhoto(null)
+      setSourceOpen(false)
+    }
+  }, [visible])
 
   const onPick = async (source: ImageSource) => {
     setSourceOpen(false)

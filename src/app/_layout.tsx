@@ -16,7 +16,7 @@ import {
   registerForPushNotificationsAsync,
   handleNotificationDeepLink,
 } from '@/services/pushNotification'
-import { useNotificationListener } from '@/services/useNotificationListener'
+import { invalidateQueriesForNotification, useNotificationListener } from '@/services/useNotificationListener'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
 
@@ -64,10 +64,8 @@ export default function RootLayout() {
 
   // Lắng nghe sự kiện thông báo (khi mở app & khi bấm vào banner ngoài màn hình khóa/khay thông báo)
   useEffect(() => {
-    const receivedSubscription = Notifications.addNotificationReceivedListener((notification) => {
-      // Cập nhật lại cache danh sách và badge số lượng chưa đọc khi có thông báo mới
-      queryClient.invalidateQueries({ queryKey: ['notifications'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] })
+    const receivedSubscription = Notifications.addNotificationReceivedListener(() => {
+      invalidateQueriesForNotification()
     })
 
     const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {

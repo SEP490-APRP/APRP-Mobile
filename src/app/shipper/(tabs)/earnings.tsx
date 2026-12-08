@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, EmptyState, ErrorState, Skeleton } from '@/components/ui'
-import { useHubTrips, useShipperPreOrders } from '@/features/campaign'
+import { useMyHubTrips, useMyShipperPreOrders } from '@/features/campaign'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { money } from '@/features/product'
 import {
@@ -155,7 +155,9 @@ function HistoryRow({ order, first }: { order: OrderResponse & { netShippingFee?
               {isCamp
                 ? isCampaignTrip
                   ? 'Chở hàng ra hub'
-                  : 'Giao đơn chiến dịch'
+                  : ok
+                    ? 'Giao đơn chiến dịch'
+                    : 'Đơn chiến dịch (hỗ trợ cước)'
                 : isReturnTrip
                   ? 'Hoàn trả thành công'
                   : isPaidReturnToShop
@@ -194,8 +196,8 @@ const SOURCE_FILTERS: { value: EarningsSourceFilter; label: string }[] = [
 export default function ShipperEarnings() {
   const history = useShipperHistory()
   const myReturns = useShipperMyReturns('COMPLETED')
-  const hubTrips = useHubTrips()
-  const campaignOrders = useShipperPreOrders()
+  const hubTrips = useMyHubTrips()
+  const campaignOrders = useMyShipperPreOrders()
   const wallet = useMyWallet()
   const [period, setPeriod] = useState<EarningsPeriod>('7d')
   const [sourceFilter, setSourceFilter] = useState<EarningsSourceFilter>('ALL')
@@ -206,10 +208,10 @@ export default function ShipperEarnings() {
     useCallback(() => {
       void history.refetch()
       void myReturns.refetch()
-      void hubTrips.mine.refetch()
-      void campaignOrders.mine.refetch()
+      void hubTrips.refetch()
+      void campaignOrders.refetch()
       void wallet.refetch()
-    }, [history.refetch, myReturns.refetch, hubTrips.mine.refetch, campaignOrders.mine.refetch, wallet.refetch]),
+    }, [history.refetch, myReturns.refetch, hubTrips.refetch, campaignOrders.refetch, wallet.refetch]),
   )
 
   const all = useMemo(() => {
@@ -232,8 +234,8 @@ export default function ShipperEarnings() {
         deliveredAt: r.returnedAt || r.updatedAt || r.createdAt,
         items: [{ productName: r.productName, quantity: r.quantity ?? 1, unitPrice: Number(r.unitPrice ?? 0) }],
       }))
-    const doneHubTrips: (OrderResponse & { netShippingFee?: number })[] = (hubTrips.mine.data ?? [])
-      .filter((t) => t.status === 'DELIVERED')
+    const doneHubTrips: (OrderResponse & { netShippingFee?: number })[] = (hubTrips.data ?? [])
+      .filter((t) => t.status === 'DELIVERED' && Boolean(t.paidAt))
       .map((t) => ({
         id: 1_000_000 + t.tripId,
         orderId: 1_000_000 + t.tripId,
@@ -248,10 +250,10 @@ export default function ShipperEarnings() {
         netShippingFee: Number(t.netAmount ?? 0),
         shopName: t.collectionSiteName || 'Điểm tập kết',
         createdAt: t.pickupDate || '',
-        deliveredAt: t.paidAt || t.pickupDate || '',
+        deliveredAt: t.paidAt || t.deliveredAt || t.pickupDate || '',
         items: [{ productName: `${t.campaignTitle} (${t.totalKg} kg)`, quantity: 1, unitPrice: 0 }],
       }))
-    const doneCampaignOrders: (OrderResponse & { netShippingFee?: number })[] = (campaignOrders.mine.data ?? [])
+    const doneCampaignOrders: (OrderResponse & { netShippingFee?: number })[] = (campaignOrders.data ?? [])
       .filter((o) => o.status === 'DELIVERED' || (o.status === 'FAILED' && Number(o.shipperIncomeAmount ?? 0) > 0))
       .map((o) => {
         const gross = Number(o.shippingBaseFee ?? o.shippingFee ?? 0)
@@ -276,7 +278,7 @@ export default function ShipperEarnings() {
         }
       })
     return [...base, ...returnTrips, ...doneHubTrips, ...doneCampaignOrders]
-  }, [history.data, myReturns.data, hubTrips.mine.data, campaignOrders.mine.data])
+  }, [history.data, myReturns.data, hubTrips.data, campaignOrders.data])
   const inRange = useMemo(() => all.filter((o) => inPeriod(o, period)), [all, period])
 
   const searched = useMemo(() => {
@@ -285,9 +287,10 @@ export default function ShipperEarnings() {
     const q = searchQuery.trim().toLowerCase()
     return bySource.filter((o) => {
       const idStr = String(orderIdOf(o))
+      const noteStr = (o.note || '').toLowerCase()
       const buyer = (o.recipientName || o.buyerName || '').toLowerCase()
       const shop = (o.shopName || '').toLowerCase()
-      return idStr.includes(q) || buyer.includes(q) || shop.includes(q)
+      return idStr.includes(q) || noteStr.includes(q) || buyer.includes(q) || shop.includes(q)
     })
   }, [inRange, sourceFilter, searchQuery])
 
@@ -319,14 +322,14 @@ export default function ShipperEarnings() {
             refreshing={
               history.isRefetching ||
               myReturns.isRefetching ||
-              hubTrips.mine.isRefetching ||
-              campaignOrders.mine.isRefetching
+              hubTrips.isRefetching ||
+              campaignOrders.isRefetching
             }
             onRefresh={() => {
               void history.refetch()
               void myReturns.refetch()
-              void hubTrips.mine.refetch()
-              void campaignOrders.mine.refetch()
+              void hubTrips.refetch()
+              void campaignOrders.refetch()
             }}
             tintColor={colors.leaf700}
             colors={[colors.leaf700]}
@@ -398,7 +401,7 @@ export default function ShipperEarnings() {
                   {money(summary.fees)}
                 </AppText>
                 <AppText className="text-xs text-leaf-100">
-                  Cước gộp: {money(summary.grossFees)} · Phí sàn 3%: -{money(summary.platformFees)}
+                  Cước gộp: {money(summary.grossFees)} · Phí sàn (3% đơn lẻ · 0% chuyến xe): -{money(summary.platformFees)}
                 </AppText>
               </View>
               <View className="flex-row rounded-2xl bg-white/10 py-3">

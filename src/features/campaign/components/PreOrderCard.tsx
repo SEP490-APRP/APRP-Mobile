@@ -1,14 +1,17 @@
+import { Image } from 'expo-image'
 import { router } from 'expo-router'
-import { ChevronRight, CreditCard, Flame, Scale, XCircle } from 'lucide-react-native'
-import { Pressable, View } from 'react-native'
-import { AppText, Button } from '@/components/ui'
+import { Camera, ChevronRight, Clock, CreditCard, Flame, Phone, Scale, XCircle } from 'lucide-react-native'
+import { useState } from 'react'
+import { Modal, Pressable, View } from 'react-native'
+import { AppText, BottomSheet, Button } from '@/components/ui'
 import type { PreOrderResponse } from '@/services'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
-import { fmtDateTime, formatCrateBreakdown, formatVnd, PRE_ORDER_STATUS, PRE_ORDER_STEPS, readyLabel } from '../utils/campaignFormat'
+import { fmtDateTime, formatCrateBreakdown, formatVnd, safeCallPhone } from '../utils/campaignFormat'
+import { buildPreOrderTimeline, formatHubName, resolvePreOrderDisplay } from '../utils/preOrderStatus'
 import { Notice, Pill } from './CampaignBits'
 
-/** Thẻ đơn đặt trước chiến dịch (PreOrderCard bản web) */
+/** Thẻ đơn đặt trước chiến dịch (PreOrderCard bản web, theo dõi qua trạng thái & hành trình, không dùng Map) */
 export function PreOrderCard({
   p,
   onPay,
@@ -26,16 +29,26 @@ export function PreOrderCard({
   cancelling: boolean
   campaignHref: string
 }) {
-  // Đơn cũ nhận trước khi có trạng thái SHIPPING: READY + pickedUpAt cũng là "Đang giao"
-  const base = PRE_ORDER_STATUS[p.status] ?? PRE_ORDER_STATUS.PENDING
-  const st = p.status !== 'READY' ? base : p.pickedUpAt ? PRE_ORDER_STATUS.SHIPPING : { ...base, label: readyLabel(p.hubStage, base.label) }
+  const [timelineOpen, setTimelineOpen] = useState(false)
+  const [podOpen, setPodOpen] = useState(false)
+  const display = resolvePreOrderDisplay(p)
+  const timeline = buildPreOrderTimeline(p)
   const unpaid = p.status === 'PENDING'
-  const stepIndex = PRE_ORDER_STEPS.findIndex((s) => s.key.includes(p.status))
   const reduced = p.originalCrateQuantity != null && p.originalCrateQuantity > p.crateQuantity
-  const refund = Number(p.shortfallRefundAmount ?? 0)
+  const refund =
+    Number(p.shortfallRefundAmount ?? 0) > 0
+      ? Number(p.shortfallRefundAmount ?? 0)
+      : p.depositStatus === 'REFUNDED'
+        ? Number(p.depositAmount ?? 0)
+        : 0
   const remainingDue = ['DEPOSIT_PAID', 'PROCESSING', 'READY', 'SHIPPING'].includes(p.status)
   const claimOpen =
     p.status === 'DELIVERED' && !!p.damageClaimDeadline && Date.parse(p.damageClaimDeadline) > Date.now() && p.damageClaimStatus !== 'PENDING'
+  const showShipperContact = Boolean(p.shipperPhone) && (display.code === 'SHIPPER_ASSIGNED' || display.code === 'OUT_FOR_DELIVERY')
+  const showHubContact =
+    Boolean(p.hubPhone) &&
+    ['AT_HUB_CHECKING', 'AT_HUB_ISSUE', 'WAITING_SHIPPER'].includes(display.code) &&
+    !showShipperContact
 
   return (
     <View className={cn('overflow-hidden rounded-panel border bg-white', unpaid ? 'border-amber-300' : 'border-line')}>
@@ -56,10 +69,7 @@ export function PreOrderCard({
       </Pressable>
 
       <View className="gap-2.5 p-4">
-        <Pill
-          tone={st.tone}
-          text={p.status === 'FAILED' && p.fulfillmentMethod === 'PICKUP' ? 'Không tới nhận · mất cọc' : st.label}
-        />
+        <Pill tone={display.tone} text={display.badgeLabel} />
         <View className="flex-row items-start justify-between gap-3">
           <View className="flex-1 gap-0.5">
             <AppText weight="bold" className="text-sm">
@@ -77,26 +87,62 @@ export function PreOrderCard({
           </AppText>
         </View>
 
-        {p.fulfillmentMethod === 'PICKUP' && p.status === 'PROCESSING' && (
-          <Notice tone="leaf">Đã đóng gói xong, mời bạn tới lấy · đọc mã {p.code}</Notice>
-        )}
-        {Number(p.shippingDiscountAmount ?? 0) > 0 && (
-          <Notice tone="leaf">Gom đơn cùng phường: giảm {formatVnd(p.shippingDiscountAmount)} phí giao</Notice>
-        )}
-        {reduced && <Notice>Giảm từ {p.originalCrateQuantity} thùng do nhà vườn thiếu hàng</Notice>}
-
-        {stepIndex >= 0 && (
-          <View className="flex-row gap-1">
-            {PRE_ORDER_STEPS.map((s, i) => (
-              <View key={s.label} className="flex-1 gap-1">
-                <View className={cn('h-1.5 rounded-full', i <= stepIndex ? 'bg-leaf-600' : 'bg-line')} />
-                <AppText weight="semibold" className={cn('text-[10px]', i <= stepIndex ? 'text-leaf-700' : 'text-ink-subtle')}>
-                  {s.label}
+        {display.stepIndex >= 0 && (
+          <View className="flex-row gap-0.5 pt-0.5">
+            {display.steps.map((label, i) => (
+              <View key={label} className="flex-1 gap-1">
+                <View className={cn('h-1.5 rounded-full', i <= display.stepIndex ? 'bg-leaf-600' : 'bg-line')} />
+                <AppText
+                  weight="semibold"
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  numberOfLines={1}
+                  className={cn('text-center text-[10px]', i <= display.stepIndex ? 'text-leaf-700' : 'text-ink-subtle')}
+                >
+                  {label}
                 </AppText>
               </View>
             ))}
           </View>
         )}
+
+        <Notice tone={display.tone}>
+          <AppText weight="extrabold" className="text-xs">
+            {display.calloutTitle}
+          </AppText>
+          {'\n'}
+          {display.calloutDesc}
+        </Notice>
+
+        {(showShipperContact || showHubContact) && (
+          <View className="flex-row flex-wrap gap-2">
+            {showShipperContact && (
+              <Button
+                title={`Gọi Shipper (${p.shipperPhone})`}
+                variant="outline"
+                icon={Phone}
+                onPress={() => void safeCallPhone(p.shipperPhone)}
+                className="min-h-[38px] px-3"
+                textClassName="text-xs"
+              />
+            )}
+            {showHubContact && (
+              <Button
+                title={`Gọi ${formatHubName(p.hubName)} (${p.hubPhone})`}
+                variant="outline"
+                icon={Phone}
+                onPress={() => void safeCallPhone(p.hubPhone)}
+                className="min-h-[38px] px-3"
+                textClassName="text-xs"
+              />
+            )}
+          </View>
+        )}
+
+        {Number(p.shippingDiscountAmount ?? 0) > 0 && (
+          <Notice tone="leaf">Gom đơn cùng phường: giảm {formatVnd(p.shippingDiscountAmount)} phí giao</Notice>
+        )}
+        {reduced && <Notice>Giảm từ {p.originalCrateQuantity} thùng do nhà vườn thiếu hàng</Notice>}
 
         {p.damageClaimStatus && (
           <Notice tone={p.damageClaimStatus === 'PENDING' ? 'amber' : p.damageClaimStatus === 'APPROVED' ? 'leaf' : 'rose'}>
@@ -107,7 +153,6 @@ export function PreOrderCard({
                 : 'Báo hư gần nhất bị từ chối, xem lý do trong thông báo'}
           </Notice>
         )}
-        {(p.cancelReason || p.failReason) && <Notice tone="gray">Lý do: {p.cancelReason || p.failReason}</Notice>}
       </View>
 
       <View className="gap-3 border-t border-line bg-paper px-4 py-3">
@@ -132,14 +177,94 @@ export function PreOrderCard({
             </AppText>
           )}
         </View>
-        {(unpaid || claimOpen) && (
-          <View className="flex-row flex-wrap gap-2">
-            {claimOpen && <Button title="Báo hàng hư" variant="outline" icon={Scale} onPress={onClaim} />}
-            {unpaid && <Button title="Thanh toán cọc" icon={CreditCard} loading={paying} onPress={onPay} />}
-            {unpaid && <Button title="Huỷ đơn" variant="ghost" icon={XCircle} loading={cancelling} onPress={onCancel} />}
-          </View>
-        )}
+        <View className="flex-row flex-wrap gap-2">
+          <Button
+            title="Hành trình đơn hàng"
+            variant="outline"
+            icon={Clock}
+            onPress={() => setTimelineOpen(true)}
+            className="min-h-[38px] px-3"
+            textClassName="text-xs"
+          />
+          {!!p.podImageUrl && (
+            <Button
+              title="Ảnh đã giao"
+              variant="outline"
+              icon={Camera}
+              onPress={() => setPodOpen(true)}
+              className="min-h-[38px] px-3"
+              textClassName="text-xs"
+            />
+          )}
+          {claimOpen && <Button title="Báo hàng hư" variant="outline" icon={Scale} onPress={onClaim} className="min-h-[38px] px-3" textClassName="text-xs" />}
+          {unpaid && <Button title="Thanh toán cọc" icon={CreditCard} loading={paying} onPress={onPay} className="min-h-[38px] px-3" textClassName="text-xs" />}
+          {unpaid && <Button title="Huỷ đơn" variant="ghost" icon={XCircle} loading={cancelling} onPress={onCancel} className="min-h-[38px] px-3" textClassName="text-xs" />}
+        </View>
       </View>
+
+      <BottomSheet
+        visible={timelineOpen}
+        title="Hành trình đơn hàng"
+        subtitle={`${p.code} · ${p.campaignTitle}`}
+        onClose={() => setTimelineOpen(false)}
+      >
+        <View className="gap-3 pb-4">
+          <Notice tone={display.tone}>
+            <AppText weight="extrabold" className="text-xs">
+              {display.calloutTitle}
+            </AppText>
+            {'\n'}
+            {display.calloutDesc}
+          </Notice>
+          {timeline.length === 0 ? (
+            <AppText className="py-4 text-center text-xs text-ink-muted">Chưa có mốc cập nhật nào.</AppText>
+          ) : (
+            timeline.map((item, idx) => (
+              <View key={item.key} className="flex-row gap-3">
+                <View className="items-center">
+                  <View
+                    className={cn(
+                      'mt-1 h-3 w-3 rounded-full',
+                      item.tone === 'leaf'
+                        ? 'bg-leaf-600'
+                        : item.tone === 'blue'
+                          ? 'bg-sky-600'
+                          : item.tone === 'rose'
+                            ? 'bg-rose-600'
+                            : 'bg-amber-500',
+                    )}
+                  />
+                  {idx < timeline.length - 1 && <View className="my-1 w-0.5 flex-1 bg-line" />}
+                </View>
+                <View className={cn('min-w-0 flex-1', idx < timeline.length - 1 && 'pb-3')}>
+                  <AppText weight="bold" className="text-sm text-ink">
+                    {item.title}
+                  </AppText>
+                  <AppText className="text-[11px] text-ink-subtle">{fmtDateTime(item.at)}</AppText>
+                  {!!item.desc && <AppText className="mt-0.5 text-xs text-ink-muted">{item.desc}</AppText>}
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+      </BottomSheet>
+
+      <Modal visible={podOpen && Boolean(p.podImageUrl)} transparent animationType="fade" onRequestClose={() => setPodOpen(false)}>
+        <View className="flex-1 items-center justify-center bg-black/75 p-6">
+          <Pressable className="absolute inset-0" onPress={() => setPodOpen(false)} />
+          <View className="w-full max-w-sm gap-3 rounded-panel bg-white p-4">
+            <AppText weight="extrabold" className="text-base">
+              Ảnh bàn giao đơn {p.code}
+            </AppText>
+            {!!p.podImageUrl && (
+              <View className="h-72 w-full overflow-hidden rounded-xl border border-line bg-paper">
+                <Image source={{ uri: p.podImageUrl }} style={{ width: '100%', height: '100%' }} contentFit="contain" />
+              </View>
+            )}
+            <Button title="Đóng" variant="outline" onPress={() => setPodOpen(false)} />
+          </View>
+        </View>
+      </Modal>
     </View>
   )
 }

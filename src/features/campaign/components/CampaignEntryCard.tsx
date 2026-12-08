@@ -11,7 +11,7 @@ export function CampaignEntryCard() {
   const trips = useHubTrips()
   const waiting = ready.data?.length ?? 0
   const openTrips = trips.open.data?.filter((t) => !t.declined).length ?? 0
-  const myTrips = trips.mine.data?.filter((t) => t.status !== 'DELIVERED').length ?? 0
+  const myTrips = trips.mine.data?.filter((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED').length ?? 0
   const myOrders = mine.data?.filter((o) => o.status === 'READY' || o.status === 'SHIPPING').length ?? 0
   const fresh = waiting + openTrips
   const summary = [

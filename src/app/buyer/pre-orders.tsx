@@ -32,7 +32,19 @@ export default function PreOrdersScreen() {
   const [refreshing, setRefreshing] = useState(false)
 
   const statuses = PRE_ORDER_FILTERS.find((f) => f.id === filter)?.statuses
-  const list = useMemo(() => (q.data ?? []).filter((p) => !statuses || statuses.includes(p.status)), [q.data, statuses])
+  const list = useMemo(() => {
+    const raw = q.data ?? []
+    if (filter === 'REFUND') {
+      return raw.filter(
+        (p) =>
+          Boolean(p.damageClaimStatus) ||
+          p.depositStatus === 'REFUNDED' ||
+          Number(p.shortfallRefundAmount ?? 0) > 0 ||
+          Number(p.damageRefundTotal ?? 0) > 0,
+      )
+    }
+    return raw.filter((p) => !statuses || statuses.includes(p.status))
+  }, [q.data, filter, statuses])
 
   const refresh = async () => {
     setRefreshing(true)
@@ -117,9 +129,13 @@ export default function PreOrdersScreen() {
           ) : (
             <EmptyState
               icon={<Flame size={32} color={colors.leaf600} />}
-              title="Chưa có đơn đặt trước nào"
-              description="Đặt trước thùng nông sản trong các chiến dịch giải cứu để giúp nhà vườn."
-              action={<Button title="Xem chiến dịch" onPress={() => router.push('/buyer/campaigns' as never)} />}
+              title={filter === 'ALL' ? 'Chưa có đơn đặt trước nào' : 'Không có đơn trong mục này'}
+              description={
+                filter === 'ALL'
+                  ? 'Đặt trước thùng nông sản trong các chiến dịch giải cứu để giúp nhà vườn.'
+                  : 'Chưa có đơn đặt trước nào phù hợp với bộ lọc hiện tại.'
+              }
+              action={filter === 'ALL' ? <Button title="Xem chiến dịch" onPress={() => router.push('/buyer/campaigns' as never)} /> : undefined}
             />
           )
         }

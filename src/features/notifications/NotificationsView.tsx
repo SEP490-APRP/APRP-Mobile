@@ -58,9 +58,18 @@ const getNotifVisual = (item: NotificationItem) => {
     type.includes('ORDER') ||
     type.includes('SHIPPER') ||
     type.includes('DISPATCH') ||
+    type === 'HUB_TRIP' ||
+    type.startsWith('HUB_TRIP_') ||
+    type.startsWith('CAMPAIGN_') ||
     text.includes('đơn hàng') ||
     text.includes('vận chuyển') ||
-    text.includes('giao hàng')
+    text.includes('giao hàng') ||
+    text.includes('chuyến xe') ||
+    text.includes('điểm tập kết') ||
+    text.includes('chiến dịch') ||
+    text.includes('đơn đặt trước') ||
+    text.includes('báo hàng hư') ||
+    text.includes('hàng không hợp lệ')
   ) {
     return { icon: Truck, bg: 'bg-leaf-100', color: colors.leaf700 }
   }
@@ -123,27 +132,30 @@ export function NotificationsView({
 
       const type = (item.type ?? '').toUpperCase()
       const text = `${item.title ?? ''} ${item.message ?? ''}`.toLowerCase()
+      const isOrderOrCampaign =
+        type.includes('ORDER') ||
+        type.includes('SHIPPER') ||
+        type.includes('DISPATCH') ||
+        type === 'HUB_TRIP' ||
+        type.startsWith('HUB_TRIP') ||
+        type.startsWith('CAMPAIGN_') ||
+        text.includes('đơn hàng') ||
+        text.includes('vận chuyển') ||
+        text.includes('giao hàng') ||
+        text.includes('chuyến xe') ||
+        text.includes('điểm tập kết') ||
+        text.includes('chiến dịch') ||
+        text.includes('đơn đặt trước') ||
+        text.includes('báo hàng hư') ||
+        text.includes('báo hư') ||
+        text.includes('hàng không hợp lệ')
 
       if (tab === 'ORDER') {
-        return (
-          type.includes('ORDER') ||
-          type.includes('SHIPPER') ||
-          type.includes('DISPATCH') ||
-          text.includes('đơn hàng') ||
-          text.includes('vận chuyển') ||
-          text.includes('giao hàng')
-        )
+        return isOrderOrCampaign
       }
 
       if (tab === 'SYSTEM') {
-        return (
-          !type.includes('ORDER') &&
-          !type.includes('SHIPPER') &&
-          !type.includes('DISPATCH') &&
-          !text.includes('đơn hàng') &&
-          !text.includes('vận chuyển') &&
-          !text.includes('giao hàng')
-        )
+        return !isOrderOrCampaign
       }
 
       return true

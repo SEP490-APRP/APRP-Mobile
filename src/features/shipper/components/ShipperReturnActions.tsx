@@ -45,8 +45,8 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
     if (!ask) return
     const action = ask
     const id = returnItem.id
-    const { fakeGpsActive, fakeCoords } = useBroadcastState.getState()
-    const actionCoords = fakeGpsActive && fakeCoords ? fakeCoords : gps.position
+    const { fakeScope, fakeCoords } = useBroadcastState.getState()
+    const actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
     const body = {
       ...payload,
       latitude: actionCoords?.latitude,

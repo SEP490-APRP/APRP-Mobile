@@ -1,10 +1,11 @@
 import { router } from 'expo-router'
 import { ChevronDown, ChevronUp, Map } from 'lucide-react-native'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, Skeleton } from '@/components/ui'
+import { AppText, Button, ErrorState, Skeleton } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
+import { useCurrentPosition } from '@/features/shipper'
 import {
   DeliveringActions,
   groupByHub,
@@ -30,6 +31,7 @@ type Tab = 'trips' | 'pick' | 'orders'
 export default function ShipperCampaignOrdersScreen() {
   const { ready, mine } = useShipperPreOrders()
   const hubTrips = useHubTrips()
+  const gps = useCurrentPosition()
   const { deliver, fail } = useShipperPreOrderAction()
   const showToast = useUiStore((s) => s.showToast)
   const [refreshing, setRefreshing] = useState(false)
@@ -46,7 +48,7 @@ export default function ShipperCampaignOrdersScreen() {
   const first = carrying[0]
   const delivering = routeOrder(first?.hubLatitude != null ? [Number(first.hubLatitude), Number(first.hubLongitude)] : null, carrying)
   const done = all.filter((o) => o.status === 'DELIVERED' || o.status === 'FAILED').slice(0, 10)
-  const tripsMine = (hubTrips.mine.data ?? []).filter((t) => t.status !== 'DELIVERED')
+  const tripsMine = (hubTrips.mine.data ?? []).filter((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED')
   const tripsDone = (hubTrips.mine.data ?? []).filter((t) => t.status === 'DELIVERED').slice(0, 5)
   const tripsOpen = (hubTrips.open.data ?? []).filter((t) => !t.declined)
   const tripsDeclined = (hubTrips.open.data ?? []).filter((t) => t.declined)
@@ -58,7 +60,11 @@ export default function ShipperCampaignOrdersScreen() {
   ]
   // Lần đầu có dữ liệu: mở tab đang có việc của mình trước, sau đó giữ nguyên để không tự nhảy tab
   const auto: Tab = waiting.length + delivering.length > 0 ? 'orders' : tripsMine.length + tripsOpen.length > 0 ? 'trips' : 'pick'
-  if (!picked && !mine.isPending && !hubTrips.mine.isPending && !hubTrips.open.isPending) setPicked(auto)
+  useEffect(() => {
+    if (!picked && !mine.isPending && !hubTrips.mine.isPending && !hubTrips.open.isPending) {
+      setPicked(auto)
+    }
+  }, [picked, mine.isPending, hubTrips.mine.isPending, hubTrips.open.isPending, auto])
   const tab = picked ?? auto
 
   const refresh = async () => {
@@ -108,20 +114,27 @@ export default function ShipperCampaignOrdersScreen() {
         {tab === 'trips' &&
           (hubTrips.open.isPending || hubTrips.mine.isPending ? (
             <Skeleton className="h-60 rounded-panel" />
+          ) : hubTrips.open.isError || hubTrips.mine.isError ? (
+            <ErrorState
+              onRetry={() => {
+                void hubTrips.open.refetch()
+                void hubTrips.mine.refetch()
+              }}
+            />
           ) : (
             <>
               {tripsMine.length + tripsOpen.length === 0 && <Empty text="Chưa có chuyến xe ra hub nào." />}
               {tripsMine.length > 0 && (
                 <Group title="Chuyến của bạn">
                   {tripsMine.map((t) => (
-                    <HubTripCard key={t.tripId} t={t} />
+                    <HubTripCard key={t.tripId} t={t} gpsPosition={gps.position} />
                   ))}
                 </Group>
               )}
               {tripsOpen.length > 0 && (
                 <Group title="Đang chờ tài xế">
                   {tripsOpen.map((t) => (
-                    <HubTripCard key={t.tripId} t={t} />
+                    <HubTripCard key={t.tripId} t={t} gpsPosition={gps.position} />
                   ))}
                 </Group>
               )}
@@ -133,7 +146,7 @@ export default function ShipperCampaignOrdersScreen() {
                     </AppText>
                     {showDeclined ? <ChevronUp size={18} color={colors.inkMuted} /> : <ChevronDown size={18} color={colors.inkMuted} />}
                   </Pressable>
-                  {showDeclined && tripsDeclined.map((t) => <HubTripCard key={t.tripId} t={t} />)}
+                  {showDeclined && tripsDeclined.map((t) => <HubTripCard key={t.tripId} t={t} gpsPosition={gps.position} />)}
                 </View>
               )}
               {tripsDone.length > 0 && (
@@ -153,6 +166,8 @@ export default function ShipperCampaignOrdersScreen() {
         {tab === 'pick' &&
           (ready.isPending ? (
             <Skeleton className="h-60 rounded-panel" />
+          ) : ready.isError ? (
+            <ErrorState onRetry={() => void ready.refetch()} />
           ) : (ready.data?.length ?? 0) === 0 ? (
             <Empty text="Chưa có đơn nào. Đơn chỉ hiện sau khi hub xác nhận đã nhận hàng." />
           ) : (
@@ -162,12 +177,14 @@ export default function ShipperCampaignOrdersScreen() {
         {tab === 'orders' &&
           (mine.isPending ? (
             <Skeleton className="h-60 rounded-panel" />
+          ) : mine.isError ? (
+            <ErrorState onRetry={() => void mine.refetch()} />
           ) : (
             <>
               {waiting.length + delivering.length === 0 && <Empty text="Bạn chưa giữ đơn nào. Qua tab Nhận đơn để chọn." />}
               {waiting.length + delivering.length > 0 && (
                 <Button
-                  title={`Xem bản đồ lộ trình (${waiting.length + delivering.length} điểm)`}
+                  title={`Xem bản đồ lộ trình (${groupByHub(waiting).length + delivering.length} điểm)`}
                   variant="outline"
                   icon={Map}
                   onPress={() => router.push({ pathname: '/shipper/campaign-map' as any, params: { mode: 'orders' } })}

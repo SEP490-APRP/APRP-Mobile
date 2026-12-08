@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { ClipboardList, Search, X } from 'lucide-react-native'
+import { ClipboardList, Flame, Search, X } from 'lucide-react-native'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, PaginationBar, Skeleton } from '@/components/ui'
+import { useMyPreOrders } from '@/features/campaign'
 import { NotificationBellButton } from '@/features/notification'
 import {
   CancelOrderSheet,
@@ -29,6 +30,9 @@ const PAGE_SIZE = 10
 /** Đơn hàng của tôi, chuyển từ BuyerOrdersView bản web. Hỗ trợ tất cả tabs và luồng nhận hàng / hoàn tiền. */
 export default function OrdersTab() {
   const params = useLocalSearchParams<{ tab?: OrderTab }>()
+  const preOrdersQuery = useMyPreOrders()
+  const preOrdersCount =
+    preOrdersQuery.data?.filter((p) => !['DELIVERED', 'CANCELLED', 'FAILED'].includes(p.status)).length ?? 0
   const listRef = useRef<FlatList>(null)
   const didMount = useRef(false)
   const [tab, setTab] = useState<OrderTab>('ALL')
@@ -69,7 +73,7 @@ export default function OrdersTab() {
 
   const refresh = async () => {
     setRefreshing(true)
-    await ordersQuery.refetch()
+    await Promise.all([ordersQuery.refetch(), preOrdersQuery.refetch()])
     setRefreshing(false)
   }
 
@@ -148,6 +152,20 @@ export default function OrdersTab() {
           )
         })}
       </ScrollView>
+      <Pressable
+        onPress={() => router.push('/buyer/pre-orders' as never)}
+        className="mx-4 flex-row items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 active:opacity-80"
+      >
+        <View className="flex-row items-center gap-2">
+          <Flame size={15} color="#ea580c" />
+          <AppText weight="bold" className="text-xs text-amber-900">
+            Đơn đặt trước chiến dịch{preOrdersCount > 0 ? ` (${preOrdersCount})` : ''}
+          </AppText>
+        </View>
+        <AppText weight="extrabold" className="text-xs text-leaf-700">
+          Xem đơn →
+        </AppText>
+      </Pressable>
     </View>
   )
 

@@ -202,8 +202,8 @@ export function handleNotificationDeepLink(
   let role = currentRole?.toLowerCase()
   if (!role) {
     try {
-      const { useAuth } = require('@/stores/useAuthStore')
-      role = useAuth.getState().user?.role?.toLowerCase()
+      const { useAuthStore } = require('@/stores/useAuthStore')
+      role = useAuthStore.getState().user?.role?.toLowerCase()
     } catch {
       // ignore
     }
@@ -214,15 +214,49 @@ export function handleNotificationDeepLink(
   // Trì hoãn 100-200ms để đảm bảo Navigation Stack của Expo Router đã render hoàn tất
   setTimeout(() => {
     try {
-      const isOrderRelated =
-        type === 'ORDER_STATUS' ||
-        type === 'NEW_ORDER' ||
-        type?.startsWith('ORDER_') ||
-        type?.startsWith('DISPATCH_') ||
-        type?.startsWith('REFUND_') ||
-        type?.startsWith('RETURN_')
+      const isCampaignRelated =
+        type === 'HUB_TRIP' ||
+        type?.startsWith('HUB_TRIP_') ||
+        type?.startsWith('CAMPAIGN_') ||
+        type === 'SHIPPER_HUB_READY'
 
-      if (isOrderRelated && orderId) {
+      const isReturnRelated = !isCampaignRelated && Boolean(type?.startsWith('RETURN_'))
+
+      const isOrderRelated =
+        !isCampaignRelated &&
+        !isReturnRelated &&
+        (type === 'ORDER_STATUS' ||
+          type === 'NEW_ORDER' ||
+          type?.startsWith('ORDER_') ||
+          type?.startsWith('DISPATCH_') ||
+          type?.startsWith('REFUND_'))
+
+      if (isCampaignRelated) {
+        if (role === 'buyer') {
+          router.push('/buyer/pre-orders' as any)
+        } else if (role === 'shop') {
+          router.push('/shop/campaigns' as any)
+        } else if (role === 'shipper') {
+          if (
+            (type === 'HUB_TRIP_IN_TRANSIT' || type === 'HUB_TRIP_ARRIVED_SITE' || type === 'HUB_TRIP_NEXT_LEG') &&
+            rawData?.referenceId
+          ) {
+            router.push({ pathname: '/shipper/campaign-map' as any, params: { mode: 'trip', tripId: String(rawData.referenceId) } })
+          } else {
+            router.push('/shipper/campaign-orders' as any)
+          }
+        } else {
+          fallbackNotificationScreen(role)
+        }
+      } else if (isReturnRelated && orderId) {
+        if (role === 'shipper') {
+          router.push(`/shipper/return/${orderId}` as any)
+        } else if (role === 'shop') {
+          router.push(`/shop/dispute/${orderId}` as any)
+        } else {
+          fallbackNotificationScreen(role)
+        }
+      } else if (isOrderRelated && orderId) {
         if (role === 'buyer') {
           router.push(`/buyer/order/${orderId}` as any)
         } else if (role === 'shop') {

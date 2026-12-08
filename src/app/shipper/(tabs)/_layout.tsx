@@ -1,7 +1,7 @@
 import { Tabs } from 'expo-router/js-tabs'
 import { Truck, UserRound, Wallet, Zap } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useHubTrips, useShipperPreOrders } from '@/features/campaign'
+import { useMyHubTrips, useMyShipperPreOrders } from '@/features/campaign'
 import { useActiveOrders, useShipperMyReturns } from '@/features/shipper'
 import { colors } from '@/theme/colors'
 import { fontFamily } from '@/theme/fonts'
@@ -14,9 +14,9 @@ export default function ShipperTabsLayout() {
     useShipperMyReturns().data?.filter(
       (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
     ).length ?? 0
-  const activeHubTrips = useHubTrips().mine.data?.filter((t) => t.status !== 'DELIVERED').length ?? 0
+  const activeHubTrips = useMyHubTrips().data?.filter((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED').length ?? 0
   const activeCampaignOrders =
-    useShipperPreOrders().mine.data?.filter((o) => o.status === 'READY' || o.status === 'SHIPPING').length ?? 0
+    useMyShipperPreOrders().data?.filter((o) => o.status === 'READY' || o.status === 'SHIPPING').length ?? 0
   const active = activeOrders + activeReturns + activeHubTrips + activeCampaignOrders
   return (
     <Tabs

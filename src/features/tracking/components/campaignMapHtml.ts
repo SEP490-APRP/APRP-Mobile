@@ -17,6 +17,7 @@ export interface CampaignMapState {
   shipper: LatLng | null
   heading: number
   activeIndex: number
+  mode?: 'trip' | 'orders'
   demoRoute?: LatLng[] | null
   follow: boolean
   recenter: number
@@ -91,8 +92,8 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
   var stopsLayer = L.layerGroup().addTo(map);
   var futureLine = null;
   var activeLine = null, activePts = null, activeKey = '', activeFetched = false;
-  var bike = null;
-  var lastFutureKey = '', lastRecenter = -1, firstFit = true, state = null;
+  var bike = null, bikeMode = '';
+  var lastStopsKey = '', lastFutureKey = '', lastFutureOk = false, lastFutureTryAt = 0, lastActiveOk = false, lastActiveTryAt = 0, lastRecenter = -1, firstFit = true, state = null;
   var shown = null, lastTarget = null, anim = null, lastHeading = 0, lastMoveTime = 0, lastTrimTime = 0;
 
   function esc(s) {
@@ -122,6 +123,20 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
     });
   }
 
+  function truckIcon(h) {
+    return L.divIcon({
+      className: '', iconSize: [46, 46], iconAnchor: [23, 23],
+      html: '<svg class="bike" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#326318" stroke="#fff" stroke-width="3"/>' +
+        '<g class="bike-rot" transform="rotate(' + h + ',24,24)"><polygon points="24,5 29,13 19,13" fill="#fff"/>' +
+        '<g transform="translate(13,15) scale(0.9)" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' +
+        '<rect x="1" y="4" width="13" height="9" rx="1.5"/><path d="M14 7h4l3 3v3h-7z"/><circle cx="6" cy="15" r="2.2" fill="#fff"/><circle cx="18" cy="15" r="2.2" fill="#fff"/></g></g></svg>'
+    });
+  }
+
+  function vehicleIcon(h) {
+    return (state && state.mode === 'trip') ? truckIcon(h) : bikeIcon(h);
+  }
+
   function bikeIcon(h) {
     return L.divIcon({
       className: '', iconSize: [46, 46], iconAnchor: [23, 23],
@@ -132,7 +147,14 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
     });
   }
 
-  function routeKey(a, b) { return [a.lat, a.lng, b.lat, b.lng].map(function (n) { return n.toFixed(5); }).join(','); }
+  function isValidPt(p) {
+    return Boolean(p && typeof p.lat === 'number' && Number.isFinite(p.lat) && typeof p.lng === 'number' && Number.isFinite(p.lng));
+  }
+
+  function routeKey(a, b) {
+    if (!isValidPt(a) || !isValidPt(b)) return '';
+    return [a.lat, a.lng, b.lat, b.lng].map(function (n) { return n.toFixed(5); }).join(',');
+  }
   function calcBearing(a, b) {
     var rad = Math.PI / 180;
     var lat1 = a.lat * rad, lat2 = b.lat * rad, dLng = (b.lng - a.lng) * rad;
@@ -163,18 +185,54 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
   }
 
   function osrmCoords(pts) {
-    return pts.map(function (p) { return p.lng.toFixed(5) + ',' + p.lat.toFixed(5); }).join(';');
+    return (pts || []).filter(isValidPt).map(function (p) { return p.lng.toFixed(5) + ',' + p.lat.toFixed(5); }).join(';');
   }
 
-  function routeOnce(pts) {
+  function dedupPts(pts) {
+    var out = [];
+    (pts || []).filter(isValidPt).forEach(function (p) {
+      var prev = out[out.length - 1];
+      if (!prev || Math.hypot(p.lat - prev.lat, p.lng - prev.lng) > 0.00015) out.push(p);
+    });
+    return out;
+  }
+
+  function fetchOsrmSingle(pts, attempt) {
+    var clean = dedupPts(pts);
+    if (clean.length < 2) return Promise.resolve([]);
+    var tried = attempt || 0;
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
-    var url = 'https://router.project-osrm.org/route/v1/driving/' + osrmCoords(pts) + '?overview=full&geometries=geojson';
+    var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 10000);
+    var url = 'https://router.project-osrm.org/route/v1/driving/' + osrmCoords(clean) + '?overview=full&geometries=geojson';
     return fetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function (r) { return r.json(); }).then(function (d) {
       clearTimeout(t);
       var c = d && d.routes && d.routes[0] && d.routes[0].geometry && d.routes[0].geometry.coordinates;
-      return c && c.length ? resample(c.map(function (p) { return { lat: p[1], lng: p[0] }; }), 0.00032) : [];
-    }).catch(function () { clearTimeout(t); return []; });
+      return c && c.length > 1 ? resample(c.map(function (p) { return { lat: p[1], lng: p[0] }; }), 0.00032) : [];
+    }).catch(function () {
+      clearTimeout(t);
+      if (tried < 1) {
+        return new Promise(function (resolve) { setTimeout(resolve, 600); }).then(function () { return fetchOsrmSingle(clean, tried + 1); });
+      }
+      return [];
+    });
+  }
+
+  function routeOnce(pts) {
+    var clean = dedupPts(pts);
+    if (clean.length < 2) return Promise.resolve([]);
+    return fetchOsrmSingle(clean, 0).then(function (res) {
+      if (res.length > 1 || clean.length <= 2) return res;
+      // Fallback ghép từng chặng lẻ nếu OSRM multi-waypoint thất bại
+      var jobs = [];
+      for (var i = 0; i < clean.length - 1; i++) jobs.push(fetchOsrmSingle([clean[i], clean[i + 1]], 0));
+      return Promise.all(jobs).then(function (legs) {
+        var merged = [];
+        legs.forEach(function (leg) {
+          if (leg.length > 1) merged = merged.concat(leg);
+        });
+        return merged;
+      });
+    });
   }
 
   function toLL(pts) { return pts.map(function (p) { return [p.lat, p.lng]; }); }
@@ -234,9 +292,12 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
   }
 
   function moveBike(to, fallbackHeading) {
-    if (!bike) {
+    var desiredMode = (state && state.mode) || 'orders';
+    if (!bike || bikeMode !== desiredMode) {
+      if (bike) map.removeLayer(bike);
+      bikeMode = desiredMode;
       lastHeading = fallbackHeading || 0;
-      bike = L.marker([to.lat, to.lng], { icon: bikeIcon(lastHeading), zIndexOffset: 1000 }).addTo(map);
+      bike = L.marker([to.lat, to.lng], { icon: vehicleIcon(lastHeading), zIndexOffset: 1000 }).addTo(map);
       shown = to;
       lastTarget = to;
       lastMoveTime = Date.now();
@@ -270,6 +331,7 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
     var dur = Math.max(200, Math.min(1800, dt * 0.98));
     var start = now;
     (function step() {
+      if (!bike) { anim = null; return; }
       var curNow = Date.now();
       var k = Math.min(1, (curNow - start) / dur);
       shown = { lat: from.lat + (to.lat - from.lat) * k, lng: from.lng + (to.lng - from.lng) * k };
@@ -285,12 +347,12 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
   }
 
   function frame(s, validStops) {
-    if (s.follow && s.shipper) {
+    if (s.follow && isValidPt(s.shipper)) {
       map.setView([s.shipper.lat, s.shipper.lng], Math.max(map.getZoom(), 15), { animate: !firstFit });
       return;
     }
     var pts = validStops.map(function (st) { return [st.lat, st.lng]; });
-    if (s.shipper) pts.push([s.shipper.lat, s.shipper.lng]);
+    if (isValidPt(s.shipper)) pts.push([s.shipper.lat, s.shipper.lng]);
     if (pts.length === 1) map.setView(pts[0], 15);
     else if (pts.length > 1) map.fitBounds(pts, { paddingTopLeft: [40, 80], paddingBottomRight: [40, 220], maxZoom: 15 });
   }
@@ -299,47 +361,78 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
     state = s;
     if (!s || !s.stops) return;
 
-    stopsLayer.clearLayers();
-    var validStops = s.stops.filter(function (st) { return typeof st.lat === 'number' && typeof st.lng === 'number'; });
-    validStops.forEach(function (st, idx) {
-      var m = L.marker([st.lat, st.lng], { icon: stopIcon(st), zIndexOffset: st.active ? 700 : 300 });
-      m.on('click', function () { send({ type: 'selectStop', stopId: st.id, index: idx }); });
-      m.addTo(stopsLayer);
+    var validStops = s.stops.filter(function (st) {
+      return typeof st.lat === 'number' && Number.isFinite(st.lat) && typeof st.lng === 'number' && Number.isFinite(st.lng);
     });
+    var stopsKey = validStops.map(function (st) { return st.id + ':' + st.lat.toFixed(5) + ',' + st.lng.toFixed(5) + ':' + (st.done ? 1 : 0) + ':' + (st.active ? 1 : 0); }).join('|');
+    if (stopsKey !== lastStopsKey) {
+      lastStopsKey = stopsKey;
+      stopsLayer.clearLayers();
+      validStops.forEach(function (st, idx) {
+        var m = L.marker([st.lat, st.lng], { icon: stopIcon(st), zIndexOffset: st.active ? 700 : 300 });
+        m.on('click', function () { send({ type: 'selectStop', stopId: st.id, index: idx }); });
+        m.addTo(stopsLayer);
+      });
+    }
 
-    var futureStops = validStops.slice(Math.min(s.activeIndex || 0, Math.max(0, validStops.length - 1)));
+    var futureStops = dedupPts(validStops.slice(Math.min(s.activeIndex || 0, Math.max(0, validStops.length - 1))));
     var fKey = futureStops.map(function (st) { return st.id + ':' + st.lat.toFixed(4) + ',' + st.lng.toFixed(4); }).join('|');
-    if (fKey !== lastFutureKey) {
+    var nowMs = Date.now();
+    if (fKey !== lastFutureKey || (!lastFutureOk && nowMs - lastFutureTryAt > 4000)) {
       lastFutureKey = fKey;
+      lastFutureTryAt = nowMs;
       if (futureStops.length >= 2) {
+        lastFutureOk = false;
         routeOnce(futureStops).then(function (pts) {
           if (fKey !== lastFutureKey) return;
-          setFutureRoute(pts.length ? pts : futureStops);
+          if (pts.length > 1) {
+            lastFutureOk = true;
+            setFutureRoute(pts);
+          } else {
+            setFutureRoute(futureStops);
+          }
         });
       } else {
+        lastFutureOk = true;
         setFutureRoute([]);
       }
     }
 
+    var demoPts = Array.isArray(s.demoRoute) ? s.demoRoute.filter(isValidPt) : null;
+    var hasShipper = isValidPt(s.shipper);
     var targetStop = validStops[s.activeIndex] || validStops[0] || null;
-    if (s.demoRoute && s.demoRoute.length > 1 && targetStop) {
-      var dk = targetStop.id + ':' + routeKey(s.demoRoute[0], s.demoRoute[s.demoRoute.length - 1]) + ':' + s.demoRoute.length;
+    if (demoPts && demoPts.length > 1 && targetStop) {
+      var dk = targetStop.id + ':' + routeKey(demoPts[0], demoPts[demoPts.length - 1]) + ':' + demoPts.length;
       if (dk !== activeKey) {
         activeKey = dk;
         activeFetched = true;
-        setActiveRoute(resample(s.demoRoute, 0.00032));
+        lastActiveOk = true;
+        setActiveRoute(resample(demoPts, 0.00032));
       } else {
-        trimActiveLeg(s.shipper ? shown : null);
+        trimActiveLeg(hasShipper ? shown : null);
       }
-    } else if (s.shipper && targetStop) {
+    } else if (hasShipper && targetStop) {
       var baseKey = targetStop.id + ':' + targetStop.lat.toFixed(4) + ',' + targetStop.lng.toFixed(4);
       var offRoute = activePts && activePts.length ? closestInfo(activePts, s.shipper).dist > 0.0025 : false;
-      if (baseKey !== activeKey || !activeFetched || offRoute) {
+      var sameTargetSpot = Math.hypot(s.shipper.lat - targetStop.lat, s.shipper.lng - targetStop.lng) <= 0.00015;
+      if (sameTargetSpot) {
         activeKey = baseKey;
         activeFetched = true;
+        lastActiveOk = true;
+        setActiveRoute([]);
+      } else if (baseKey !== activeKey || !activeFetched || offRoute || (!lastActiveOk && nowMs - lastActiveTryAt > 4000)) {
+        activeKey = baseKey;
+        activeFetched = true;
+        lastActiveOk = false;
+        lastActiveTryAt = nowMs;
         routeOnce([s.shipper, targetStop]).then(function (pts) {
           if (activeKey !== baseKey) return;
-          setActiveRoute(pts.length ? pts : [s.shipper, targetStop]);
+          if (pts.length > 1) {
+            lastActiveOk = true;
+            setActiveRoute(pts);
+          } else {
+            setActiveRoute([s.shipper, targetStop]);
+          }
         });
       } else {
         trimActiveLeg(shown);
@@ -347,11 +440,15 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
     } else {
       activeKey = '';
       activeFetched = false;
+      lastActiveOk = false;
       setActiveRoute([]);
     }
 
-    if (s.shipper) moveBike(s.shipper, s.heading);
-    else if (bike) { map.removeLayer(bike); bike = null; shown = null; lastTarget = null; trimActiveLeg(null); }
+    if (hasShipper) moveBike(s.shipper, s.heading);
+    else {
+      if (anim) { cancelAnimationFrame(anim); anim = null; }
+      if (bike) { map.removeLayer(bike); bike = null; shown = null; lastTarget = null; trimActiveLeg(null); }
+    }
 
     if (firstFit || s.recenter !== lastRecenter) {
       lastRecenter = s.recenter;

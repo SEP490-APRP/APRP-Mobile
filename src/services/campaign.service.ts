@@ -126,17 +126,21 @@ export const shipperHubTripService = {
   async loadBoxes(id: number, orderId: number, loaded: number[]): Promise<HubTrip> {
     return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/boxes`, { orderId, loaded }))
   },
+  /** Tài xế xác nhận đã tới điểm tập kết */
+  async arriveSite(id: number, latitude?: number, longitude?: number): Promise<HubTrip> {
+    return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/arrive-site`, { latitude, longitude }))
+  },
   /** Báo thiếu hàng tại điểm tập kết (chụp ảnh + ghi chú) để Admin xử lý */
   async reportShortage(id: number, note: string, photoUrl: string): Promise<HubTrip> {
     return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/report-shortage`, { note, photoUrl }))
   },
   /** Đã lấy hàng tại điểm tập kết, bắt đầu chở ra hub */
-  async start(id: number, photoUrl: string): Promise<HubTrip> {
-    return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/start`, { photoUrl }))
+  async start(id: number, photoUrl: string, latitude?: number, longitude?: number): Promise<HubTrip> {
+    return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/start`, { photoUrl, latitude, longitude }))
   },
   /** Đã giao hàng của một hub trên lộ trình */
-  async arriveStop(id: number, hubId: number, photoUrl: string): Promise<HubTrip> {
-    return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/stops/${hubId}/arrive`, { photoUrl }))
+  async arriveStop(id: number, hubId: number, photoUrl: string, latitude?: number, longitude?: number): Promise<HubTrip> {
+    return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/stops/${hubId}/arrive`, { photoUrl, latitude, longitude }))
   },
 }
 

@@ -136,17 +136,22 @@ export function useNearbyShops(id: number, radiusKm: number, sameCategory: boole
 
 /* ───── Tài xế ───── */
 
+/** Đơn đặt trước chiến dịch mà shipper đang giữ (dùng cho guard/layout để tránh poll /ready thừa). */
+export function useMyShipperPreOrders() {
+  return useQuery({
+    queryKey: [...campaignKeys.shipperAll, 'mine'],
+    queryFn: shipperPreOrderService.mine,
+    refetchInterval: 30_000,
+  })
+}
+
 export function useShipperPreOrders() {
   const ready = useQuery({
     queryKey: [...campaignKeys.shipperAll, 'ready'],
     queryFn: shipperPreOrderService.ready,
     refetchInterval: 30_000,
   })
-  const mine = useQuery({
-    queryKey: [...campaignKeys.shipperAll, 'mine'],
-    queryFn: shipperPreOrderService.mine,
-    refetchInterval: 30_000,
-  })
+  const mine = useMyShipperPreOrders()
   return { ready, mine }
 }
 
@@ -155,10 +160,15 @@ export function useShipperCapacity() {
   return useQuery({ queryKey: [...campaignKeys.shipperAll, 'capacity'], queryFn: shipperPreOrderService.capacity, refetchInterval: 30_000 })
 }
 
+/** Tài xế xe tải: chỉ lấy danh sách chuyến của tôi (dùng cho layout/guard để tránh poll /open thừa). */
+export function useMyHubTrips() {
+  return useQuery({ queryKey: ['shipper-hub-trips', 'mine'], queryFn: shipperHubTripService.mine, refetchInterval: 30_000 })
+}
+
 /** Chuyến chở hàng ra hub: đang kêu gọi (chưa có tài xế) và của tôi */
 export function useHubTrips() {
   const open = useQuery({ queryKey: ['shipper-hub-trips', 'open'], queryFn: shipperHubTripService.open, refetchInterval: 30_000 })
-  const mine = useQuery({ queryKey: ['shipper-hub-trips', 'mine'], queryFn: shipperHubTripService.mine, refetchInterval: 30_000 })
+  const mine = useMyHubTrips()
   return { open, mine }
 }
 
@@ -171,11 +181,22 @@ export function useHubTripAction() {
   })
 }
 
+/** Tài xế xe tải xác nhận đã tới điểm tập kết (kiểm tra geofence 500m) */
+export function useArriveSite() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, latitude, longitude }: { id: number; latitude?: number; longitude?: number }) =>
+      shipperHubTripService.arriveSite(id, latitude, longitude),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] }),
+  })
+}
+
 /** Tài xế xe tải báo đã giao hàng của một hub */
 export function useArriveStop() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, hubId, photoUrl }: { id: number; hubId: number; photoUrl: string }) => shipperHubTripService.arriveStop(id, hubId, photoUrl),
+    mutationFn: ({ id, hubId, photoUrl, latitude, longitude }: { id: number; hubId: number; photoUrl: string; latitude?: number; longitude?: number }) =>
+      shipperHubTripService.arriveStop(id, hubId, photoUrl, latitude, longitude),
     onSettled: () => qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] }),
   })
 }
@@ -184,7 +205,8 @@ export function useArriveStop() {
 export function useStartTrip() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, photoUrl }: { id: number; photoUrl: string }) => shipperHubTripService.start(id, photoUrl),
+    mutationFn: ({ id, photoUrl, latitude, longitude }: { id: number; photoUrl: string; latitude?: number; longitude?: number }) =>
+      shipperHubTripService.start(id, photoUrl, latitude, longitude),
     onSettled: () => qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] }),
   })
 }
@@ -207,9 +229,14 @@ export function useLoadBoxes(tripId: number) {
     mutationKey,
     scope: { id: `hub-boxes-${tripId}` },
     mutationFn: ({ orderId, loaded }: { orderId: number; loaded: number[] }) => shipperHubTripService.loadBoxes(tripId, orderId, loaded),
-    onMutate: ({ orderId, loaded }) => {
-      void qc.cancelQueries({ queryKey: mineKey })
+    onMutate: async ({ orderId, loaded }) => {
+      await qc.cancelQueries({ queryKey: mineKey })
+      const prev = qc.getQueryData<HubTrip[]>(mineKey)
       qc.setQueryData<HubTrip[]>(mineKey, (old) => old?.map((t) => (t.tripId === tripId ? withLoaded(t, orderId, loaded) : t)))
+      return { prev }
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev && qc.isMutating({ mutationKey }) <= 1) qc.setQueryData(mineKey, ctx.prev)
     },
     onSettled: () => {
       if (qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] })
