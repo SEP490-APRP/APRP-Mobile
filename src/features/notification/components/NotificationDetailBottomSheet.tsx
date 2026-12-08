@@ -60,14 +60,31 @@ export function NotificationDetailBottomSheet({
   const notifTextLower = notification
     ? `${notification.title ?? ''} ${notification.message ?? ''} ${notification.evidence ?? ''}`.toLowerCase()
     : ''
+  const notifTypeUpper = (notification?.type ?? '').toUpperCase()
+  const isCampaignNotif =
+    notifTypeUpper === 'HUB_TRIP' ||
+    notifTypeUpper.startsWith('HUB_TRIP_') ||
+    notifTypeUpper.startsWith('CAMPAIGN_') ||
+    notifTypeUpper === 'SHIPPER_HUB_READY' ||
+    notifTextLower.includes('điểm tập kết') ||
+    notifTextLower.includes('chuyến xe') ||
+    notifTextLower.includes('chiến dịch') ||
+    notifTextLower.includes('đơn đặt trước') ||
+    notifTextLower.includes('báo hàng hư') ||
+    notifTextLower.includes('báo hư') ||
+    notifTextLower.includes('nhận hàng tại hub') ||
+    notifTextLower.includes('tại hub') ||
+    notifTextLower.includes('hàng không hợp lệ')
+
   const isShipperReturnNotif =
+    !isCampaignNotif &&
     role === 'shipper' &&
     (notifTextLower.includes('đơn hoàn') ||
       notifTextLower.includes('hàng hoàn') ||
       notifTextLower.includes('lấy từ khách giao về shop'))
 
   const rawTargetOrderId = (() => {
-    if (!notification) return null
+    if (!notification || isCampaignNotif) return null
     if (notification.referenceId) return notification.referenceId
     const txt = `${notification.title ?? ''} ${notification.message ?? ''} ${notification.evidence ?? ''}`
     const match =
@@ -130,6 +147,7 @@ export function NotificationDetailBottomSheet({
     type === 'ORDER_RETURN_TO_SHOP'
 
   const isDisputeRelated =
+    !isCampaignNotif &&
     !isDeliveryReturnFlow &&
     !isShipperReturnNotif &&
     (type.includes('RETURN') ||
@@ -140,7 +158,12 @@ export function NotificationDetailBottomSheet({
       textContent.includes('trả hàng') ||
       textContent.includes('hoàn tiền'))
 
-  if (isShipperReturnNotif) {
+  if (isCampaignNotif) {
+    categoryLabel = 'CHIẾN DỊCH'
+    CategoryIcon = Truck
+    categoryColor = '#ea580c'
+    categoryBg = 'bg-orange-100'
+  } else if (isShipperReturnNotif) {
     categoryLabel = 'ĐƠN HOÀN TRẢ'
     CategoryIcon = Truck
     categoryColor = colors.leaf700
@@ -193,9 +216,9 @@ export function NotificationDetailBottomSheet({
     categoryBg = 'bg-amber-100'
   }
 
-  // 2. Tìm kiếm OrderId tham chiếu nếu có
-  let targetOrderId: number | null = notif.referenceId ?? null
-  if (!targetOrderId) {
+  // 2. Tìm kiếm OrderId tham chiếu nếu có (bỏ qua nếu là thông báo chiến dịch/chuyến xe)
+  let targetOrderId: number | null = isCampaignNotif ? null : (notif.referenceId ?? null)
+  if (!isCampaignNotif && !targetOrderId) {
     const match = textContent.match(/đơn hàng.*?#?(\d+)/i) || (notif.evidence && notif.evidence.match(/(\d+)/))
     if (match && match[1]) {
       targetOrderId = parseInt(match[1], 10)
@@ -204,20 +227,38 @@ export function NotificationDetailBottomSheet({
 
   // 3. Xử lý mở Evidence Link
   const handleOpenEvidence = async (url: string) => {
+    const trimmed = url.trim()
+    const target = trimmed.startsWith('http://') || trimmed.startsWith('https://')
+      ? trimmed
+      : `https://${trimmed}`
     try {
-      const trimmed = url.trim()
-      const target = trimmed.startsWith('http://') || trimmed.startsWith('https://')
-        ? trimmed
-        : `https://${trimmed}`
       await WebBrowser.openBrowserAsync(target)
     } catch {
-      void Linking.openURL(url)
+      void Linking.openURL(target).catch(() => {})
     }
   }
 
   // 4. Xử lý Hành động chính (Smart CTA)
   const handlePrimaryAction = () => {
     onClose()
+
+    if (isCampaignNotif) {
+      if (role === 'shipper') {
+        if (
+          (type === 'HUB_TRIP_IN_TRANSIT' || type === 'HUB_TRIP_ARRIVED_SITE' || type === 'HUB_TRIP_NEXT_LEG') &&
+          notif.referenceId
+        ) {
+          router.push({ pathname: '/shipper/campaign-map' as any, params: { mode: 'trip', tripId: String(notif.referenceId) } })
+        } else {
+          router.push('/shipper/campaign-orders' as any)
+        }
+      } else if (role === 'shop') {
+        router.push('/shop/campaigns' as any)
+      } else {
+        router.push('/buyer/pre-orders' as any)
+      }
+      return
+    }
 
     // Điều hướng khiếu nại / hoàn trả
     if (isDisputeRelated) {
@@ -287,6 +328,7 @@ export function NotificationDetailBottomSheet({
   }
 
   const hasSmartAction =
+    isCampaignNotif ||
     isDisputeRelated ||
     Boolean(targetOrderId) ||
     categoryLabel === 'TÀI CHÍNH' ||
@@ -464,6 +506,13 @@ export function NotificationDetailBottomSheet({
                 className="min-h-[44px] w-full"
               />
             )
+          ) : isCampaignNotif ? (
+            <Button
+              title={role === 'shipper' ? 'Mở Đơn chiến dịch' : role === 'shop' ? 'Xem chiến dịch' : 'Xem đơn đặt trước'}
+              variant="primary"
+              onPress={handlePrimaryAction}
+              className="min-h-[44px] w-full"
+            />
           ) : role === 'shipper' && Boolean(targetOrderId) && !isDisputeRelated ? (
             isCheckingOrder ? (
               <Button

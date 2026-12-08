@@ -2,7 +2,7 @@ import { Check, Navigation, Package, Warehouse } from 'lucide-react-native'
 import { useState } from 'react'
 import { Linking, Pressable, ScrollView, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
-import { useActiveOrders, useShipperMyReturns } from '@/features/shipper'
+import { isExecutingHubTrip, useActiveOrders, useShipperMyReturns } from '@/features/shipper'
 import type { PreOrderResponse } from '@/services'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
@@ -52,7 +52,7 @@ export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
   const activeReturn = (myReturns.data ?? []).find(
     (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
   )
-  const activeTrip = (hubTrips.mine.data ?? []).find((t) => t.status !== 'DELIVERED')
+  const activeTrip = (hubTrips.mine.data ?? []).find((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED' && isExecutingHubTrip(t))
   const heldPreOrders = (campaignOrders.mine.data ?? []).filter((o) => o.status === 'READY' || o.status === 'SHIPPING')
   const departedPreOrder = heldPreOrders.find((o) => o.status === 'SHIPPING' || Boolean(o.pickedUpAt))
   const diffHubPreOrder = heldPreOrders.find((o) => o.hubId != null && Number(o.hubId) !== Number(hub.hubId))
@@ -211,7 +211,7 @@ export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
             </Pressable>
           )
         })}
-        {ids.length > 0 && (
+        {picked.length > 0 && (
           <Pressable onPress={reset} className="ml-auto py-1.5">
             <AppText weight="bold" className="text-xs text-ink-muted underline">
               Bỏ chọn
@@ -232,7 +232,7 @@ export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
           <Tile label="Quãng đường" value={picked.length && km != null ? `~${km.toLocaleString('vi-VN')} km` : '—'} />
         </View>
         {link && (
-          <Pressable onPress={() => void Linking.openURL(link)} className="flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-white py-2.5">
+          <Pressable onPress={() => void Linking.openURL(link).catch(() => {})} className="flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-white py-2.5">
             <Navigation size={15} color={colors.ink} />
             <AppText weight="bold" className="text-sm">
               Xem lộ trình

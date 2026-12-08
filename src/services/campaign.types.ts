@@ -286,16 +286,20 @@ export interface PreOrderResponse {
   sourceHarvestDate?: string | null
   packedAt?: string | null
   readyAt?: string | null
+  tripStartedAt?: string | null
+  hubArrivedAt?: string | null
   pickedUpAt?: string | null
   pickupRemindedAt?: string | null
   pickupRemindCount?: number | null
   deliveredAt?: string | null
+  cancelledAt?: string | null
   podImageUrl?: string | null
   shippingLatitude?: number | null
   shippingLongitude?: number | null
   qrCode?: string | null
   shipperId?: number | null
   shipperName?: string | null
+  shipperPhone?: string | null
   cancelReason?: string | null
   failReason?: string | null
   /** Số thùng ban đầu, chỉ có khi đơn bị giảm thùng do thiếu hàng */
@@ -309,6 +313,7 @@ export interface PreOrderResponse {
   hubReceivedAt?: string | null
   hubReceivedBy?: string | null
   hubIssueNote?: string | null
+  hubIssueCrates?: number | null
   /** READY: đã chia về hub. SHIPPING: shipper đã lấy hàng, đang giao */
   status: 'PENDING' | 'DEPOSIT_PAID' | 'PROCESSING' | 'READY' | 'SHIPPING' | 'DELIVERED' | 'CANCELLED' | 'FAILED'
   depositStatus?: 'PENDING' | 'HELD_IN_ESCROW' | 'RELEASED_TO_FARMER' | 'REFUNDED' | 'CANCELLED' | null
@@ -375,7 +380,7 @@ export interface ShipperCallResult {
   minVehicleKg: number
 }
 
-export type HubTripStatus = 'OPEN' | 'ACCEPTED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED'
+export type HubTripStatus = 'OPEN' | 'ACCEPTED' | 'ARRIVED_AT_SITE' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED'
 
 /** Một điểm dừng trên lộ trình xe: hub, số kg, số đơn */
 export interface HubTripStop {
@@ -396,6 +401,9 @@ export interface HubTripStop {
   depositShare?: number | null
   penaltyDeducted?: number | null
   depositReleasedAt?: string | null
+  hubPhone?: string | null
+  hubManagerName?: string | null
+  hubManagerPhone?: string | null
 }
 
 /** Câu chuyện hàng tại điểm tập kết (kg) */
@@ -486,6 +494,7 @@ export interface HubTrip {
   collectionSiteLatitude?: number | null
   collectionSiteLongitude?: number | null
   acceptedAt?: string | null
+  arrivedAtSiteAt?: string | null
   startedAt?: string | null
   deliveredAt?: string | null
 }

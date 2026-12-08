@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, BackHandler, FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, BottomSheet, Button, EmptyState, ErrorState, Skeleton } from '@/components/ui'
-import { CampaignEntryCard, useHubTrips, useShipperPreOrders } from '@/features/campaign'
+import { CampaignEntryCard, useMyHubTrips, useMyShipperPreOrders } from '@/features/campaign'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { money } from '@/features/product'
 import { useMyProfile } from '@/features/profile'
@@ -13,6 +13,7 @@ import {
   codToCollect,
   DEFAULT_SHIPPER_COORDS,
   formatKm,
+  isExecutingHubTrip,
   netShipperFee,
   orderLegs,
   ShipperOrderCard,
@@ -64,8 +65,8 @@ export default function ShipperHome() {
 
   const returnsQuery = useShipperAvailableReturns(online)
   const myReturnsQuery = useShipperMyReturns()
-  const hubTripsQuery = useHubTrips()
-  const campaignOrdersQuery = useShipperPreOrders()
+  const hubTripsQuery = useMyHubTrips()
+  const campaignOrdersQuery = useMyShipperPreOrders()
   const acceptReturn = useShipperAcceptReturn()
   const returnsList = returnsQuery.data ?? []
 
@@ -74,8 +75,8 @@ export default function ShipperHome() {
   const activeReturn = (myReturnsQuery.data ?? []).find(
     (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
   )
-  const activeHubTrip = (hubTripsQuery.mine.data ?? []).find((t) => t.status !== 'DELIVERED')
-  const activeCampaignOrders = (campaignOrdersQuery.mine.data ?? []).filter(
+  const activeHubTrip = (hubTripsQuery.data ?? []).find((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED' && isExecutingHubTrip(t))
+  const activeCampaignOrders = (campaignOrdersQuery.data ?? []).filter(
     (o) => o.status === 'READY' || o.status === 'SHIPPING',
   )
   const busy = current != null || activeReturn != null || activeHubTrip != null || activeCampaignOrders.length > 0

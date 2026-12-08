@@ -1,5 +1,23 @@
+import { Linking } from 'react-native'
 import type { VehicleType, CampaignResponse, FarmRegistrationStatus, PreOrderResponse, ShelfLifeTier } from '@/services'
 import { storyExcerpt } from '@/features/blog/utils/storyContent'
+
+export async function safeOpenUrl(url?: string | null): Promise<boolean> {
+  if (!url) return false
+  try {
+    await Linking.openURL(url)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function safeCallPhone(phone?: string | null): Promise<boolean> {
+  if (!phone) return false
+  const cleaned = phone.replace(/[^\d+]/g, '')
+  if (!cleaned) return false
+  return safeOpenUrl(`tel:${cleaned}`)
+}
 
 export const formatKg = (kg: number | null | undefined) =>
   `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(Number(kg ?? 0))} kg`
@@ -193,9 +211,10 @@ export const PRE_ORDER_FILTERS: { id: string; label: string; statuses?: PreStatu
   { id: 'ALL', label: 'Tất cả' },
   { id: 'UNPAID', label: 'Chờ cọc', statuses: ['PENDING'] },
   { id: 'PAID', label: 'Đã cọc', statuses: ['DEPOSIT_PAID'] },
-  { id: 'SHIPPING', label: 'Đang giao', statuses: ['PROCESSING', 'READY', 'SHIPPING'] },
+  { id: 'SHIPPING', label: 'Đang xử lý / giao', statuses: ['PROCESSING', 'READY', 'SHIPPING'] },
   { id: 'DONE', label: 'Đã giao', statuses: ['DELIVERED'] },
-  { id: 'CANCELLED', label: 'Đã huỷ', statuses: ['CANCELLED', 'FAILED'] },
+  { id: 'REFUND', label: 'Hoàn tiền / Báo hư' },
+  { id: 'CANCELLED', label: 'Đã huỷ / Thất bại', statuses: ['CANCELLED', 'FAILED'] },
 ]
 
 /* ───── Nhà vườn ───── */

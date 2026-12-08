@@ -7,22 +7,49 @@ import { useAuthStore, useServerConfigStore } from '@/stores'
 import { ENV } from '@/utils/env'
 
 export type BroadcastState = 'off' | 'connecting' | 'live' | 'no-permission' | 'error'
+export type FakeGpsScope =
+  | { kind: 'order' }
+  | { kind: 'trip'; id: number }
+  | { kind: 'campaign-orders' }
+  | null
 
 /** Trạng thái chia sẻ vị trí, để tab Đang giao hiện ra mà không phải mở thêm kết nối. */
 export const useBroadcastState = create<{
   state: BroadcastState
+  hubTripState: BroadcastState
+  fakeScope: FakeGpsScope
   fakeGpsActive: boolean
+  fakeTripId: number | null
   fakeCoords: { latitude: number; longitude: number } | null
   set: (s: BroadcastState) => void
-  setFakeGpsActive: (active: boolean) => void
+  setHubTripState: (s: BroadcastState) => void
+  setFakeGpsActive: (active: boolean, tripId?: number | null) => void
   setFakeCoords: (coords: { latitude: number; longitude: number } | null) => void
+  clearFakeGps: () => void
 }>((set) => ({
   state: 'off',
+  hubTripState: 'off',
+  fakeScope: null,
   fakeGpsActive: false,
+  fakeTripId: null,
   fakeCoords: null,
   set: (state) => set({ state }),
-  setFakeGpsActive: (fakeGpsActive) => set({ fakeGpsActive }),
+  setHubTripState: (hubTripState) => set({ hubTripState }),
+  setFakeGpsActive: (fakeGpsActive, tripId) =>
+    set(() => {
+      if (!fakeGpsActive) {
+        return { fakeScope: null, fakeGpsActive: false, fakeTripId: null, fakeCoords: null }
+      }
+      if (typeof tripId === 'number') {
+        return { fakeScope: { kind: 'trip', id: tripId }, fakeGpsActive: true, fakeTripId: tripId }
+      }
+      if (tripId === null) {
+        return { fakeScope: { kind: 'campaign-orders' }, fakeGpsActive: true, fakeTripId: null }
+      }
+      return { fakeScope: { kind: 'order' }, fakeGpsActive: true, fakeTripId: null }
+    }),
   setFakeCoords: (fakeCoords) => set({ fakeCoords }),
+  clearFakeGps: () => set({ fakeScope: null, fakeGpsActive: false, fakeTripId: null, fakeCoords: null }),
 }))
 
 /** Gửi vị trí theo nhịp này, đủ mượt cho bản đồ mà không tốn pin. */
@@ -95,9 +122,13 @@ export function useBroadcastLocation(orderId: number | undefined, orderStatus?: 
           last.current = { latitude: pos.coords.latitude, longitude: pos.coords.longitude }
         },
       ).catch(() => null)
-      if (cancelled) watch?.remove()
+      if (cancelled) {
+        watch?.remove()
+        return
+      }
       timer = setInterval(() => {
-        if (useBroadcastState.getState().fakeGpsActive) return
+        const { fakeScope } = useBroadcastState.getState()
+        if (fakeScope?.kind === 'order') return
         if (last.current) send({ ...last.current, deliveryPhase: phaseRef.current })
       }, SEND_MS)
     })()

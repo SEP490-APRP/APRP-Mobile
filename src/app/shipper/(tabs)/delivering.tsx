@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Linking, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
-import { HubTripCard, ShipperPreOrderCard, useHubTrips, useShipperPreOrders } from '@/features/campaign'
+import { HubTripCard, ShipperPreOrderCard, useMyHubTrips, useMyShipperPreOrders } from '@/features/campaign'
 import { NotificationBellButton } from '@/features/notification'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { PickupCodeTag } from '@/features/order/components/PickupCodeTag'
@@ -18,6 +18,7 @@ import {
   directionsUrl,
   isCod,
   isDelivered,
+  isExecutingHubTrip,
   isPaidTrip,
   itemsSummary,
   netShipperFee,
@@ -85,12 +86,13 @@ export default function ShipperDelivering() {
   const active = useActiveOrders()
   const history = useShipperHistory()
   const returns = useShipperMyReturns()
-  const hubTrips = useHubTrips()
-  const campaignOrders = useShipperPreOrders()
+  const hubTrips = useMyHubTrips()
+  const campaignOrders = useMyShipperPreOrders()
   const gps = useCurrentPosition()
   const act = useDeliveryAction()
 
   const sharing = useBroadcastState((s) => s.state)
+  const hubTripSharing = useBroadcastState((s) => s.hubTripState)
   const showToast = useUiStore((s) => s.showToast)
   const [ask, setAsk] = useState<{ order: OrderResponse; action: DeliveryAction } | null>(null)
   const [geoPrompt, setGeoPrompt] = useState<{ orderId: number; title: string; message: string } | null>(null)
@@ -100,8 +102,8 @@ export default function ShipperDelivering() {
     if (!ask) return
     const { order, action } = ask
     const orderId = orderIdOf(order)
-    const { fakeGpsActive, fakeCoords } = useBroadcastState.getState()
-    const actionCoords = fakeGpsActive && fakeCoords ? fakeCoords : gps.position
+    const { fakeScope, fakeCoords } = useBroadcastState.getState()
+    const actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
     act.mutate(
       {
         orderId,
@@ -139,14 +141,14 @@ export default function ShipperDelivering() {
   const returnList = (returns.data ?? []).filter(
     (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
   )
-  const activeHubTrips = (hubTrips.mine.data ?? []).filter((t) => t.status !== 'DELIVERED')
-  const doneHubTrips = useMemo(() => (hubTrips.mine.data ?? []).filter((t) => t.status === 'DELIVERED'), [hubTrips.mine.data])
-  const activeCampaignOrders = (campaignOrders.mine.data ?? []).filter(
+  const activeHubTrips = (hubTrips.data ?? []).filter((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED')
+  const doneHubTrips = useMemo(() => (hubTrips.data ?? []).filter((t) => t.status === 'DELIVERED'), [hubTrips.data])
+  const activeCampaignOrders = (campaignOrders.data ?? []).filter(
     (o) => o.status === 'READY' || o.status === 'SHIPPING',
   )
   const doneCampaignOrders = useMemo(
-    () => (campaignOrders.mine.data ?? []).filter((o) => o.status === 'DELIVERED' || o.status === 'FAILED'),
-    [campaignOrders.mine.data],
+    () => (campaignOrders.data ?? []).filter((o) => o.status === 'DELIVERED' || o.status === 'FAILED'),
+    [campaignOrders.data],
   )
   const historyOrders = useMemo(() => {
     const forwardDone = (history.data ?? []).filter((o) =>
@@ -225,19 +227,21 @@ export default function ShipperDelivering() {
 
   const isPending =
     subTab === 'active'
-      ? active.isPending || returns.isPending || hubTrips.mine.isPending || campaignOrders.mine.isPending
-      : history.isPending || returns.isPending || hubTrips.mine.isPending || campaignOrders.mine.isPending
-  const isError = subTab === 'active' ? active.isError && returns.isError : history.isError && returns.isError
+      ? active.isPending || returns.isPending || hubTrips.isPending || campaignOrders.isPending
+      : history.isPending || returns.isPending || hubTrips.isPending || campaignOrders.isPending
   const activeCount = list.length + returnList.length + activeHubTrips.length + activeCampaignOrders.length
   const isEmpty = activeCount === 0
+  const isError =
+    subTab === 'active'
+      ? isEmpty && (active.isError || returns.isError || hubTrips.isError || campaignOrders.isError)
+      : history.isError && returns.isError
 
   const refreshAll = () => {
     void active.refetch()
     void returns.refetch()
     void history.refetch()
-    void hubTrips.mine.refetch()
-    void hubTrips.open.refetch()
-    void campaignOrders.mine.refetch()
+    void hubTrips.refetch()
+    void campaignOrders.refetch()
   }
 
   return (
@@ -286,8 +290,8 @@ export default function ShipperDelivering() {
               active.isRefetching ||
               returns.isRefetching ||
               history.isRefetching ||
-              hubTrips.mine.isRefetching ||
-              campaignOrders.mine.isRefetching
+              hubTrips.isRefetching ||
+              campaignOrders.isRefetching
             }
             onRefresh={refreshAll}
             tintColor={colors.leaf700}
@@ -378,11 +382,14 @@ export default function ShipperDelivering() {
             {/* Chuyến xe tải chở hàng chiến dịch ra Hub */}
             {activeHubTrips.length > 0 && (
               <View className="gap-3">
-                <AppText weight="extrabold" className="text-sm text-ink">
-                  Chuyến chở hàng chiến dịch ra hub ({activeHubTrips.length})
-                </AppText>
+                <View className="flex-row items-center justify-between gap-2">
+                  <AppText weight="extrabold" className="text-sm text-ink">
+                    Chuyến chở hàng chiến dịch ra hub ({activeHubTrips.length})
+                  </AppText>
+                  {activeHubTrips.some(isExecutingHubTrip) && <SharingChip state={hubTripSharing} labels={HUB_TRIP_SHARING} />}
+                </View>
                 {activeHubTrips.map((t) => (
-                  <HubTripCard key={`hub-trip-${t.tripId}`} t={t} />
+                  <HubTripCard key={`hub-trip-${t.tripId}`} t={t} gpsPosition={gps.position} />
                 ))}
               </View>
             )}
@@ -694,6 +701,34 @@ const SHARING: Record<BroadcastState, { text: string; dot: string; box: string; 
   off: { text: 'Chưa chia sẻ vị trí', dot: 'bg-gray-400', box: 'bg-white', tone: 'text-ink-muted' },
 }
 
+const HUB_TRIP_SHARING: Record<BroadcastState, { text: string; dot: string; box: string; tone: string }> = {
+  live: {
+    text: 'Đang chia sẻ vị trí cho Admin chiến dịch & Hub',
+    dot: 'bg-emerald-500',
+    box: 'bg-emerald-50',
+    tone: 'text-emerald-800',
+  },
+  connecting: {
+    text: 'Đang kết nối chia sẻ vị trí chuyến xe…',
+    dot: 'bg-amber-500',
+    box: 'bg-amber-50',
+    tone: 'text-amber-800',
+  },
+  'no-permission': {
+    text: 'Chưa có quyền vị trí: Admin chưa thấy xe trên bản đồ',
+    dot: 'bg-rose-500',
+    box: 'bg-rose-50',
+    tone: 'text-rose-800',
+  },
+  error: {
+    text: 'Mất kết nối chia sẻ vị trí, đang thử lại',
+    dot: 'bg-rose-500',
+    box: 'bg-rose-50',
+    tone: 'text-rose-800',
+  },
+  off: { text: 'Chưa chia sẻ vị trí', dot: 'bg-gray-400', box: 'bg-white', tone: 'text-ink-muted' },
+}
+
 function formatShortDateTime(date: Date | null): string {
   if (!date || Number.isNaN(date.getTime())) return ''
   const hh = String(date.getHours()).padStart(2, '0')
@@ -788,8 +823,14 @@ function CompletedTripCard({ order }: { order: OrderResponse }) {
   )
 }
 
-function SharingChip({ state }: { state: BroadcastState }) {
-  const s = SHARING[state]
+function SharingChip({
+  state,
+  labels = SHARING,
+}: {
+  state: BroadcastState
+  labels?: Record<BroadcastState, { text: string; dot: string; box: string; tone: string }>
+}) {
+  const s = labels[state]
   return (
     <View className={cn('flex-row items-center gap-2 rounded-xl px-3 py-2', s.box)}>
       <View className={cn('h-2 w-2 rounded-full', s.dot)} />

@@ -1,16 +1,26 @@
 import { router } from 'expo-router'
 import { Image } from 'expo-image'
-import { AlertTriangle, Ban, CalendarClock, Check, CheckCircle2, Map, Navigation, PackageCheck, Undo2 } from 'lucide-react-native'
-import { useState, type ReactNode } from 'react'
-import { Linking, Pressable, View } from 'react-native'
-import { AppText, Button } from '@/components/ui'
-import { useActiveOrders, useShipperMyReturns } from '@/features/shipper'
+import { AlertTriangle, CalendarClock, Check, CheckCircle2, Map, Navigation, PackageCheck, Phone, Undo2 } from 'lucide-react-native'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Pressable, View } from 'react-native'
+import { AppText, Button, ConfirmDialog } from '@/components/ui'
+import {
+  isExecutingHubTrip,
+  isHubTripTooEarly,
+  shipperErrorCode,
+  shipperErrorMessage,
+  useActiveOrders,
+  useBroadcastState,
+  useCurrentPosition,
+  useShipperMyReturns,
+} from '@/features/shipper'
+import { haversineMeters } from '@/features/tracking/utils/routeResample'
 import type { HubTrip } from '@/services'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { getErrorMessage } from '@/utils/errors'
-import { useArriveStop, useHubTripAction, useHubTrips, useLoadBoxes, useReportTripShortage, useShipperPreOrders, useStartTrip } from '../hooks/useCampaignQueries'
-import { directionsUrl, fmtDate, fmtDateTime, formatKg, formatVnd } from '../utils/campaignFormat'
+import { useArriveSite, useArriveStop, useHubTripAction, useLoadBoxes, useMyHubTrips, useMyShipperPreOrders, useReportTripShortage, useStartTrip } from '../hooks/useCampaignQueries'
+import { directionsUrl, fmtDate, fmtDateTime, formatKg, formatVnd, safeCallPhone, safeOpenUrl } from '../utils/campaignFormat'
 import { boxesLeft } from '../utils/crates'
 import { Notice, Pill } from './CampaignBits'
 import { CrateSheet } from './CrateSheet'
@@ -19,52 +29,109 @@ import { PhotoConfirm } from './PhotoConfirm'
 
 const STATUS: Record<string, { label: string; tone: 'amber' | 'leaf' | 'blue' | 'gray' }> = {
   OPEN: { label: 'Đang chờ tài xế', tone: 'amber' },
-  ACCEPTED: { label: 'Bạn đã nhận', tone: 'leaf' },
+  ACCEPTED: { label: 'Đã nhận lịch', tone: 'leaf' },
+  ARRIVED_AT_SITE: { label: 'Đã tới điểm tập kết', tone: 'blue' },
   IN_TRANSIT: { label: 'Đang chở ra hub', tone: 'blue' },
   DELIVERED: { label: 'Đã giao tới hub', tone: 'leaf' },
+  CANCELLED: { label: 'Đã huỷ', tone: 'gray' },
 }
 
 type Kind = 'accept' | 'decline' | 'release'
 
-/** 3 chặng của một chuyến đã nhận; số = số chặng đã xong */
-const STEPS = ['Đã nhận', 'Lấy hàng', 'Tới hub']
-const STEP_AT: Record<string, number> = { ACCEPTED: 1, IN_TRANSIT: 2, DELIVERED: 3 }
+/** 4 chặng của một chuyến đã nhận; số = số chặng đã xong */
+const STEPS = ['Đã nhận', 'Tới điểm gom', 'Bốc hàng', 'Tới hub']
+const STEP_AT: Record<string, number> = { ACCEPTED: 1, ARRIVED_AT_SITE: 2, IN_TRANSIT: 3, DELIVERED: 4 }
 
-/** Chuyến chở hàng chiến dịch từ điểm tập kết ra hub: nhận hoặc không nhận chuyến, lấy hàng, giao tới hub */
-export function HubTripCard({ t }: { t: HubTrip }) {
+/** Chuyến chở hàng chiến dịch từ điểm tập kết ra hub: nhận lịch, check-in điểm tập kết, bốc hàng, giao tới hub */
+export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { latitude: number; longitude: number } | null }) {
   const act = useHubTripAction()
+  const arriveSite = useArriveSite()
   const start = useStartTrip()
   const arrive = useArriveStop()
   const load = useLoadBoxes(t.tripId)
   const reportShortage = useReportTripShortage()
   const activeOrders = useActiveOrders()
   const myReturns = useShipperMyReturns()
-  const hubTrips = useHubTrips()
-  const campaignOrders = useShipperPreOrders()
+  const hubTrips = useMyHubTrips()
+  const campaignOrders = useMyShipperPreOrders()
+  const fallbackGps = useCurrentPosition(gpsPosition === undefined)
+  const resolvedGps = gpsPosition !== undefined ? gpsPosition : fallbackGps.position
+  const fakeScope = useBroadcastState((s) => s.fakeScope)
+  const fakeCoords = useBroadcastState((s) => s.fakeCoords)
+  const clearFakeGps = useBroadcastState((s) => s.clearFakeGps)
   const [checking, setChecking] = useState(false)
   const [shortageOpen, setShortageOpen] = useState(false)
+  const [releaseConfirmOpen, setReleaseConfirmOpen] = useState(false)
+  const [completedInfo, setCompletedInfo] = useState<{ tripNo: number; stopCount: number } | null>(null)
+  const [geoPrompt, setGeoPrompt] = useState<{ title: string; message: string } | null>(null)
   const showToast = useUiStore((s) => s.showToast)
   const [pending, setPending] = useState<Kind | null>(null)
   const st = STATUS[t.status] ?? STATUS.OPEN
 
+  const isFakeForThisTrip = fakeScope?.kind === 'trip' && fakeScope.id === t.tripId && fakeCoords != null
+  const actionCoords = isFakeForThisTrip ? fakeCoords : resolvedGps
+
+  useEffect(() => {
+    if ((t.status === 'DELIVERED' || t.status === 'CANCELLED') && fakeScope?.kind === 'trip' && fakeScope.id === t.tripId) {
+      clearFakeGps()
+    }
+  }, [t.status, t.tripId, fakeScope, clearFakeGps])
+  const siteDistanceMeters =
+    actionCoords && t.collectionSiteLatitude != null && t.collectionSiteLongitude != null
+      ? Math.round(
+          haversineMeters(
+            { lat: actionCoords.latitude, lng: actionCoords.longitude },
+            { lat: Number(t.collectionSiteLatitude), lng: Number(t.collectionSiteLongitude) },
+          ),
+        )
+      : null
+
+  const tripTooEarly = isHubTripTooEarly(t.pickupDate)
+  const tripDateKey = t.pickupDate ? String(t.pickupDate).slice(0, 10) : null
   const hasOtherOrder = (activeOrders.data?.length ?? 0) > 0
   const hasOtherReturn = (myReturns.data ?? []).some((r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP')
-  const hasOtherPreOrder = (campaignOrders.mine.data ?? []).some((o) => o.status === 'READY' || o.status === 'SHIPPING')
-  const hasOtherTrip = (hubTrips.mine.data ?? []).some((m) => m.tripId !== t.tripId && m.status !== 'DELIVERED')
-  const tripBusyReason = hasOtherOrder
-    ? 'Đang giao đơn thường — hoàn tất mới nhận được chuyến xe.'
-    : hasOtherReturn
-      ? 'Đang xử lý đơn hoàn trả — hoàn tất mới nhận được chuyến xe.'
-      : hasOtherPreOrder
-        ? 'Đang giữ đơn chiến dịch tại hub — hoàn tất mới nhận được chuyến xe.'
-        : hasOtherTrip
-          ? 'Bạn đang giữ 1 chuyến xe khác chưa giao xong.'
-          : null
+  const hasOtherPreOrder = (campaignOrders.data ?? []).some((o) => o.status === 'READY' || o.status === 'SHIPPING')
+  const hasOtherTripConflict = (hubTrips.data ?? []).some(
+    (m) =>
+      m.tripId !== t.tripId &&
+      m.status !== 'DELIVERED' &&
+      m.status !== 'CANCELLED' &&
+      (isExecutingHubTrip(m) || !tripDateKey || !m.pickupDate || String(m.pickupDate).slice(0, 10) === tripDateKey),
+  )
+  const tripBusyReason = hasOtherTripConflict
+    ? 'Bạn đã có chuyến xe khác trùng ngày hoặc đang thực thi.'
+    : !tripTooEarly
+      ? hasOtherOrder
+        ? 'Đang giao đơn thường — hoàn tất mới nhận được chuyến chạy hôm nay.'
+        : hasOtherReturn
+          ? 'Đang xử lý đơn hoàn trả — hoàn tất mới nhận được chuyến chạy hôm nay.'
+          : hasOtherPreOrder
+            ? 'Đang giữ đơn chiến dịch tại hub — hoàn tất mới nhận được chuyến chạy hôm nay.'
+            : null
+      : null
+
+  const handleTripError = (e: unknown, fallback: string) => {
+    const code = shipperErrorCode(e)
+    const msg = shipperErrorMessage(e, fallback)
+    if (code === 7011) {
+      setGeoPrompt({ title: 'Ngoài bán kính cho phép (>500m)', message: msg })
+    } else if (code === 7012) {
+      setGeoPrompt({
+        title: 'Không xác định được vị trí GPS',
+        message: 'Hãy bật GPS trên điện thoại hoặc mở "Xem bản đồ tuyến" để dùng Demo Fake GPS tới điểm trước khi xác nhận.',
+      })
+    } else {
+      showToast(msg)
+    }
+  }
 
   const run = async (kind: Kind, done: string) => {
     setPending(kind)
     try {
       await act.mutateAsync({ id: t.tripId, kind })
+      if (kind === 'release' && fakeScope?.kind === 'trip' && fakeScope.id === t.tripId) {
+        clearFakeGps()
+      }
       showToast(done)
     } catch (e) {
       showToast(getErrorMessage(e, 'Thao tác chưa thành công.'))
@@ -88,10 +155,13 @@ export function HubTripCard({ t }: { t: HubTrip }) {
   }
 
   // Hàng chỉ rời điểm tập kết từ ngày cần xe (ngày kết thúc mở điểm tập kết)
-  const tooEarly = !!t.pickupDate && new Date(`${String(t.pickupDate).slice(0, 10)}T00:00:00`).getTime() > Date.now()
+  const tooEarly = isHubTripTooEarly(t.pickupDate)
 
   const left = boxesLeft(t)
-  const canLoad = t.status === 'ACCEPTED' && t.confirmed && !tooEarly
+  const canArriveSite = t.status === 'ACCEPTED' && t.confirmed && !tooEarly
+  const canLoad = t.status === 'ARRIVED_AT_SITE' && t.confirmed && !tooEarly
+  const canRelease = t.status === 'ACCEPTED' && (!t.confirmed || tooEarly) && !t.shortageReportedAt && (t.boxLoaded ?? 0) === 0
+  const shortageLocked = Boolean(t.shortageReportedAt)
   const step = STEP_AT[t.status]
   const openCrates = () => {
     load.reset()
@@ -103,12 +173,29 @@ export function HubTripCard({ t }: { t: HubTrip }) {
     actions = (
       <View className="gap-2">
         {tripBusyReason && <Notice tone="amber">{tripBusyReason}</Notice>}
-        <View className="flex-row gap-2">
+        <View className="flex-row gap-2.5">
           <View className="flex-1">
-            <Button title="Không nhận" variant="ghost" icon={Ban} loading={pending === 'decline'} onPress={() => void run('decline', 'Đã bỏ qua chuyến này. Bạn vẫn nhận lại được nếu chưa ai nhận.')} className="min-h-[48px] px-3" textClassName="text-sm" />
+            <Button
+              title="Không nhận"
+              variant="outline"
+              lines={1}
+              loading={pending === 'decline'}
+              onPress={() => void run('decline', 'Đã bỏ qua chuyến này. Bạn vẫn nhận lại được nếu chưa ai nhận.')}
+              className="min-h-[46px] border-line bg-white px-3 active:bg-paper"
+              textClassName="text-sm text-ink-muted"
+            />
           </View>
-          <View className="flex-[1.4]">
-            <Button title={tripBusyReason ? 'Đang bận' : 'Nhận chuyến'} icon={CheckCircle2} disabled={Boolean(tripBusyReason)} loading={pending === 'accept'} onPress={accept} className="min-h-[48px] px-3" textClassName="text-sm" />
+          <View className="flex-1">
+            <Button
+              title={tripBusyReason ? 'Đang bận' : 'Nhận chuyến'}
+              icon={CheckCircle2}
+              lines={1}
+              disabled={Boolean(tripBusyReason)}
+              loading={pending === 'accept'}
+              onPress={accept}
+              className="min-h-[46px] px-3"
+              textClassName="text-sm"
+            />
           </View>
         </View>
       </View>
@@ -116,40 +203,115 @@ export function HubTripCard({ t }: { t: HubTrip }) {
   } else if (t.status === 'ACCEPTED') {
     actions = (
       <View className="gap-2">
-        {!canLoad && <Notice>{tooEarly ? `Lấy hàng từ ngày ${fmtDate(t.pickupDate!)}.` : 'Chờ CapNong chốt xe sau khi cân hàng.'}</Notice>}
-        {canLoad && left > 0 && <Button title={`Nhận hàng (${t.boxLoaded ?? 0}/${t.boxTotal ?? 0} thùng)`} icon={PackageCheck} onPress={openCrates} />}
-        {canLoad && left === 0 && (
+        {!canArriveSite && (
+          <Notice>
+            {tooEarly
+              ? `Lấy hàng từ ngày ${fmtDate(t.pickupDate!)}. Trước ngày chạy bạn vẫn có thể nhận giao các đơn thường khác.`
+              : 'Chờ CapNong chốt xe sau khi cân hàng tại điểm tập kết.'}
+          </Notice>
+        )}
+        {canArriveSite && (
           <>
-            {(t.boxTotal ?? 0) > 0 && (
-              <Pressable accessibilityRole="button" onPress={openCrates} className="py-1">
-                <AppText weight="bold" className="text-xs text-leaf-700 underline">
-                  Đã nhận đủ {t.boxTotal} thùng · Xem lại hàng
-                </AppText>
-              </Pressable>
-            )}
-            <PhotoConfirm
-              subtitle="Chụp thùng hàng đã bốc lên xe"
-              captureLabel="Chụp ảnh hàng trên xe"
-              confirmLabel="Chạy ra hub"
-              busy={start.isPending}
-              onConfirm={(photoUrl) =>
-                start.mutate(
-                  { id: t.tripId, photoUrl },
-                  { onSuccess: () => showToast('Đã ghi nhận lấy hàng, chúc bạn chạy an toàn.'), onError: (e) => showToast(getErrorMessage(e, 'Thao tác chưa thành công.')) },
+            <Notice tone="blue">
+              Đã chốt lịch chạy hôm nay. Khi tới điểm tập kết (trong bán kính 500m), bấm xác nhận bên dưới để mở kiểm thùng & bốc hàng.
+              {siteDistanceMeters != null ? ` (Hiện cách điểm tập kết ~${siteDistanceMeters}m)` : ''}
+            </Notice>
+            <Button
+              title="Xác nhận đã tới điểm tập kết"
+              icon={Map}
+              loading={arriveSite.isPending}
+              onPress={() =>
+                arriveSite.mutate(
+                  { id: t.tripId, latitude: actionCoords?.latitude, longitude: actionCoords?.longitude },
+                  {
+                    onSuccess: () => showToast('Đã check-in tới điểm tập kết. Bạn có thể bốc hàng lên xe.'),
+                    onError: (e) => handleTripError(e, 'Chưa xác nhận được tới điểm tập kết.'),
+                  },
                 )
               }
             />
           </>
         )}
-        <Button title="Không nhận nữa" variant="ghost" icon={Undo2} loading={pending === 'release'} onPress={() => void run('release', 'Đã trả chuyến, tài xế khác có thể nhận.')} />
+        {canRelease ? (
+          <Button
+            title="Trả lịch chuyến"
+            variant="outline"
+            icon={Undo2}
+            lines={1}
+            loading={pending === 'release'}
+            onPress={() => setReleaseConfirmOpen(true)}
+            className="min-h-[46px] border-leaf-700/45 bg-leaf-50/70 active:bg-leaf-100"
+            textClassName="text-sm"
+          />
+        ) : (
+          <Notice tone="amber">
+            Đã chốt lịch chạy hôm nay — không thể tự trả chuyến. Nếu gặp sự cố bất khả kháng, vui lòng liên hệ Admin điều phối.
+          </Notice>
+        )}
+      </View>
+    )
+  } else if (t.status === 'ARRIVED_AT_SITE') {
+    actions = (
+      <View className="gap-2">
+        {shortageLocked ? (
+          <Notice tone="amber">Đang chờ Admin xử lý báo thiếu hàng trước khi tiếp tục bốc hàng hoặc xuất phát.</Notice>
+        ) : (
+          <>
+            {canLoad && left > 0 && (
+              <Button title={`Nhận hàng (${t.boxLoaded ?? 0}/${t.boxTotal ?? 0} thùng)`} icon={PackageCheck} onPress={openCrates} />
+            )}
+            {canLoad && left === 0 && (
+              <>
+                {(t.boxTotal ?? 0) > 0 && (
+                  <Pressable accessibilityRole="button" onPress={openCrates} className="py-1">
+                    <AppText weight="bold" className="text-xs text-leaf-700 underline">
+                      Đã nhận đủ {t.boxTotal} thùng · Xem lại hàng
+                    </AppText>
+                  </Pressable>
+                )}
+                <PhotoConfirm
+                  key={`start-${t.tripId}`}
+                  subtitle="Chụp thùng hàng đã bốc lên xe"
+                  captureLabel="Chụp ảnh hàng trên xe"
+                  confirmLabel="Chạy ra hub"
+                  busy={start.isPending}
+                  onConfirm={(photoUrl) =>
+                    start.mutate(
+                      {
+                        id: t.tripId,
+                        photoUrl,
+                        latitude: actionCoords?.latitude,
+                        longitude: actionCoords?.longitude,
+                      },
+                      {
+                        onSuccess: () => showToast('Đã ghi nhận lấy hàng, chúc bạn chạy an toàn.'),
+                        onError: (e) => handleTripError(e, 'Thao tác chưa thành công.'),
+                      },
+                    )
+                  }
+                />
+              </>
+            )}
+          </>
+        )}
       </View>
     )
   } else if (t.status === 'IN_TRANSIT') {
     actions = (
       <Notice>
-        Đã giao {t.stops.filter((s) => s.arrivedAt).length}/{t.stops.length} hub. Admin tại Hub duyệt nhận đủ hàng hệ thống sẽ tự động giải ngân cước vào ví của bạn.
+        Đã giao {t.stops.filter((s) => s.arrivedAt).length}/{t.stops.length} hub. Sau khi hoàn tất giao các Hub, tiền cước sẽ tự cộng vào ví khi Hub kiểm nhận đủ hàng.
       </Notice>
     )
+  } else if (t.status === 'DELIVERED') {
+    actions = (
+      <Notice tone="leaf">
+        {t.paidAt
+          ? `Chuyến xe đã hoàn tất và đã cộng ${formatVnd(t.netAmount)} tiền cước vào ví.`
+          : 'Đã giao đủ hàng tới tất cả Hub. Bạn đã rảnh nhận đơn khác; tiền cước sẽ tự cộng vào ví sau khi Hub kiểm nhận xong.'}
+      </Notice>
+    )
+  } else if (t.status === 'CANCELLED') {
+    actions = <Notice>Chuyến xe đã bị huỷ.</Notice>
   }
 
   return (
@@ -267,9 +429,10 @@ export function HubTripCard({ t }: { t: HubTrip }) {
               title={s.hubName || 'Hub'}
               address={s.hubAddress}
               href={directionsUrl(s.hubLatitude, s.hubLongitude, s.hubAddress)}
+              phone={s.hubManagerPhone || s.hubPhone}
               last={i === t.stops.length - 1}
               footer={(() => {
-                const prevPending = t.stops.slice(0, i).find((prev) => !prev.arrivedAt || !prev.confirmed)
+                const prevPending = t.stops.slice(0, i).find((prev) => !prev.arrivedAt)
                 if (s.arrivedAt) {
                   return (
                     <View className="flex-row items-center gap-2">
@@ -281,7 +444,7 @@ export function HubTripCard({ t }: { t: HubTrip }) {
                       <AppText weight="bold" className={`flex-1 text-xs ${s.confirmed ? 'text-leaf-700' : 'text-amber-700'}`}>
                         {s.confirmed
                           ? `✓ Đã giao ${fmtDateTime(s.arrivedAt)} · Admin hub đã xác nhận xong`
-                          : `⏳ Đã giao ${fmtDateTime(s.arrivedAt)} · Chờ admin hub xác nhận hàng xong`}
+                          : `⏳ Đã giao ${fmtDateTime(s.arrivedAt)} · Chờ admin hub kiểm nhận (bạn có thể chạy tiếp)`}
                       </AppText>
                     </View>
                   )
@@ -290,20 +453,40 @@ export function HubTripCard({ t }: { t: HubTrip }) {
                   if (prevPending) {
                     return (
                       <Notice tone="amber">
-                        Chờ admin xác nhận hàng xong ở {prevPending.hubName || 'hub trước'} mới được giao tới hub này.
+                        Cần hoàn tất giao hàng ở {prevPending.hubName || 'hub trước'} trước mới giao tới hub này.
                       </Notice>
                     )
                   }
                   return (
                     <PhotoConfirm
+                      key={`arrive-stop-${t.tripId}-${s.hubId}`}
                       subtitle={`Chụp thùng hàng tại ${s.hubName || 'hub'}`}
                       captureLabel="Chụp ảnh hàng tại hub"
                       confirmLabel={`Đã giao tới ${s.hubName || 'hub'}`}
                       busy={arrive.isPending && arrive.variables?.hubId === s.hubId}
                       onConfirm={(photoUrl) =>
                         arrive.mutate(
-                          { id: t.tripId, hubId: s.hubId as number, photoUrl },
-                          { onSuccess: () => showToast(`Đã ghi nhận giao tới ${s.hubName || 'hub'}.`), onError: (e) => showToast(getErrorMessage(e, 'Thao tác chưa thành công.')) },
+                          {
+                            id: t.tripId,
+                            hubId: s.hubId as number,
+                            photoUrl,
+                            latitude: actionCoords?.latitude,
+                            longitude: actionCoords?.longitude,
+                          },
+                          {
+                            onSuccess: (updated) => {
+                              if (updated?.status === 'DELIVERED' || updated?.status === 'CANCELLED') {
+                                if (fakeScope?.kind === 'trip' && fakeScope.id === t.tripId) clearFakeGps()
+                              }
+                              if (updated?.status === 'DELIVERED') {
+                                setCompletedInfo({ tripNo: updated.tripNo, stopCount: updated.stops.length })
+                                showToast(`Hoàn tất giao Xe ${updated.tripNo} tới tất cả Hub!`)
+                              } else {
+                                showToast(`Đã ghi nhận giao tới ${s.hubName || 'hub'}.`)
+                              }
+                            },
+                            onError: (e) => handleTripError(e, 'Thao tác chưa thành công.'),
+                          },
                         )
                       }
                     />
@@ -316,7 +499,7 @@ export function HubTripCard({ t }: { t: HubTrip }) {
         </View>
 
         {!t.confirmed && t.status === 'OPEN' && <Notice>Kế hoạch dự kiến, chốt sau khi cân hàng.</Notice>}
-        {t.status === 'ACCEPTED' && t.shortageReportedAt && (
+        {t.status === 'ARRIVED_AT_SITE' && t.shortageReportedAt && (
           <View className="flex-row items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3">
             {!!t.shortagePhotoUrl && (
               <View className="h-12 w-12 overflow-hidden rounded-lg border border-amber-300">
@@ -331,19 +514,37 @@ export function HubTripCard({ t }: { t: HubTrip }) {
             </View>
           </View>
         )}
-        {t.status === 'ACCEPTED' && !t.shortageReportedAt && t.shortageResolution === 'PARTIAL_DEPARTED' && (
+        {t.status === 'ARRIVED_AT_SITE' && !t.shortageReportedAt && t.shortageResolution === 'PARTIAL_DEPARTED' && (
           <Notice>Admin đã chốt chạy theo số thùng thực nhận. Hãy chụp ảnh và bấm Chạy ra hub.</Notice>
         )}
-        {t.status === 'ACCEPTED' && !t.shortageReportedAt && t.shortageResolution === 'RESTOCKED' && (
+        {t.status === 'ARRIVED_AT_SITE' && !t.shortageReportedAt && t.shortageResolution === 'RESTOCKED' && (
           <Notice>Điểm tập kết đã bù đủ hàng. Hãy kiểm tra, chọn đủ thùng rồi bấm Chạy ra hub.</Notice>
         )}
-        {t.status !== 'DELIVERED' && (
-          <Button
-            title="Xem bản đồ tuyến"
-            variant="outline"
-            icon={Map}
-            onPress={() => router.push({ pathname: '/shipper/campaign-map' as any, params: { mode: 'trip', tripId: String(t.tripId) } })}
-          />
+        {t.status !== 'DELIVERED' && t.status !== 'CANCELLED' && (
+          <View className="gap-2">
+            {isFakeForThisTrip && (
+              <View className="flex-row items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                <AppText weight="bold" className="text-[11px] text-amber-900">
+                  ⚡ Đang dùng GPS giả lập trên bản đồ tuyến
+                </AppText>
+                <Pressable
+                  onPress={() => {
+                    clearFakeGps()
+                  }}
+                >
+                  <AppText weight="extrabold" className="text-[11px] text-rose-700 underline">
+                    Tắt GPS giả
+                  </AppText>
+                </Pressable>
+              </View>
+            )}
+            <Button
+              title="Xem bản đồ tuyến"
+              variant="outline"
+              icon={Map}
+              onPress={() => router.push({ pathname: '/shipper/campaign-map' as any, params: { mode: 'trip', tripId: String(t.tripId) } })}
+            />
+          </View>
         )}
         {actions}
       </View>
@@ -406,18 +607,61 @@ export function HubTripCard({ t }: { t: HubTrip }) {
           )
         }}
       />
+
+      <ConfirmDialog
+        visible={releaseConfirmOpen}
+        title="Trả lịch chuyến xe?"
+        message="Chuyến xe sẽ được mở lại để tài xế khác nhận thay. Bạn chắc chắn muốn trả lịch chuyến này?"
+        confirmLabel="Trả lịch chuyến"
+        destructive
+        loading={pending === 'release'}
+        onConfirm={() => {
+          setReleaseConfirmOpen(false)
+          void run('release', 'Đã trả lịch chuyến, tài xế khác có thể nhận.')
+        }}
+        onCancel={() => setReleaseConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        visible={geoPrompt != null}
+        hideCancel={t.status === 'DELIVERED' || t.status === 'CANCELLED'}
+        title={geoPrompt?.title ?? ''}
+        message={geoPrompt?.message}
+        confirmLabel="Mở bản đồ tuyến"
+        cancelLabel="Đóng"
+        onConfirm={() => {
+          setGeoPrompt(null)
+          router.push({ pathname: '/shipper/campaign-map' as any, params: { mode: 'trip', tripId: String(t.tripId) } })
+        }}
+        onCancel={() => setGeoPrompt(null)}
+      />
+
+      <ConfirmDialog
+        visible={completedInfo != null}
+        hideCancel
+        title={completedInfo ? `Hoàn tất giao Xe ${completedInfo.tripNo}!` : ''}
+        message={
+          completedInfo
+            ? `Bạn đã giao đủ hàng tới tất cả ${completedInfo.stopCount} Hub. Bạn đã có thể nhận đơn khác ngay; tiền cước sẽ tự động cộng vào ví sau khi Hub kiểm nhận xong.`
+            : ''
+        }
+        confirmLabel="Đã hiểu"
+        onConfirm={() => setCompletedInfo(null)}
+        onCancel={() => setCompletedInfo(null)}
+      />
     </View>
   )
 }
 
 /** Một điểm trên lộ trình, nối với điểm kế tiếp bằng đường kẻ dọc */
-function Stop({ mark, markCls, kicker, title, address, href, last, footer }: {
+function Stop({ mark, markCls, kicker, title, address, href, phone, last, footer }: {
   mark: ReactNode
   markCls: string
   kicker: string
   title: string
   address?: string | null
   href: string | null
+  phone?: string | null
   last: boolean
   footer?: ReactNode
 }) {
@@ -437,10 +681,29 @@ function Stop({ mark, markCls, kicker, title, address, href, last, footer }: {
         {!!address && <AppText className="text-[11px] text-ink-muted">{address}</AppText>}
         {footer && <View className="mt-2">{footer}</View>}
       </View>
-      {href && (
-        <Pressable accessibilityRole="link" accessibilityLabel={`Chỉ đường tới ${title}`} onPress={() => void Linking.openURL(href)} className="h-9 w-9 items-center justify-center rounded-xl border border-line active:bg-paper">
-          <Navigation size={15} color={colors.ink} />
-        </Pressable>
+      {(phone || href) && (
+        <View className="flex-row gap-1.5">
+          {!!phone && (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`Gọi ${title}`}
+              onPress={() => void safeCallPhone(phone)}
+              className="h-9 w-9 items-center justify-center rounded-xl border border-line active:bg-paper"
+            >
+              <Phone size={15} color={colors.leaf700} />
+            </Pressable>
+          )}
+          {!!href && (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`Chỉ đường tới ${title}`}
+              onPress={() => void safeOpenUrl(href)}
+              className="h-9 w-9 items-center justify-center rounded-xl border border-line active:bg-paper"
+            >
+              <Navigation size={15} color={colors.ink} />
+            </Pressable>
+          )}
+        </View>
       )}
     </View>
   )

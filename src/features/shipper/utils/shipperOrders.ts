@@ -120,15 +120,16 @@ export function shipperErrorMessage(err: unknown, fallback: string): string {
     case 7010:
       return 'Ghi rõ lý do giao thất bại nhé.'
     case 7011: {
-      const r = (data.result ?? {}) as { currentDistanceMeters?: number; allowedRadiusMeters?: number }
+      const r = (data.result ?? {}) as { currentDistanceMeters?: number; allowedRadiusMeters?: number; destinationAddress?: string }
       if (r.currentDistanceMeters != null) {
         const distStr =
           r.currentDistanceMeters >= 1000
             ? `${(r.currentDistanceMeters / 1000).toFixed(1)} km`
             : `${r.currentDistanceMeters} m`
-        return `Bạn đang cách điểm giao hàng ~${distStr} (ngoài bán kính cho phép ${r.allowedRadiusMeters ?? 500}m). Vui lòng đến gần vị trí người nhận để xác nhận.`
+        const where = r.destinationAddress ? `${r.destinationAddress}` : 'điểm yêu cầu'
+        return `Bạn đang cách ${where} ~${distStr} (ngoài bán kính cho phép ${r.allowedRadiusMeters ?? 500}m). Vui lòng đến gần hơn để xác nhận.`
       }
-      return 'Bạn đang ở quá xa địa chỉ giao hàng. Vui lòng đến gần vị trí người nhận để xác nhận.'
+      return 'Bạn đang ở ngoài bán kính 500m cho phép. Vui lòng đến gần hơn để xác nhận.'
     }
     case 7012:
       return 'Không xác định được vị trí GPS của bạn. Vui lòng bật định vị trên điện thoại.'

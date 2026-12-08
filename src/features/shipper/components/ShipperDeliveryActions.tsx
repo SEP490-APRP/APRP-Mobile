@@ -71,8 +71,8 @@ export function ShipperDeliveryActions({
   const run = (proof?: DeliveryProof) => {
     if (!ask) return
     const action = ask
-    const { fakeGpsActive, fakeCoords } = useBroadcastState.getState()
-    const actionCoords = fakeGpsActive && fakeCoords ? fakeCoords : gps.position
+    const { fakeScope, fakeCoords } = useBroadcastState.getState()
+    const actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
     act.mutate(
       {
         orderId: id,
