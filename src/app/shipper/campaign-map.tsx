@@ -226,7 +226,7 @@ export default function ShipperCampaignMapScreen() {
             label: s.hubName || `Hub #${idx + 1}`,
             lat: Number(s.hubLatitude),
             lng: Number(s.hubLongitude),
-            done: Boolean(s.arrivedAt),
+            done: Boolean(s.arrivedAt && s.confirmed),
             active: false,
           },
           subtitle: `${formatKg(s.kg)}${s.orderCount ? ` · ${s.orderCount} đơn` : ''}${s.hubAddress ? ` · ${s.hubAddress}` : ''}`,
@@ -341,7 +341,7 @@ export default function ShipperCampaignMapScreen() {
     if (!target || target.meta.kind !== 'TRIP_HUB') return false
     const tr = target.meta.trip
     if (tr.status !== 'IN_TRANSIT') return true
-    return tr.stops.slice(0, target.meta.index).some((prev) => !prev.arrivedAt)
+    return tr.stops.slice(0, target.meta.index).some((prev) => !prev.arrivedAt || !prev.confirmed)
   }
 
   const onMapEvent = (e: CampaignMapEvent) => {
@@ -351,7 +351,7 @@ export default function ShipperCampaignMapScreen() {
       const targetIdx = e.stopId ? richStops.findIndex((s) => s.point.id === e.stopId) : e.index
       if (targetIdx < 0) return
       if (isStopLockedAt(targetIdx)) {
-        showToast('Chặng này đang bị khoá — cần hoàn tất giao chặng trước đó trước.')
+        showToast('Chặng này đang bị khoá — cần Admin hub trước xác nhận nhận hàng xong mới được di chuyển tiếp.')
         return
       }
       setActiveIndex(targetIdx)
@@ -1132,7 +1132,7 @@ function TripHubStopActions({
         <AppText weight="bold" className={`flex-1 text-xs ${stop.confirmed ? 'text-leaf-700' : 'text-amber-700'}`}>
           {stop.confirmed
             ? `✓ Đã giao tới ${stop.hubName || 'hub'} lúc ${fmtDateTime(stop.arrivedAt)} · Admin đã xác nhận xong`
-            : `⏳ Đã giao tới ${stop.hubName || 'hub'} lúc ${fmtDateTime(stop.arrivedAt)} · Chờ admin kiểm nhận (bạn có thể đi tiếp)`}
+            : `⏳ Đã giao tới ${stop.hubName || 'hub'} lúc ${fmtDateTime(stop.arrivedAt)} · Đang chờ admin kiểm nhận hàng xong mới được đi tiếp`}
         </AppText>
       </View>
     )
@@ -1140,9 +1140,15 @@ function TripHubStopActions({
   if (trip.status !== 'IN_TRANSIT' || stop.hubId == null) {
     return <Notice>Chưa tới chặng giao hub (cần lấy hàng & bấm Chạy ra hub tại điểm tập kết trước).</Notice>
   }
-  const prevPending = trip.stops.slice(0, stopIndex).find((prev) => !prev.arrivedAt)
+  const prevPending = trip.stops.slice(0, stopIndex).find((prev) => !prev.arrivedAt || !prev.confirmed)
   if (prevPending) {
-    return <Notice>Cần hoàn tất giao hàng tại {prevPending.hubName || 'hub trước'} mới được giao tới hub này.</Notice>
+    return (
+      <Notice>
+        {!prevPending.arrivedAt
+          ? `Cần hoàn tất giao hàng tại ${prevPending.hubName || 'hub trước'} mới được giao tới hub này.`
+          : `Đang chờ Admin ${prevPending.hubName || 'hub trước'} xác nhận nhận hàng xong mới được di chuyển tiếp.`}
+      </Notice>
+    )
   }
   return (
     <View className="gap-2">
