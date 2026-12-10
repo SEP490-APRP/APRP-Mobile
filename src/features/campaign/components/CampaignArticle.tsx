@@ -275,6 +275,15 @@ function ShippingRules({ c }: { c: CampaignResponse }) {
             CapNong báo khi bắt đầu nhận hàng và khi đơn đóng gói xong.
           </AppText>
         </View>
+        <View className="flex-row gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3">
+          <Truck size={16} color="#b45309" />
+          <AppText className="flex-1 text-xs leading-relaxed text-ink">
+            <AppText weight="bold" className="text-xs">
+              Phụ thu tuyến xa (&gt; 300 km):{' '}
+            </AppText>
+            Miễn phụ phí trong 300 km từ điểm tập kết. Vượt 300 km phụ thu 2đ/kg/km cho phần km vượt (làm tròn 1.000đ, sàn hỗ trợ 50%).
+          </AppText>
+        </View>
       </View>
     </View>
   )
