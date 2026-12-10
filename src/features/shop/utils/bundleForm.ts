@@ -48,7 +48,7 @@ export const COMBO_TYPE_OPTIONS = [
   { value: 'Món Hấp / Luộc', label: 'Món Hấp / Luộc' },
   { value: 'Món Lẩu', label: 'Món Lẩu' },
   { value: 'Món Chay', label: 'Món Chay' },
-  { value: 'Salad Eat Clean', label: 'Salad Eat Clean' },
+  { value: 'Gỏi / Salad', label: 'Gỏi / Salad' },
   { value: 'Nước Ép / Sinh Tố', label: 'Nước Ép / Sinh Tố' },
   { value: 'Tráng Miệng', label: 'Tráng Miệng' },
 ] as const
