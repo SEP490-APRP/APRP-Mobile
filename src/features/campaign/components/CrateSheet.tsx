@@ -49,6 +49,13 @@ export function CrateSheet({
   const [zoomId, setZoomId] = useState<number | null>(null)
   const zoom = boxes.find((b) => b.orderId === zoomId)
   const { done, total } = crateTotals(boxes)
+  const incompleteBoxes = boxes.filter((b) => !isBoxFull(b))
+  const handleSelectAll = () => {
+    if (saving || incompleteBoxes.length === 0) return
+    for (const b of incompleteBoxes) {
+      onSet(b, crateNumbers(b.crates))
+    }
+  }
   const filters: { id: CrateFilter; label: string }[] = [
     { id: 'all', label: 'Tất cả' },
     { id: 'left', label: 'Chưa đủ' },
@@ -188,11 +195,29 @@ export function CrateSheet({
               {error}
             </AppText>
           )}
-          <View className="flex-row items-center gap-2">
-            <AppText weight="extrabold" className="text-sm">
-              Đã {word} {done}/{total} thùng
-            </AppText>
-            {saving && <ActivityIndicator size="small" color={colors.leaf700} />}
+          <View className="flex-row items-center justify-between gap-2">
+            <View className="flex-row items-center gap-2">
+              <AppText weight="extrabold" className="text-sm">
+                Đã {word} {done}/{total} thùng
+              </AppText>
+              {saving && <ActivityIndicator size="small" color={colors.leaf700} />}
+            </View>
+            {incompleteBoxes.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={saving}
+                onPress={handleSelectAll}
+                className={cn(
+                  'flex-row items-center gap-1 rounded-xl border border-leaf-700 bg-leaf-50 px-3 py-1.5',
+                  saving && 'opacity-50',
+                )}
+              >
+                <Check size={14} color={colors.leaf700} />
+                <AppText weight="extrabold" className="text-xs text-leaf-800">
+                  {word === 'nhận' ? 'Nhận' : 'Lấy'} tất cả ({incompleteBoxes.length})
+                </AppText>
+              </Pressable>
+            )}
           </View>
           <View className="h-2 overflow-hidden rounded-full bg-line">
             <View className="h-2 rounded-full bg-leaf-700" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
