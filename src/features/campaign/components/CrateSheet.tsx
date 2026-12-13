@@ -24,6 +24,7 @@ export function CrateSheet({
   line,
   saving = false,
   error,
+  errorAction,
   onSet,
   onClose,
   action,
@@ -38,6 +39,7 @@ export function CrateSheet({
   saving?: boolean
   /** Lỗi hiện ngay trong màn này (toast bị màn che) */
   error?: string | null
+  errorAction?: ReactNode
   onSet: (b: HubTripBox, loaded: number[]) => void
   onClose: () => void
   /** Nút việc tiếp theo ở chân màn */
@@ -191,9 +193,12 @@ export function CrateSheet({
 
         <View className="gap-2 border-t border-line bg-white px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 8) + 6 }}>
           {!!error && (
-            <AppText accessibilityRole="alert" weight="bold" className="text-xs text-sale">
-              {error}
-            </AppText>
+            <View className="gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2">
+              <AppText accessibilityRole="alert" weight="bold" className="text-xs text-sale">
+                {error}
+              </AppText>
+              {errorAction}
+            </View>
           )}
           <View className="flex-row items-center justify-between gap-2">
             <View className="flex-row items-center gap-2">

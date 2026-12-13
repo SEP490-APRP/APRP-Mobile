@@ -149,7 +149,16 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
           Bạn không nhận · Xe {t.tripNo} · {formatKg(t.totalKg)} · {formatVnd(t.netAmount)}
         </AppText>
         <AppText className="text-xs text-ink-subtle">{t.stops.map((s) => s.hubName).join(', ')}</AppText>
-        <Button title={tripBusyReason ? 'Đang bận nhiệm vụ khác' : 'Nhận lại'} variant="ghost" icon={CheckCircle2} disabled={Boolean(tripBusyReason)} loading={pending === 'accept'} onPress={accept} />
+        <Button
+          title={tripBusyReason ? 'Đang bận nhiệm vụ khác' : 'Nhận lại'}
+          variant="outline"
+          icon={CheckCircle2}
+          className="min-h-[46px]"
+          textClassName="text-sm"
+          disabled={Boolean(tripBusyReason)}
+          loading={pending === 'accept'}
+          onPress={accept}
+        />
       </View>
     )
   }
@@ -181,7 +190,7 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
               lines={1}
               loading={pending === 'decline'}
               onPress={() => void run('decline', 'Đã bỏ qua chuyến này. Bạn vẫn nhận lại được nếu chưa ai nhận.')}
-              className="min-h-[46px] border-line bg-white px-3 active:bg-paper"
+              className="min-h-[46px] border-line-strong bg-white px-3 active:bg-paper"
               textClassName="text-sm text-ink-muted"
             />
           </View>

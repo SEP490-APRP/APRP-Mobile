@@ -55,27 +55,30 @@ export function useCurrentPosition(watch = true) {
 
   useEffect(() => {
     let cancelled = false
-    void refresh()
-
-    if (watch) {
-      void (async () => {
-        const perm = await Location.getForegroundPermissionsAsync().catch(() => null)
-        if (cancelled || perm?.status !== 'granted') return
-        watchSubRef.current = await Location.watchPositionAsync(
-          {
-            accuracy: Location.Accuracy.Balanced,
-            timeInterval: 10000,
-            distanceInterval: 100,
-          },
-          (pos) => {
-            if (!cancelled && pos?.coords) {
-              setPosition({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })
-              setState('granted')
-            }
-          },
-        ).catch(() => null)
-      })()
-    }
+    void (async () => {
+      await refresh()
+      if (cancelled || !watch) return
+      const perm = await Location.getForegroundPermissionsAsync().catch(() => null)
+      if (cancelled || perm?.status !== 'granted') return
+      const sub = await Location.watchPositionAsync(
+        {
+          accuracy: Location.Accuracy.High,
+          timeInterval: 5000,
+          distanceInterval: 15,
+        },
+        (pos) => {
+          if (!cancelled && pos?.coords) {
+            setPosition({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })
+            setState('granted')
+          }
+        },
+      ).catch(() => null)
+      if (cancelled) {
+        sub?.remove()
+        return
+      }
+      watchSubRef.current = sub
+    })()
 
     return () => {
       cancelled = true

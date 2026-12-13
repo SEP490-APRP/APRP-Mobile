@@ -3,13 +3,14 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Toast } from '@/components/ui'
 import { ChatbotFab, useChatbotSession } from '@/features/chatbot'
-import { useMyHubTrips } from '@/features/campaign'
+import { useMyHubTrips, useMyShipperPreOrders } from '@/features/campaign'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import {
   isExecutingHubTrip,
   useActiveOrders,
   useBroadcastHubTripLocation,
   useBroadcastLocation,
+  useBroadcastPreOrderLocation,
   useShipperHeartbeat,
   useShipperOffers,
 } from '@/features/shipper'
@@ -23,6 +24,9 @@ export default function ShipperLayout() {
   // Đang giữ chuyến xe tải thực thi -> phát GPS chuyến xe tới Admin
   const activeTrip = (useMyHubTrips().data ?? []).find(isExecutingHubTrip)
   useBroadcastHubTripLocation(activeTrip?.tripId, activeTrip?.status)
+  // Đang giữ/giao đơn chiến dịch từ Hub -> phát GPS tới Buyer & giữ heartbeat Geofence
+  const myPreOrders = useMyShipperPreOrders().data ?? []
+  useBroadcastPreOrderLocation(myPreOrders)
   // Đang nhận đơn: báo BE còn hoạt động mỗi 60s, và nghe đơn mới / đơn đã có người nhận qua STOMP
   useShipperHeartbeat()
   useShipperOffers()

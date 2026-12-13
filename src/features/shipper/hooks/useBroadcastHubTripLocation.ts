@@ -47,6 +47,7 @@ export function useBroadcastHubTripLocation(tripId: number | undefined, _tripSta
     let cancelled = false
     let watch: Location.LocationSubscription | null = null
     let timer: ReturnType<typeof setInterval> | null = null
+    let gpsFailed = false
     setHubTripState('connecting')
 
     const client = new Client({
@@ -55,9 +56,6 @@ export function useBroadcastHubTripLocation(tripId: number | undefined, _tripSta
       reconnectDelay: 3000,
       forceBinaryWSFrames: true,
       appendMissingNULLonIncoming: true,
-      onConnect: () =>
-        !cancelled &&
-        setHubTripState(useBroadcastState.getState().hubTripState === 'no-permission' ? 'no-permission' : 'live'),
       onWebSocketClose: () =>
         !cancelled && useBroadcastState.getState().hubTripState === 'live' && setHubTripState('connecting'),
       onStompError: () => !cancelled && setHubTripState('error'),
@@ -72,48 +70,63 @@ export function useBroadcastHubTripLocation(tripId: number | undefined, _tripSta
       })
     }
 
+    const pushTick = () => {
+      const { fakeScope, fakeCoords } = useBroadcastState.getState()
+      if (fakeScope?.kind === 'trip' && fakeScope.id === tripId && fakeCoords) {
+        // Giữ heartbeat vị trí giả lập khi tài xế quay về màn HubTripCard để bản đồ Admin không bị ngắt quãng
+        send({ ...fakeCoords, isFake: true, gpsOff: false })
+        return
+      }
+      if (last.current) {
+        send({ ...last.current, gpsOff: false })
+      } else if (gpsFailed) {
+        send({ gpsOff: true })
+      }
+    }
+
+    client.onConnect = () => {
+      if (cancelled) return
+      const { fakeScope, fakeCoords } = useBroadcastState.getState()
+      const hasFake = fakeScope?.kind === 'trip' && fakeScope.id === tripId && Boolean(fakeCoords)
+      setHubTripState(gpsFailed && !last.current && !hasFake ? 'no-permission' : 'live')
+      pushTick()
+    }
+    client.activate()
+    timer = setInterval(pushTick, SEND_MS)
+
     ;(async () => {
       const perm = await Location.requestForegroundPermissionsAsync().catch(() => null)
       if (cancelled) return
       if (perm?.status !== 'granted') {
-        setHubTripState('no-permission')
-        client.onConnect = () => {
-          const { fakeScope, fakeCoords } = useBroadcastState.getState()
-          if (fakeScope?.kind === 'trip' && fakeScope.id === tripId && fakeCoords) {
-            send({ ...fakeCoords, isFake: true, gpsOff: false })
-          } else {
-            send({ gpsOff: true })
-          }
-        }
-        client.activate()
-        timer = setInterval(() => {
-          const { fakeScope, fakeCoords } = useBroadcastState.getState()
-          if (fakeScope?.kind === 'trip' && fakeScope.id === tripId && fakeCoords) {
-            send({ ...fakeCoords, isFake: true, gpsOff: false })
-          }
-        }, SEND_MS)
+        gpsFailed = true
+        const { fakeScope, fakeCoords } = useBroadcastState.getState()
+        const hasFake = fakeScope?.kind === 'trip' && fakeScope.id === tripId && Boolean(fakeCoords)
+        if (!hasFake) setHubTripState('no-permission')
+        pushTick()
         return
       }
 
-      // Seed vị trí ban đầu để tài xế đứng yên vẫn có tọa độ gửi ngay
-      const initial =
-        (await Location.getLastKnownPositionAsync().catch(() => null)) ??
-        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null))
+      const cached = await Location.getLastKnownPositionAsync().catch(() => null)
       if (cancelled) return
-      if (initial) {
-        last.current = { latitude: initial.coords.latitude, longitude: initial.coords.longitude }
+      if (cached && !last.current) {
+        last.current = { latitude: cached.coords.latitude, longitude: cached.coords.longitude }
+        pushTick()
       }
 
-      let gpsFailed = false
-      client.onConnect = () => {
-        if (cancelled) return
-        setHubTripState(gpsFailed && !last.current ? 'no-permission' : 'live')
-        if (gpsFailed && !last.current) {
-          send({ gpsOff: true })
-        }
+      // Seed vị trí ban đầu kèm timeout 4s để không treo WebView/Chrome khi GPS chậm
+      const initial = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+      ]).catch(() => null)
+      if (cancelled) return
+      if (initial) {
+        gpsFailed = false
+        last.current = { latitude: initial.coords.latitude, longitude: initial.coords.longitude }
+        if (client.connected) setHubTripState('live')
+        pushTick()
       }
-      client.activate()
-      watch = await Location.watchPositionAsync(
+
+      const sub = await Location.watchPositionAsync(
         { accuracy: Location.Accuracy.High, timeInterval: SEND_MS, distanceInterval: 10 },
         (pos) => {
           gpsFailed = false
@@ -121,22 +134,15 @@ export function useBroadcastHubTripLocation(tripId: number | undefined, _tripSta
         },
       ).catch(() => {
         gpsFailed = true
-        if (!last.current) send({ gpsOff: true })
+        const { fakeScope } = useBroadcastState.getState()
+        if (!last.current && fakeScope?.kind !== 'trip') send({ gpsOff: true })
         return null
       })
       if (cancelled) {
-        watch?.remove()
+        sub?.remove()
         return
       }
-      timer = setInterval(() => {
-        const { fakeScope, fakeCoords } = useBroadcastState.getState()
-        if (fakeScope?.kind === 'trip' && fakeScope.id === tripId && fakeCoords) {
-          // Giữ heartbeat vị trí giả lập khi tài xế quay về màn HubTripCard để bản đồ Admin không bị ngắt quãng
-          send({ ...fakeCoords, isFake: true, gpsOff: false })
-          return
-        }
-        if (last.current) send({ ...last.current, gpsOff: false })
-      }, SEND_MS)
+      watch = sub
     })()
 
     return () => {

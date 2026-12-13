@@ -1,4 +1,4 @@
-import { Camera, CheckCircle2, Clock, MapPin, Navigation, Phone, Warehouse, XCircle } from 'lucide-react-native'
+import { Camera, CheckCircle2, Clock, Map as MapIcon, MapPin, Navigation, Phone, Warehouse, XCircle } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
@@ -25,9 +25,18 @@ const shipperEarn = (o: PreOrderResponse) =>
   o.shipperEarnEstimate != null ? Math.round(Number(o.shipperEarnEstimate)) : Math.round(Number(o.shippingBaseFee ?? o.shippingFee ?? 0) * (1 - SHIPPER_FEE_RATE))
 
 /** Thẻ đơn chiến dịch cho tài xế (OrderCard trong ShipperCampaignOrders bản web) */
-export function ShipperPreOrderCard({ o, action, hideHub = false }: { o: PreOrderResponse; action: ReactNode; hideHub?: boolean }) {
+export function ShipperPreOrderCard({
+  o,
+  action,
+  hideHub = false,
+  onOpenMap,
+}: {
+  o: PreOrderResponse
+  action: ReactNode
+  hideHub?: boolean
+  onOpenMap?: () => void
+}) {
   const p = PRIORITY[(o.priorityLevel ?? 'NORMAL') as PriorityLevel]
-  const dir = directionsUrl(o.shippingLatitude, o.shippingLongitude, o.shippingAddress)
   return (
     <View className={cn('gap-3 rounded-panel border bg-white p-4', o.priorityLevel === 'URGENT' ? 'border-rose-200' : 'border-line')}>
       <View className="flex-row items-start justify-between gap-3">
@@ -87,10 +96,23 @@ export function ShipperPreOrderCard({ o, action, hideHub = false }: { o: PreOrde
           </AppText>
         )}
       </View>
-      <View className="flex-row flex-wrap gap-2">
-        {!!o.recipientPhone && <SmallLink icon={Phone} label="Gọi" url={`tel:${o.recipientPhone}`} />}
-        {dir && <SmallLink icon={Navigation} label="Đường tới khách" url={dir} />}
-      </View>
+      {(onOpenMap || !!o.recipientPhone) && (
+        <View className="flex-row gap-2">
+          {onOpenMap && (
+            <Pressable
+              onPress={onOpenMap}
+              accessibilityRole="button"
+              className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 px-3 active:bg-leaf-100"
+            >
+              <MapIcon size={15} color={colors.leaf700} />
+              <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
+                Bản đồ
+              </AppText>
+            </Pressable>
+          )}
+          {!!o.recipientPhone && <SmallLink icon={Phone} label="Gọi" url={`tel:${o.recipientPhone}`} />}
+        </View>
+      )}
       {action}
     </View>
   )
@@ -112,12 +134,16 @@ function HubPickup({ o }: { o: PreOrderResponse }) {
       {(!!o.hubOpenHours || !!o.hubPhone) && (
         <AppText className="text-xs text-ink-subtle">{[o.hubOpenHours, o.hubPhone].filter(Boolean).join(' · ')}</AppText>
       )}
-      {!pickedUp && (
-        <View className="flex-row flex-wrap gap-2">
+      {!pickedUp && (url || !!o.hubPhone) && (
+        <View className="flex-row gap-2">
           {url && (
-            <Pressable onPress={() => void Linking.openURL(url)} className="flex-row items-center gap-1 rounded-xl bg-leaf-700 px-3 py-2 active:opacity-80">
-              <Navigation size={13} color={colors.white} />
-              <AppText weight="bold" className="text-xs text-white">
+            <Pressable
+              onPress={() => void Linking.openURL(url)}
+              accessibilityRole="button"
+              className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-leaf-700 px-3 active:opacity-85"
+            >
+              <Navigation size={15} color={colors.white} />
+              <AppText weight="bold" numberOfLines={1} className="text-sm text-white">
                 Đường tới hub
               </AppText>
             </Pressable>
@@ -131,9 +157,13 @@ function HubPickup({ o }: { o: PreOrderResponse }) {
 
 function SmallLink({ icon: Icon, label, url }: { icon: typeof Phone; label: string; url: string }) {
   return (
-    <Pressable onPress={() => void Linking.openURL(url)} className="flex-row items-center gap-1 rounded-xl border border-line px-3 py-2 active:bg-paper">
-      <Icon size={13} color={colors.ink} />
-      <AppText weight="bold" className="text-xs">
+    <Pressable
+      onPress={() => void Linking.openURL(url)}
+      accessibilityRole="button"
+      className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white px-3 active:bg-leaf-50"
+    >
+      <Icon size={15} color={colors.leaf700} />
+      <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
         {label}
       </AppText>
     </Pressable>
@@ -146,11 +176,13 @@ export function DeliveringActions({
   onDeliver,
   onFail,
   busy,
+  distanceMeters,
 }: {
   o: PreOrderResponse
   onDeliver: (pod: string) => void
   onFail: (reason: string) => void
   busy: boolean
+  distanceMeters?: number | null
 }) {
   const pick = usePickProductImage()
   const showToast = useUiStore((s) => s.showToast)
@@ -183,8 +215,27 @@ export function DeliveringActions({
           </Pressable>
         ))}
         <View className="flex-row gap-2">
-          <Button title="Xác nhận thất bại" variant="danger" loading={busy} onPress={() => onFail(reason)} />
-          <Button title="Huỷ" variant="ghost" onPress={() => setFailing(false)} />
+          <View className="flex-[1.5]">
+            <Button
+              title="Xác nhận thất bại"
+              variant="danger"
+              lines={1}
+              className="min-h-[46px] px-3"
+              textClassName="text-sm"
+              loading={busy}
+              onPress={() => onFail(reason)}
+            />
+          </View>
+          <View className="flex-1">
+            <Button
+              title="Huỷ"
+              variant="outline"
+              lines={1}
+              className="min-h-[46px] border-line-strong bg-white px-3 active:bg-paper"
+              textClassName="text-sm text-ink-muted"
+              onPress={() => setFailing(false)}
+            />
+          </View>
         </View>
       </View>
     )
@@ -192,16 +243,36 @@ export function DeliveringActions({
 
   return (
     <View className="gap-2">
-      <View className="flex-row flex-wrap gap-2">
-        <Pressable onPress={() => setSourceOpen(true)} className="flex-row items-center gap-1 rounded-xl border border-line px-3 py-2">
-          {uploading ? <ActivityIndicator size="small" color={colors.leaf700} /> : <Camera size={13} color={colors.ink} />}
-          <AppText weight="bold" className="text-xs">
+      {distanceMeters != null && (
+        <AppText className="text-[11px] font-semibold text-ink-muted">
+          Hiện cách {o.recipientName || 'khách'} ~{distanceMeters}m (yêu cầu ≤ 500m để xác nhận)
+        </AppText>
+      )}
+      <View className="flex-row gap-2">
+        <Pressable
+          onPress={() => setSourceOpen(true)}
+          accessibilityRole="button"
+          className={cn(
+            'h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-3',
+            photo ? 'border-leaf-200 bg-leaf-50 active:bg-leaf-100' : 'border-leaf-700 bg-white active:bg-leaf-50',
+          )}
+        >
+          {uploading ? (
+            <ActivityIndicator size="small" color={colors.leaf700} />
+          ) : (
+            <Camera size={15} color={photo ? colors.leaf800 : colors.leaf700} />
+          )}
+          <AppText weight="bold" numberOfLines={1} className={cn('text-sm', photo ? 'text-leaf-800' : 'text-leaf-700')}>
             {photo ? 'Đã chụp ảnh' : 'Ảnh giao hàng'}
           </AppText>
         </Pressable>
-        <Pressable onPress={() => setFailing(true)} className="flex-row items-center gap-1 rounded-xl border border-rose-200 px-3 py-2">
-          <XCircle size={13} color={colors.sale} />
-          <AppText weight="bold" className="text-xs text-rose-700">
+        <Pressable
+          onPress={() => setFailing(true)}
+          accessibilityRole="button"
+          className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3 active:bg-rose-50"
+        >
+          <XCircle size={15} color={colors.sale} />
+          <AppText weight="bold" numberOfLines={1} className="text-sm text-rose-700">
             Thất bại
           </AppText>
         </Pressable>
@@ -210,6 +281,9 @@ export function DeliveringActions({
       <Button
         title={`Giao xong · đã thu ${formatVnd(o.remainingAmount)}`}
         icon={CheckCircle2}
+        lines={1}
+        className="min-h-[48px]"
+        textClassName="text-sm"
         disabled={!photo || uploading}
         loading={busy}
         onPress={() => photo && onDeliver(photo)}

@@ -250,21 +250,24 @@ export function useShipperPreOrderAction() {
   const accept = useMutation({ mutationFn: (id: number) => shipperPreOrderService.accept(id), onSuccess: refresh })
   const acceptBatch = useMutation({ mutationFn: (ids: number[]) => shipperPreOrderService.acceptBatch(ids), onSettled: refresh })
   const deliver = useMutation({
-    mutationFn: ({ id, pod }: { id: number; pod?: string }) => shipperPreOrderService.deliver(id, pod),
+    mutationFn: ({ id, pod, latitude, longitude }: { id: number; pod?: string; latitude?: number; longitude?: number }) =>
+      shipperPreOrderService.deliver(id, pod, latitude != null && longitude != null ? { latitude, longitude } : undefined),
     onSuccess: refresh,
   })
   const fail = useMutation({
-    mutationFn: ({ id, reason }: { id: number; reason: string }) => shipperPreOrderService.fail(id, reason),
+    mutationFn: ({ id, reason, latitude, longitude }: { id: number; reason: string; latitude?: number; longitude?: number }) =>
+      shipperPreOrderService.fail(id, reason, latitude != null && longitude != null ? { latitude, longitude } : undefined),
     onSuccess: refresh,
   })
   const pickup = useMutation({
-    mutationFn: ({ id, crates }: { id: number; crates: number[] }) => shipperPreOrderService.pickup(id, crates),
+    mutationFn: ({ id, crates, latitude, longitude }: { id: number; crates: number[]; latitude?: number; longitude?: number }) =>
+      shipperPreOrderService.pickup(id, crates, latitude != null && longitude != null ? { latitude, longitude } : undefined),
     onSettled: refresh,
   })
   const release = useMutation({ mutationFn: (id: number) => shipperPreOrderService.release(id), onSettled: refresh })
   const rejectAtHub = useMutation({
-    mutationFn: ({ id, reason, photoUrl }: { id: number; reason: string; photoUrl?: string }) =>
-      shipperPreOrderService.rejectAtHub(id, reason, photoUrl),
+    mutationFn: ({ id, reason, photoUrl, latitude, longitude }: { id: number; reason: string; photoUrl?: string; latitude?: number; longitude?: number }) =>
+      shipperPreOrderService.rejectAtHub(id, reason, photoUrl, latitude != null && longitude != null ? { latitude, longitude } : undefined),
     onSettled: refresh,
   })
   return { accept, acceptBatch, deliver, fail, pickup, release, rejectAtHub }

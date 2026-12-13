@@ -48,9 +48,17 @@ export function PhotoConfirm({
           <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
         </View>
       )}
-      <Button title={photo ? 'Chụp lại' : captureLabel} variant="ghost" icon={Camera} loading={uploading} onPress={() => setOpen(true)} />
+      <Button
+        title={photo ? 'Chụp lại' : captureLabel}
+        variant="outline"
+        icon={Camera}
+        loading={uploading}
+        className={photo ? 'min-h-[46px] rounded-xl border-leaf-200 bg-leaf-50 active:bg-leaf-100' : 'min-h-[46px] rounded-xl border-leaf-700 bg-white active:bg-leaf-50'}
+        textClassName="text-sm"
+        onPress={() => setOpen(true)}
+      />
       {!photo && <AppText className="text-[11px] text-amber-700">Chụp ảnh trước khi bấm {confirmLabel.toLowerCase()}.</AppText>}
-      <Button title={confirmLabel} icon={CheckCircle2} disabled={!photo || uploading} loading={busy} onPress={() => photo && onConfirm(photo)} />
+      <Button title={confirmLabel} icon={CheckCircle2} className="min-h-[48px]" textClassName="text-sm" disabled={!photo || uploading} loading={busy} onPress={() => photo && onConfirm(photo)} />
       <ImageSourceSheet visible={open} title="Ảnh minh chứng" subtitle={subtitle} onClose={() => setOpen(false)} onPick={(s) => void onPick(s)} />
     </View>
   )

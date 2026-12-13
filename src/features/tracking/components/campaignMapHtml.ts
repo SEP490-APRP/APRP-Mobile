@@ -111,7 +111,7 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
 
   function stopIcon(s) {
     var bg = pinColor(s.kind, s.done);
-    var txt = s.done ? '✓' : (s.kind === 'SITE' ? 'K' : String(s.seq));
+    var txt = s.done ? '✓' : (s.kind === 'SITE' ? 'K' : (s.kind === 'HUB' && state && state.mode === 'orders' ? 'H' : String(s.seq)));
     var cls = 'c-pin-wrap' + (s.active ? ' active' : '') + (s.done ? ' done' : '');
     return L.divIcon({
       className: '',
@@ -354,7 +354,12 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
     var pts = validStops.map(function (st) { return [st.lat, st.lng]; });
     if (isValidPt(s.shipper)) pts.push([s.shipper.lat, s.shipper.lng]);
     if (pts.length === 1) map.setView(pts[0], 15);
-    else if (pts.length > 1) map.fitBounds(pts, { paddingTopLeft: [40, 80], paddingBottomRight: [40, 220], maxZoom: 15 });
+    else if (pts.length > 1) {
+      var h = (map.getSize && map.getSize().y) || 320;
+      var padTop = Math.min(72, Math.max(24, Math.round(h * 0.22)));
+      var padBottom = Math.min(56, Math.max(20, Math.round(h * 0.18)));
+      map.fitBounds(pts, { paddingTopLeft: [36, padTop], paddingBottomRight: [36, padBottom], maxZoom: 15 });
+    }
   }
 
   window.__capnongCampaign = function (s) {
@@ -364,7 +369,9 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
     var validStops = s.stops.filter(function (st) {
       return typeof st.lat === 'number' && Number.isFinite(st.lat) && typeof st.lng === 'number' && Number.isFinite(st.lng);
     });
-    var stopsKey = validStops.map(function (st) { return st.id + ':' + st.lat.toFixed(5) + ',' + st.lng.toFixed(5) + ':' + (st.done ? 1 : 0) + ':' + (st.active ? 1 : 0); }).join('|');
+    var stopsKey = validStops.map(function (st) {
+      return st.id + ':' + st.seq + ':' + st.label + ':' + st.lat.toFixed(5) + ',' + st.lng.toFixed(5) + ':' + (st.done ? 1 : 0) + ':' + (st.active ? 1 : 0);
+    }).join('|') + '::' + (s.mode || '');
     if (stopsKey !== lastStopsKey) {
       lastStopsKey = stopsKey;
       stopsLayer.clearLayers();
@@ -375,7 +382,17 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
       });
     }
 
-    var futureStops = dedupPts(validStops.slice(Math.min(s.activeIndex || 0, Math.max(0, validStops.length - 1))));
+    var targetStop = validStops[s.activeIndex] || validStops[0] || null;
+    var activeIdxNum = Math.min(s.activeIndex || 0, Math.max(0, validStops.length - 1));
+    var futureStops;
+    if (s.mode === 'orders') {
+      var afterActive = validStops.slice(activeIdxNum + 1).filter(function (st) { return !st.done; });
+      var beforeActive = validStops.slice(0, activeIdxNum).filter(function (st) { return !st.done; });
+      var seqList = (targetStop && !targetStop.done ? [targetStop] : []).concat(afterActive, beforeActive);
+      futureStops = dedupPts(seqList);
+    } else {
+      futureStops = dedupPts(validStops.slice(activeIdxNum));
+    }
     var fKey = futureStops.map(function (st) { return st.id + ':' + st.lat.toFixed(4) + ',' + st.lng.toFixed(4); }).join('|');
     var nowMs = Date.now();
     if (fKey !== lastFutureKey || (!lastFutureOk && nowMs - lastFutureTryAt > 4000)) {
@@ -400,8 +417,12 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
 
     var demoPts = Array.isArray(s.demoRoute) ? s.demoRoute.filter(isValidPt) : null;
     var hasShipper = isValidPt(s.shipper);
-    var targetStop = validStops[s.activeIndex] || validStops[0] || null;
-    if (demoPts && demoPts.length > 1 && targetStop) {
+    if (targetStop && targetStop.done) {
+      activeKey = '';
+      activeFetched = false;
+      lastActiveOk = false;
+      setActiveRoute([]);
+    } else if (demoPts && demoPts.length > 1 && targetStop) {
       var dk = targetStop.id + ':' + routeKey(demoPts[0], demoPts[demoPts.length - 1]) + ':' + demoPts.length;
       if (dk !== activeKey) {
         activeKey = dk;
