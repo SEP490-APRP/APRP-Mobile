@@ -79,8 +79,11 @@ export const campaignService = {
   ): Promise<ShippingQuote> {
     return unwrap(await axiosInstance.get(`/campaigns/${campaignId}/shipping-quote`, { params }))
   },
-  /** Báo hàng hư: số kg tự cân + ảnh cân / ảnh hàng (không cần hoàn hàng) */
-  async reportDamage(preOrderId: number, body: { claimedKg: number; photoUrls: string[]; reason?: string }): Promise<DamageClaim> {
+  /** Báo hàng hư: số kg tự cân + ảnh/video bằng chứng (không cần hoàn hàng) */
+  async reportDamage(
+    preOrderId: number,
+    body: { claimedKg: number; photoUrls: string[]; videoUrl?: string; reason?: string },
+  ): Promise<DamageClaim> {
     return unwrap(await axiosInstance.post(`/pre-orders/${preOrderId}/damage-claims`, body))
   },
   async myDamageClaims(preOrderId: number): Promise<DamageClaim[]> {
@@ -180,7 +183,17 @@ export const shipperPreOrderService = {
   async deliver(id: number, podImageUrl?: string): Promise<PreOrderResponse> {
     return unwrap(await axiosInstance.put(`/shipper/pre-orders/${id}/deliver`, { podImageUrl }))
   },
-  async fail(id: number, reason: string): Promise<PreOrderResponse> {
-    return unwrap(await axiosInstance.put(`/shipper/pre-orders/${id}/fail`, { reason }))
+  async fail(
+    id: number,
+    reason: string,
+    options?: { podImageUrl?: string; damagedReturn?: boolean },
+  ): Promise<PreOrderResponse> {
+    return unwrap(
+      await axiosInstance.put(`/shipper/pre-orders/${id}/fail`, {
+        reason,
+        podImageUrl: options?.podImageUrl,
+        damagedReturn: options?.damagedReturn,
+      }),
+    )
   },
 }
