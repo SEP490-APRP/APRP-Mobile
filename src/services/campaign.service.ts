@@ -79,8 +79,11 @@ export const campaignService = {
   ): Promise<ShippingQuote> {
     return unwrap(await axiosInstance.get(`/campaigns/${campaignId}/shipping-quote`, { params }))
   },
-  /** Báo hàng hư: số kg tự cân + ảnh cân / ảnh hàng (không cần hoàn hàng) */
-  async reportDamage(preOrderId: number, body: { claimedKg: number; photoUrls: string[]; reason?: string }): Promise<DamageClaim> {
+  /** Báo hàng hư: số kg tự cân + ảnh/video bằng chứng (không cần hoàn hàng) */
+  async reportDamage(
+    preOrderId: number,
+    body: { claimedKg: number; photoUrls: string[]; videoUrl?: string; reason?: string },
+  ): Promise<DamageClaim> {
     return unwrap(await axiosInstance.post(`/pre-orders/${preOrderId}/damage-claims`, body))
   },
   async myDamageClaims(preOrderId: number): Promise<DamageClaim[]> {
@@ -201,11 +204,19 @@ export const shipperPreOrderService = {
       }),
     )
   },
-  async fail(id: number, reason: string, coords?: { latitude: number; longitude: number } | null): Promise<PreOrderResponse> {
+  async fail(
+    id: number,
+    reason: string,
+    options?: { latitude?: number; longitude?: number; podImageUrl?: string; damagedReturn?: boolean } | null,
+  ): Promise<PreOrderResponse> {
     return unwrap(
       await axiosInstance.put(`/shipper/pre-orders/${id}/fail`, {
         reason,
-        ...(coords ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
+        podImageUrl: options?.podImageUrl,
+        damagedReturn: options?.damagedReturn,
+        ...(options?.latitude != null && options?.longitude != null
+          ? { latitude: options.latitude, longitude: options.longitude }
+          : {}),
       }),
     )
   },

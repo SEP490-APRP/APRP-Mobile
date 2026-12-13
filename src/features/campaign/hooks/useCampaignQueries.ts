@@ -255,8 +255,26 @@ export function useShipperPreOrderAction() {
     onSuccess: refresh,
   })
   const fail = useMutation({
-    mutationFn: ({ id, reason, latitude, longitude }: { id: number; reason: string; latitude?: number; longitude?: number }) =>
-      shipperPreOrderService.fail(id, reason, latitude != null && longitude != null ? { latitude, longitude } : undefined),
+    mutationFn: ({
+      id,
+      reason,
+      podImageUrl,
+      damagedReturn,
+      latitude,
+      longitude,
+    }: {
+      id: number
+      reason: string
+      podImageUrl?: string
+      damagedReturn?: boolean
+      latitude?: number
+      longitude?: number
+    }) =>
+      shipperPreOrderService.fail(id, reason, {
+        podImageUrl,
+        damagedReturn,
+        ...(latitude != null && longitude != null ? { latitude, longitude } : {}),
+      }),
     onSuccess: refresh,
   })
   const pickup = useMutation({
