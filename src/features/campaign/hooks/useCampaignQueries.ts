@@ -254,7 +254,8 @@ export function useShipperPreOrderAction() {
     onSuccess: refresh,
   })
   const fail = useMutation({
-    mutationFn: ({ id, reason }: { id: number; reason: string }) => shipperPreOrderService.fail(id, reason),
+    mutationFn: ({ id, reason, podImageUrl, damagedReturn }: { id: number; reason: string; podImageUrl?: string; damagedReturn?: boolean }) =>
+      shipperPreOrderService.fail(id, reason, { podImageUrl, damagedReturn }),
     onSuccess: refresh,
   })
   const pickup = useMutation({
