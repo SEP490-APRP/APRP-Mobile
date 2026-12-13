@@ -26,10 +26,13 @@ export function ConfirmDialog({
   onConfirm: () => void
   onCancel: () => void
 }) {
+  const safeCancel = () => {
+    if (!loading) onCancel()
+  }
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={safeCancel}>
       <View className="flex-1 items-center justify-center bg-black/40 p-6">
-        <Pressable accessibilityLabel="Đóng" className="absolute inset-0" onPress={onCancel} />
+        <Pressable accessibilityLabel="Đóng" disabled={loading} className="absolute inset-0" onPress={safeCancel} />
         <View accessibilityViewIsModal className="w-full max-w-sm gap-2 rounded-panel bg-white p-5">
           <AppText accessibilityRole="header" weight="extrabold" className="text-lg">
             {title}
@@ -40,7 +43,8 @@ export function ConfirmDialog({
               <Button
                 title={cancelLabel}
                 variant="outline"
-                onPress={onCancel}
+                disabled={loading}
+                onPress={safeCancel}
                 className="min-h-[48px] flex-[0.85] px-3"
                 textClassName="text-sm"
               />

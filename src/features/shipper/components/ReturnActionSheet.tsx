@@ -91,24 +91,28 @@ export function ReturnActionSheet({
     uploadError ?? (touched && !photo ? 'Vui lòng chụp hoặc chọn ít nhất 1 ảnh bằng chứng.' : undefined)
 
   const pickImage = async (fromCamera: boolean) => {
-    const perm = fromCamera
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync()
-    if (!perm.granted) {
-      showToast(fromCamera ? 'Cần quyền máy ảnh để chụp ảnh.' : 'Cần quyền thư viện ảnh để chọn ảnh.')
-      return
+    try {
+      const perm = fromCamera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync()
+      if (!perm.granted) {
+        showToast(fromCamera ? 'Cần quyền máy ảnh để chụp ảnh.' : 'Cần quyền thư viện ảnh để chọn ảnh.')
+        return
+      }
+      const res = fromCamera
+        ? await ImagePicker.launchCameraAsync({ quality: 0.7, mediaTypes: ['images'] })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.7, mediaTypes: ['images'] })
+      if (res.canceled || !res.assets?.length) return
+      const asset = res.assets[0]
+      setUploadError(null)
+      setPhoto({
+        uri: asset.uri,
+        name: asset.fileName || `return-${returnId}-${Date.now()}.jpg`,
+        type: asset.mimeType || 'image/jpeg',
+      })
+    } catch {
+      showToast('Không mở được máy ảnh hoặc thư viện ảnh. Vui lòng thử lại.')
     }
-    const res = fromCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.7, mediaTypes: ['images'] })
-      : await ImagePicker.launchImageLibraryAsync({ quality: 0.7, mediaTypes: ['images'] })
-    if (res.canceled || !res.assets?.length) return
-    const asset = res.assets[0]
-    setUploadError(null)
-    setPhoto({
-      uri: asset.uri,
-      name: asset.fileName || `return-${returnId}-${Date.now()}.jpg`,
-      type: asset.mimeType || 'image/jpeg',
-    })
   }
 
   const handleConfirm = async () => {
@@ -150,7 +154,9 @@ export function ReturnActionSheet({
       visible={visible}
       title={title}
       subtitle={subtitle}
-      onClose={onClose}
+      onClose={() => {
+        if (!busy) onClose()
+      }}
       footer={
         <>
           <Button
@@ -218,6 +224,7 @@ export function ReturnActionSheet({
                 <Image source={{ uri: photo.uri }} style={{ width: '100%', height: 144 }} contentFit="cover" />
               </Pressable>
               <Pressable
+                disabled={busy}
                 onPress={() => setPhoto(null)}
                 hitSlop={8}
                 accessibilityLabel="Xoá ảnh bằng chứng"
@@ -232,15 +239,21 @@ export function ReturnActionSheet({
                 title="Chụp ảnh"
                 icon={Camera}
                 variant="outline"
+                lines={1}
+                disabled={busy}
                 onPress={() => void pickImage(true)}
-                className="min-h-[44px] flex-1 bg-white"
+                className="min-h-[44px] flex-1 bg-white px-2.5"
+                textClassName="text-sm"
               />
               <Button
                 title="Chọn ảnh"
                 icon={ImagePlus}
                 variant="outline"
+                lines={1}
+                disabled={busy}
                 onPress={() => void pickImage(false)}
-                className="min-h-[44px] flex-1 bg-white"
+                className="min-h-[44px] flex-1 bg-white px-2.5"
+                textClassName="text-sm"
               />
             </View>
           )}

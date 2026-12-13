@@ -65,7 +65,7 @@ export function CrateSheet({
   ]
 
   return (
-    <Modal visible animationType="slide" onRequestClose={() => (zoom ? setZoomId(null) : onClose())}>
+    <Modal visible animationType="slide" onRequestClose={() => { if (!saving) (zoom ? setZoomId(null) : onClose()) }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-paper">
         <View className="flex-row items-center gap-3 bg-leaf-700 px-4 pb-3" style={{ paddingTop: insets.top + 10 }}>
           <PackageCheck size={22} color={colors.sun300} />
@@ -79,7 +79,7 @@ export function CrateSheet({
               </AppText>
             )}
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Đóng" hitSlop={8} onPress={onClose} className="h-9 w-9 items-center justify-center rounded-full bg-white/15">
+          <Pressable disabled={saving} accessibilityRole="button" accessibilityLabel="Đóng" hitSlop={8} onPress={onClose} className={cn('h-9 w-9 items-center justify-center rounded-full bg-white/15', saving && 'opacity-50')}>
             <X size={18} color={colors.white} />
           </Pressable>
         </View>
@@ -167,11 +167,12 @@ export function CrateSheet({
                     return (
                       <Pressable
                         key={n}
+                        disabled={saving}
                         accessibilityRole="checkbox"
-                        accessibilityState={{ checked: on }}
+                        accessibilityState={{ checked: on, disabled: saving }}
                         accessibilityLabel={`Thùng ${n} đơn ${b.code}`}
                         onPress={() => onSet(b, on ? b.loaded.filter((x) => x !== n) : [...b.loaded, n])}
-                        className={cn('h-11 min-w-11 flex-row items-center justify-center gap-0.5 rounded-lg border px-2', on ? 'border-leaf-700 bg-leaf-700' : 'border-line bg-white')}
+                        className={cn('h-11 min-w-11 flex-row items-center justify-center gap-0.5 rounded-lg border px-2', on ? 'border-leaf-700 bg-leaf-700' : 'border-line bg-white', saving && 'opacity-60')}
                       >
                         {on && <Check size={13} color={colors.white} />}
                         <AppText weight="extrabold" className={cn('text-sm', on ? 'text-white' : 'text-ink-muted')}>
@@ -180,7 +181,7 @@ export function CrateSheet({
                       </Pressable>
                     )
                   })}
-                  <Pressable accessibilityRole="button" onPress={() => onSet(b, full ? [] : all)} className="ml-auto h-11 justify-center rounded-lg border border-leaf-700 px-3">
+                  <Pressable disabled={saving} accessibilityRole="button" onPress={() => onSet(b, full ? [] : all)} className={cn('ml-auto h-11 justify-center rounded-lg border border-leaf-700 px-3', saving && 'opacity-50')}>
                     <AppText weight="bold" className="text-xs text-leaf-700">
                       {full ? 'Bỏ chọn' : `${word === 'nhận' ? 'Nhận' : 'Lấy'} cả đơn`}
                     </AppText>
@@ -241,9 +242,15 @@ export function CrateSheet({
                 {zoom.code}
                 {zoom.hubName ? ` · ${zoom.hubName}` : ''}
               </AppText>
-              <View className="gap-1 self-stretch">
-                <Button title="Xem thông tin thùng" variant="outline" onPress={() => void Linking.openURL(traceUrl(zoom.qrCode as string))} />
-                <Button title="Đóng" variant="ghost" onPress={() => setZoomId(null)} />
+              <View className="gap-2 self-stretch">
+                <Button title="Xem thông tin thùng" variant="outline" className="min-h-[46px]" textClassName="text-sm" onPress={() => void Linking.openURL(traceUrl(zoom.qrCode as string))} />
+                <Button
+                  title="Đóng"
+                  variant="outline"
+                  className="min-h-[46px] border-line-strong bg-white active:bg-paper"
+                  textClassName="text-sm text-ink-muted"
+                  onPress={() => setZoomId(null)}
+                />
               </View>
             </Pressable>
           </Pressable>

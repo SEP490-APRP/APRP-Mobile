@@ -52,6 +52,7 @@ export function PhotoConfirm({
         title={photo ? 'Chụp lại' : captureLabel}
         variant="outline"
         icon={Camera}
+        disabled={busy}
         loading={uploading}
         className={photo ? 'min-h-[46px] rounded-xl border-leaf-200 bg-leaf-50 active:bg-leaf-100' : 'min-h-[46px] rounded-xl border-leaf-700 bg-white active:bg-leaf-50'}
         textClassName="text-sm"

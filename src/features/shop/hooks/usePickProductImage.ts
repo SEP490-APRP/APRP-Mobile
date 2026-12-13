@@ -36,25 +36,30 @@ function toUploadFile(asset: ImagePicker.ImagePickerAsset, index: number, stamp:
 export function usePickProductImage() {
   const showToast = useUiStore((s) => s.showToast)
   return async (source: ImageSource, aspect: [number, number] = [4, 3]): Promise<UploadFile | undefined> => {
-    if (!(await ensurePermission(source, showToast))) return undefined
-    const options: ImagePicker.ImagePickerOptions = {
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect,
-      quality: 0.8,
-    }
-    const res =
-      source === 'camera'
-        ? await ImagePicker.launchCameraAsync(options)
-        : await ImagePicker.launchImageLibraryAsync(options)
-    const asset = res.canceled ? undefined : res.assets[0]
-    if (!asset) return undefined
-    const problem = imageProblem(asset)
-    if (problem) {
-      showToast(problem)
+    try {
+      if (!(await ensurePermission(source, showToast))) return undefined
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect,
+        quality: 0.8,
+      }
+      const res =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync(options)
+          : await ImagePicker.launchImageLibraryAsync(options)
+      const asset = res.canceled ? undefined : res.assets[0]
+      if (!asset) return undefined
+      const problem = imageProblem(asset)
+      if (problem) {
+        showToast(problem)
+        return undefined
+      }
+      return toUploadFile(asset, 0, Date.now())
+    } catch {
+      showToast('Không mở được camera hoặc thư viện ảnh. Vui lòng thử lại.')
       return undefined
     }
-    return toUploadFile(asset, 0, Date.now())
   }
 }
 

@@ -19,13 +19,15 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react-native'
+import { useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, Skeleton } from '@/components/ui'
+import { AppText, Button, ConfirmDialog, Skeleton } from '@/components/ui'
 import { useLogout } from '@/features/auth'
+import { useMyHubTrips, useMyShipperPreOrders } from '@/features/campaign'
 import { useMyProfile } from '@/features/profile'
 import { useNotificationUnreadCount } from '@/features/notification'
-import { earningsSummary, useShipperHistory, useShipperStatus } from '@/features/shipper'
+import { earningsSummary, useShipperHistory, useShipperMyReturns, useShipperStatus } from '@/features/shipper'
 import { useAuth } from '@/stores'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
@@ -48,17 +50,32 @@ export default function ShipperAccount() {
   const profile = useMyProfile()
   const status = useShipperStatus()
   const history = useShipperHistory()
+  const myReturns = useShipperMyReturns()
+  const myTrips = useMyHubTrips()
+  const myPreOrders = useMyShipperPreOrders()
   const logout = useLogout()
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
   const { data: unreadNotif = 0 } = useNotificationUnreadCount()
   const p = profile.data
   const name = p?.fullName || user?.name || 'Tài xế'
   const avatar = p?.logoUrl || p?.avatar || user?.avatar
   const online = status.data?.online
   const total = earningsSummary(history.data ?? [])
+  const returnsDelivered = (myReturns.data ?? []).filter((r) => r.status === 'COMPLETED' || r.status === 'RETURN_DELIVERED').length
+  const returnsFailed = (myReturns.data ?? []).filter((r) => r.status === 'RETURN_FAILED' || r.status === 'DISPUTED').length
+  const tripsDelivered = (myTrips.data ?? []).filter((t) => t.status === 'DELIVERED').length
+  const preOrdersDelivered = (myPreOrders.data ?? []).filter((o) => o.status === 'DELIVERED').length
+  const preOrdersFailed = (myPreOrders.data ?? []).filter(
+    (o) => o.status === 'FAILED' || (o.status === 'CANCELLED' && Boolean(o.returnedToHubAt)),
+  ).length
+  const combinedDelivered = total.delivered + returnsDelivered + tripsDelivered + preOrdersDelivered
+  const combinedFinished = combinedDelivered + total.failed + returnsFailed + preOrdersFailed
+  const combinedSuccessRate = combinedFinished > 0 ? Math.round((combinedDelivered / combinedFinished) * 100) : null
+  const loadedStats = Boolean(history.data || myReturns.data || myTrips.data || myPreOrders.data)
 
   const stats = [
-    { label: 'Chuyến giao xong', value: history.data ? String(total.delivered) : '—' },
-    { label: 'Tỉ lệ thành công', value: total.successRate != null ? `${total.successRate}%` : '—' },
+    { label: 'Chuyến giao xong', value: loadedStats ? String(combinedDelivered) : '—' },
+    { label: 'Tỉ lệ thành công', value: combinedSuccessRate != null ? `${combinedSuccessRate}%` : '—' },
     { label: 'Đánh giá', value: p?.ratingAverage != null ? `${p.ratingAverage.toFixed(1)}★` : '—' },
   ]
 
@@ -72,6 +89,9 @@ export default function ShipperAccount() {
   const refresh = () => {
     void profile.refetch()
     void history.refetch()
+    void myReturns.refetch()
+    void myTrips.refetch()
+    void myPreOrders.refetch()
     void status.refetch()
   }
 
@@ -203,9 +223,23 @@ export default function ShipperAccount() {
           variant="outline"
           icon={LogOut}
           loading={logout.isPending}
-          onPress={() => logout.mutate()}
+          onPress={() => setLogoutConfirmOpen(true)}
         />
       </ScrollView>
+
+      <ConfirmDialog
+        visible={logoutConfirmOpen}
+        title="Đăng xuất tài khoản?"
+        message="Bạn sẽ ngừng nhận thông báo đơn mới cho tới khi đăng nhập lại."
+        confirmLabel="Đăng xuất"
+        destructive
+        loading={logout.isPending}
+        onConfirm={() => {
+          setLogoutConfirmOpen(false)
+          logout.mutate()
+        }}
+        onCancel={() => setLogoutConfirmOpen(false)}
+      />
     </SafeAreaView>
   )
 }

@@ -5,7 +5,7 @@ import { colors } from '@/theme/colors'
 import type { ImageSource } from '../hooks/usePickProductImage'
 
 const OPTIONS: { source: ImageSource; icon: LucideIcon; title: string; hint: string }[] = [
-  { source: 'camera', icon: Camera, title: 'Chụp ảnh mới', hint: 'Chụp nông sản ngay tại vườn, đủ sáng, rõ hình' },
+  { source: 'camera', icon: Camera, title: 'Chụp ảnh mới', hint: 'Chụp ảnh trực tiếp, đủ sáng và rõ nét' },
   { source: 'library', icon: ImagePlus, title: 'Chọn từ thư viện', hint: 'JPEG, PNG hoặc WebP, tối đa 5MB' },
 ]
 

@@ -19,7 +19,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, Pressable, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components/ui'
+import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
 import {
   CrateSheet,
   DeliveringActions,
@@ -541,6 +541,10 @@ export default function ShipperCampaignMapScreen() {
     mode === 'trip'
       ? (hubTrips.mine.isPending || hubTrips.open.isPending) && !trip
       : mine.isPending && richStops.length === 0
+  const hasLoadError =
+    mode === 'trip'
+      ? !trip && (hubTrips.mine.isError || hubTrips.open.isError)
+      : richStops.length === 0 && mine.isError
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace('/shipper/campaign-orders' as any))
   const onError = (e: unknown) => {
@@ -592,6 +596,21 @@ export default function ShipperCampaignMapScreen() {
         <View className="absolute inset-0">
           {isLoading ? (
             <Skeleton className="flex-1" />
+          ) : hasLoadError ? (
+            <View className="flex-1 items-center justify-center p-6">
+              <ErrorState
+                title="Không tải được lộ trình"
+                description="Kiểm tra kết nối mạng rồi thử tải lại."
+                onRetry={() => {
+                  if (mode === 'trip') {
+                    void hubTrips.mine.refetch()
+                    void hubTrips.open.refetch()
+                  } else {
+                    void mine.refetch()
+                  }
+                }}
+              />
+            </View>
           ) : mapError ? (
             <View className="flex-1 items-center justify-center gap-2 p-8">
               <AppText weight="bold" className="text-center text-base">
@@ -689,7 +708,14 @@ export default function ShipperCampaignMapScreen() {
                   {(() => {
                     const delivered = donePreOrders.filter((o) => o.status === 'DELIVERED').length
                     const failed = donePreOrders.filter((o) => o.status === 'FAILED').length
-                    return `${delivered} giao thành công${failed > 0 ? ` · ${failed} giao thất bại` : ''}. Cước giao đã được ghi nhận vào ví của bạn.`
+                    const needHubReturn = donePreOrders.filter(
+                      (o) => o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt,
+                    ).length
+                    return `${delivered} giao thành công${failed > 0 ? ` · ${failed} giao thất bại` : ''}.${
+                      needHubReturn > 0
+                        ? ` Có ${needHubReturn} đơn hàng hỏng cần mang hoàn về Hub để giải phóng ký quỹ COD.`
+                        : ' Cước giao đã được ghi nhận vào ví của bạn.'
+                    }`
                   })()}
                 </AppText>
                 <Button title="Quay về Đơn chiến dịch" icon={CheckCircle2} lines={1} onPress={onBack} className="min-h-[44px]" />
@@ -1069,15 +1095,25 @@ export default function ShipperCampaignMapScreen() {
                             { onSuccess: () => showToast('Đã giao xong đơn.'), onError },
                           )
                         }
-                        onFail={(reason) =>
+                        onFail={({ reason, podImageUrl, damagedReturn }) =>
                           fail.mutate(
                             {
                               id: o.preOrderId,
                               reason,
+                              podImageUrl,
+                              damagedReturn,
                               latitude: actionCoords?.latitude,
                               longitude: actionCoords?.longitude,
                             },
-                            { onSuccess: () => showToast('Đã báo giao thất bại.'), onError },
+                            {
+                              onSuccess: () =>
+                                showToast(
+                                  damagedReturn
+                                    ? 'Đã báo hàng hỏng. Vui lòng hoàn hàng về Hub để giải phóng ký quỹ COD.'
+                                    : 'Đã báo giao thất bại.',
+                                ),
+                              onError,
+                            },
                           )
                         }
                       />
@@ -1149,12 +1185,15 @@ export default function ShipperCampaignMapScreen() {
                     variant="outline"
                     icon={AlertTriangle}
                     disabled={loadBoxes.isPending}
-                    onPress={() => setShortageOpen(true)}
+                    onPress={() => {
+                      setCheckingCrates(false)
+                      setTimeout(() => setShortageOpen(true), 220)
+                    }}
                   />
                 )}
                 <Button
                   title={left === 0 ? 'Đủ hàng · chụp ảnh để chạy' : `Còn ${left} thùng, đóng lại`}
-                  variant={left === 0 ? 'primary' : 'ghost'}
+                  variant={left === 0 ? 'primary' : 'outline'}
                   disabled={loadBoxes.isPending}
                   onPress={() => setCheckingCrates(false)}
                 />
@@ -1178,14 +1217,20 @@ export default function ShipperCampaignMapScreen() {
           onSubmit={(note, photoUrl) => {
             if (!photoUrl) return
             reportShortage.mutate(
-              { id: trip.tripId, note, photoUrl },
+              {
+                id: trip.tripId,
+                note,
+                photoUrl,
+                latitude: actionCoords?.latitude,
+                longitude: actionCoords?.longitude,
+              },
               {
                 onSuccess: () => {
                   setShortageOpen(false)
                   setCheckingCrates(false)
                   showToast('Đã gửi báo thiếu hàng tại điểm tập kết cho Admin.')
                 },
-                onError: (e) => showToast(getErrorMessage(e, 'Không gửi được báo thiếu hàng.')),
+                onError,
               },
             )
           }}
@@ -1312,6 +1357,7 @@ function SiteStopActions({
               title="Không nhận"
               variant="outline"
               lines={1}
+              disabled={pendingAct !== null}
               loading={pendingAct === 'decline'}
               onPress={() => onTripAct('decline', 'Đã bỏ qua chuyến này.')}
               className="min-h-[46px] border-line-strong bg-white px-3 active:bg-paper"
@@ -1323,7 +1369,7 @@ function SiteStopActions({
               title={busyReason ? 'Đang bận' : 'Nhận chuyến'}
               icon={CheckCircle2}
               lines={1}
-              disabled={Boolean(busyReason)}
+              disabled={Boolean(busyReason) || pendingAct !== null}
               loading={pendingAct === 'accept'}
               onPress={() => onTripAct('accept', 'Đã nhận chuyến.')}
               className="min-h-[46px] px-3"

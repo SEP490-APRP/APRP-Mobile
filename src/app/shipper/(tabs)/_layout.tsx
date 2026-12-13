@@ -16,7 +16,12 @@ export default function ShipperTabsLayout() {
     ).length ?? 0
   const activeHubTrips = useMyHubTrips().data?.filter((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED').length ?? 0
   const activeCampaignOrders =
-    useMyShipperPreOrders().data?.filter((o) => o.status === 'READY' || o.status === 'SHIPPING').length ?? 0
+    useMyShipperPreOrders().data?.filter(
+      (o) =>
+        o.status === 'READY' ||
+        o.status === 'SHIPPING' ||
+        (o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt),
+    ).length ?? 0
   const active = activeOrders + activeReturns + activeHubTrips + activeCampaignOrders
   return (
     <Tabs

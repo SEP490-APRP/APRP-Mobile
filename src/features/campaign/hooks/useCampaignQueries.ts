@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { walletKeys } from '@/features/wallet'
 import {
   campaignProposalService,
   campaignService,
@@ -197,7 +198,10 @@ export function useArriveStop() {
   return useMutation({
     mutationFn: ({ id, hubId, photoUrl, latitude, longitude }: { id: number; hubId: number; photoUrl: string; latitude?: number; longitude?: number }) =>
       shipperHubTripService.arriveStop(id, hubId, photoUrl, latitude, longitude),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] })
+      void qc.invalidateQueries({ queryKey: walletKeys.all })
+    },
   })
 }
 
@@ -214,8 +218,8 @@ export function useStartTrip() {
 export function useReportTripShortage() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, note, photoUrl }: { id: number; note: string; photoUrl: string }) =>
-      shipperHubTripService.reportShortage(id, note, photoUrl),
+    mutationFn: ({ id, note, photoUrl, latitude, longitude }: { id: number; note: string; photoUrl: string; latitude?: number; longitude?: number }) =>
+      shipperHubTripService.reportShortage(id, note, photoUrl, latitude, longitude),
     onSettled: () => qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] }),
   })
 }
@@ -246,7 +250,10 @@ export function useLoadBoxes(tripId: number) {
 
 export function useShipperPreOrderAction() {
   const qc = useQueryClient()
-  const refresh = () => qc.invalidateQueries({ queryKey: campaignKeys.shipperAll })
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: campaignKeys.shipperAll })
+    void qc.invalidateQueries({ queryKey: walletKeys.all })
+  }
   const accept = useMutation({ mutationFn: (id: number) => shipperPreOrderService.accept(id), onSuccess: refresh })
   const acceptBatch = useMutation({ mutationFn: (ids: number[]) => shipperPreOrderService.acceptBatch(ids), onSettled: refresh })
   const deliver = useMutation({

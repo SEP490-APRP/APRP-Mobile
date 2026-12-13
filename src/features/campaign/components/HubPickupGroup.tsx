@@ -170,6 +170,7 @@ export function HubPickupGroup({
                   <View className="flex-row gap-2">
                     {!waiting(o) && (
                       <Pressable
+                        disabled={release.isPending || rejectAtHub.isPending}
                         onPress={() => setRejectOrder(o)}
                         accessibilityRole="button"
                         className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50/70 px-2.5 active:bg-amber-100"
@@ -182,7 +183,7 @@ export function HubPickupGroup({
                     )}
                     <Pressable
                       onPress={() => drop(o)}
-                      disabled={release.isPending && release.variables === o.preOrderId}
+                      disabled={release.isPending || rejectAtHub.isPending}
                       accessibilityRole="button"
                       className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-white px-2.5 active:bg-paper"
                     >
@@ -280,6 +281,7 @@ export function HubPickupGroup({
                   <View className="flex-row gap-2">
                     {!waiting(o) && (
                       <Pressable
+                        disabled={release.isPending || rejectAtHub.isPending}
                         onPress={() => setRejectOrder(o)}
                         accessibilityRole="button"
                         className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50/70 px-3 active:bg-amber-100"
@@ -292,7 +294,7 @@ export function HubPickupGroup({
                     )}
                     <Pressable
                       onPress={() => drop(o)}
-                      disabled={release.isPending && release.variables === o.preOrderId}
+                      disabled={release.isPending || rejectAtHub.isPending}
                       accessibilityRole="button"
                       className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-white px-3 active:bg-paper"
                     >

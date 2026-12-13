@@ -1,7 +1,7 @@
 import { router } from 'expo-router'
-import { ChevronDown, ChevronUp, Map } from 'lucide-react-native'
+import { ChevronDown, ChevronUp, Map, Navigation, Phone } from 'lucide-react-native'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { Linking, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ConfirmDialog, ErrorState, Skeleton } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
@@ -20,7 +20,7 @@ import {
   useShipperPreOrders,
   type CrateTicks,
 } from '@/features/campaign'
-import { formatKg, formatVnd } from '@/features/campaign/utils/campaignFormat'
+import { directionsUrl, formatKg, formatVnd } from '@/features/campaign/utils/campaignFormat'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
@@ -70,10 +70,24 @@ export default function ShipperCampaignOrdersScreen() {
   // READY chưa lấy khỏi hub; SHIPPING (hoặc đơn cũ READY đã lấy) là đang giao
   const waiting = all.filter((o) => o.status === 'READY' && !o.pickedUpAt)
   const carrying = all.filter((o) => o.status === 'SHIPPING' || (o.status === 'READY' && o.pickedUpAt))
+  // Đơn giao thất bại do hàng hỏng/có vấn đề, shipper phải mang hoàn về Hub mới nhả ký quỹ COD
+  const pendingReturn = all.filter((o) => o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt)
   // Đang giao xếp theo đường ngắn, xuất phát từ hub của đơn đầu tiên
   const first = carrying[0]
-  const delivering = routeOrder(first?.hubLatitude != null ? [Number(first.hubLatitude), Number(first.hubLongitude)] : null, carrying)
-  const done = all.filter((o) => o.status === 'DELIVERED' || o.status === 'FAILED').slice(0, 10)
+  const delivering = routeOrder(
+    first?.hubLatitude != null && first?.hubLongitude != null
+      ? [Number(first.hubLatitude), Number(first.hubLongitude)]
+      : null,
+    carrying,
+  )
+  const done = all
+    .filter(
+      (o) =>
+        o.status === 'DELIVERED' ||
+        (o.status === 'FAILED' && (!o.returnToHubRequired || Boolean(o.returnedToHubAt))) ||
+        (o.status === 'CANCELLED' && Boolean(o.returnedToHubAt)),
+    )
+    .slice(0, 10)
   const tripsMine = (hubTrips.mine.data ?? []).filter((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED')
   const tripsDone = (hubTrips.mine.data ?? []).filter((t) => t.status === 'DELIVERED').slice(0, 5)
   const tripsOpen = (hubTrips.open.data ?? []).filter((t) => !t.declined)
@@ -82,10 +96,15 @@ export default function ShipperCampaignOrdersScreen() {
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'trips', label: 'Chuyến xe', count: tripsMine.length + tripsOpen.length },
     { id: 'pick', label: 'Nhận đơn', count: ready.data?.length ?? 0 },
-    { id: 'orders', label: 'Đơn của tôi', count: waiting.length + delivering.length },
+    { id: 'orders', label: 'Đơn của tôi', count: waiting.length + delivering.length + pendingReturn.length },
   ]
   // Lần đầu có dữ liệu: mở tab đang có việc của mình trước, sau đó giữ nguyên để không tự nhảy tab
-  const auto: Tab = waiting.length + delivering.length > 0 ? 'orders' : tripsMine.length + tripsOpen.length > 0 ? 'trips' : 'pick'
+  const auto: Tab =
+    waiting.length + delivering.length + pendingReturn.length > 0
+      ? 'orders'
+      : tripsMine.length + tripsOpen.length > 0
+        ? 'trips'
+        : 'pick'
   useEffect(() => {
     if (!picked && !mine.isPending && !hubTrips.mine.isPending && !hubTrips.open.isPending) {
       setPicked(auto)
@@ -116,9 +135,9 @@ export default function ShipperCampaignOrdersScreen() {
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               onPress={() => setPicked(t.id)}
-              className={cn('min-h-[40px] flex-1 flex-row items-center justify-center gap-1.5 rounded-lg', on && 'bg-white')}
+              className={cn('min-h-[40px] flex-1 flex-row items-center justify-center gap-1 rounded-lg px-1', on && 'bg-white')}
             >
-              <AppText weight="bold" className={cn('text-xs', on ? 'text-leaf-800' : 'text-ink-muted')}>
+              <AppText weight="bold" numberOfLines={1} className={cn('shrink text-xs', on ? 'text-leaf-800' : 'text-ink-muted')}>
                 {t.label}
               </AppText>
               {t.count > 0 && (
@@ -207,7 +226,9 @@ export default function ShipperCampaignOrdersScreen() {
             <ErrorState onRetry={() => void mine.refetch()} />
           ) : (
             <>
-              {waiting.length + delivering.length === 0 && <Empty text="Bạn chưa giữ đơn nào. Qua tab Nhận đơn để chọn." />}
+              {waiting.length + delivering.length + pendingReturn.length === 0 && (
+                <Empty text="Bạn chưa giữ đơn nào. Qua tab Nhận đơn để chọn." />
+              )}
               {fakeScope?.kind === 'campaign-orders' && fakeCoords != null && (
                 <View className="flex-row items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2">
                   <AppText weight="bold" className="flex-1 text-xs text-amber-900">
@@ -301,11 +322,13 @@ export default function ShipperCampaignOrdersScreen() {
                               },
                             )
                           }
-                          onFail={(reason) =>
+                          onFail={({ reason, podImageUrl, damagedReturn }) =>
                             fail.mutate(
                               {
                                 id: o.preOrderId,
                                 reason,
+                                podImageUrl,
+                                damagedReturn,
                                 latitude: actionCoords?.latitude,
                                 longitude: actionCoords?.longitude,
                               },
@@ -314,7 +337,11 @@ export default function ShipperCampaignOrdersScreen() {
                                 onSuccess: () => {
                                   const remainingAfter = waiting.length + delivering.filter((d) => d.preOrderId !== o.preOrderId).length
                                   if (remainingAfter === 0 && fakeScope?.kind === 'campaign-orders') clearFakeGps()
-                                  showToast('Đã báo giao thất bại.')
+                                  showToast(
+                                    damagedReturn
+                                      ? 'Đã báo hàng hỏng. Mang hàng hoàn về Hub để giải phóng ký quỹ COD.'
+                                      : 'Đã báo giao thất bại.',
+                                  )
                                 },
                               },
                             )
@@ -326,17 +353,93 @@ export default function ShipperCampaignOrdersScreen() {
                   })}
                 </Group>
               )}
+              {pendingReturn.length > 0 && (
+                <Group title="Cần hoàn hàng hỏng về Hub">
+                  {pendingReturn.map((o) => {
+                    const returnDestName = o.hubName || o.collectionSiteName || 'Hub / điểm tập kết'
+                    const returnDestAddress = o.hubAddress || o.collectionSiteAddress || ''
+                    const dirUrl = directionsUrl(o.hubLatitude, o.hubLongitude, returnDestAddress)
+                    return (
+                      <View key={o.preOrderId} className="gap-2.5 rounded-panel border border-rose-200 bg-rose-50/70 p-4">
+                        <View className="flex-row items-start justify-between gap-2">
+                          <View className="min-w-0 flex-1 gap-0.5">
+                            <AppText weight="extrabold" className="text-sm text-rose-900">
+                              {o.code} · {o.recipientName}
+                            </AppText>
+                            {!!o.failReason && (
+                              <AppText className="text-xs text-rose-800">Lý do: {o.failReason}</AppText>
+                            )}
+                          </View>
+                          <View className="rounded-full bg-rose-600 px-2.5 py-0.5">
+                            <AppText weight="bold" className="text-[11px] text-white">
+                              Chờ hoàn Hub
+                            </AppText>
+                          </View>
+                        </View>
+                        <View className="gap-1 rounded-xl border border-rose-200/80 bg-white px-3 py-2">
+                          <AppText weight="bold" className="text-xs text-ink">
+                            Mang trả về: {returnDestName}
+                          </AppText>
+                          {!!returnDestAddress && (
+                            <AppText className="text-xs text-ink-muted">{returnDestAddress}</AppText>
+                          )}
+                          {Number(o.codReservedAmount ?? 0) > 0 && (
+                            <AppText weight="semibold" className="text-xs text-amber-800">
+                              Đang giữ ký quỹ COD {formatVnd(o.codReservedAmount)} cho tới khi Hub xác nhận nhận lại hàng.
+                            </AppText>
+                          )}
+                        </View>
+                        {(!!o.hubPhone || !!dirUrl) && (
+                          <View className="flex-row gap-2">
+                            {!!o.hubPhone && (
+                              <Pressable
+                                onPress={() => void Linking.openURL(`tel:${o.hubPhone}`)}
+                                accessibilityRole="button"
+                                className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white px-3 active:bg-leaf-50"
+                              >
+                                <Phone size={15} color={colors.leaf700} />
+                                <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
+                                  Gọi Hub
+                                </AppText>
+                              </Pressable>
+                            )}
+                            {!!dirUrl && (
+                              <Pressable
+                                onPress={() => void Linking.openURL(dirUrl)}
+                                accessibilityRole="button"
+                                className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-leaf-700 px-3 active:opacity-85"
+                              >
+                                <Navigation size={15} color={colors.white} />
+                                <AppText weight="bold" numberOfLines={1} className="text-sm text-white">
+                                  Đường về Hub
+                                </AppText>
+                              </Pressable>
+                            )}
+                          </View>
+                        )}
+                      </View>
+                    )
+                  })}
+                </Group>
+              )}
               {done.length > 0 && (
                 <Group title="Đã xử lý gần đây">
                   <History
-                    rows={done.map((o) => ({
-                      key: o.preOrderId,
-                      title: `${o.code} · ${o.recipientName}`,
-                      note: `${o.status === 'DELIVERED' ? `Đã giao · thu ${formatVnd(o.remainingAmount)}` : `Thất bại${o.failReason ? `: ${o.failReason}` : ''}`}${
-                        Number(o.shipperIncomeAmount ?? 0) > 0 ? ` · cước +${formatVnd(o.shipperIncomeAmount)}` : ''
-                      }`,
-                      bad: o.status !== 'DELIVERED',
-                    }))}
+                    rows={done.map((o) => {
+                      const returnedHub = o.status === 'CANCELLED' && Boolean(o.returnedToHubAt)
+                      return {
+                        key: o.preOrderId,
+                        title: `${o.code} · ${o.recipientName}`,
+                        note: `${
+                          o.status === 'DELIVERED'
+                            ? `Đã giao · thu ${formatVnd(o.remainingAmount)}`
+                            : returnedHub
+                              ? `Đã hoàn về Hub${o.failReason ? `: ${o.failReason}` : ''}`
+                              : `Thất bại${o.failReason ? `: ${o.failReason}` : ''}`
+                        }${Number(o.shipperIncomeAmount ?? 0) > 0 ? ` · cước +${formatVnd(o.shipperIncomeAmount)}` : ''}`,
+                        bad: o.status !== 'DELIVERED' && !returnedHub,
+                      }
+                    })}
                   />
                 </Group>
               )}

@@ -302,6 +302,10 @@ export interface PreOrderResponse {
   shipperPhone?: string | null
   cancelReason?: string | null
   failReason?: string | null
+  /** true nếu giao thất bại do hàng hỏng / có vấn đề -> shipper cần hoàn hàng về Hub */
+  returnToHubRequired?: boolean | null
+  returnedToHubAt?: string | null
+  returnedToHubBy?: string | null
   /** Số thùng ban đầu, chỉ có khi đơn bị giảm thùng do thiếu hàng */
   originalCrateQuantity?: number | null
   /** Tiền cọc đã hoàn do thiếu hàng */

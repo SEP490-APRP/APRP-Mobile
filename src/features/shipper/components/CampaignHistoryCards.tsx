@@ -107,11 +107,12 @@ export function CompletedHubTripCard({ trip, onPress }: { trip: HubTrip; onPress
 /** Thẻ lịch sử gọn cho đơn chiến dịch giao từ Hub, đồng bộ với CompletedTripCard. */
 export function CompletedCampaignOrderCard({ order, onPress }: { order: PreOrderResponse; onPress: () => void }) {
   const ok = order.status === 'DELIVERED'
+  const returnedHub = order.status === 'CANCELLED' && Boolean(order.returnedToHubAt)
   const income = ok
     ? Number(order.shipperIncomeAmount ?? order.shipperEarnEstimate ?? 0)
     : Number(order.shipperIncomeAmount ?? 0)
   const paid = income > 0
-  const doneTime = formatShortDateTime(order.deliveredAt || order.pickedUpAt || order.createdAt)
+  const doneTime = formatShortDateTime(order.deliveredAt || order.returnedToHubAt || order.pickedUpAt || order.createdAt)
 
   return (
     <Pressable
@@ -149,9 +150,9 @@ export function CompletedCampaignOrderCard({ order, onPress }: { order: PreOrder
 
       <View className="flex-row items-center justify-between gap-2">
         <View className="flex-row flex-wrap items-center gap-1.5">
-          <View className={cn('rounded-full px-2.5 py-0.5', ok ? 'bg-leaf-50' : 'bg-rose-50')}>
-            <AppText weight="semibold" className={cn('text-xs', ok ? 'text-leaf-800' : 'text-rose-700')}>
-              {ok ? 'Giao thành công' : 'Giao thất bại'}
+          <View className={cn('rounded-full px-2.5 py-0.5', ok ? 'bg-leaf-50' : returnedHub ? 'bg-amber-50' : 'bg-rose-50')}>
+            <AppText weight="semibold" className={cn('text-xs', ok ? 'text-leaf-800' : returnedHub ? 'text-amber-800' : 'text-rose-700')}>
+              {ok ? 'Giao thành công' : returnedHub ? 'Đã hoàn về Hub' : 'Giao thất bại'}
             </AppText>
           </View>
           {ok && Number(order.remainingAmount ?? 0) > 0 && (
@@ -227,12 +228,24 @@ export function CampaignHistoryDetailSheet({
           <View className="rounded-2xl bg-paper p-3.5">
             <DetailRow
               label="Trạng thái"
-              value={order.status === 'DELIVERED' ? 'Đã giao thành công' : 'Giao thất bại'}
+              value={
+                order.status === 'DELIVERED'
+                  ? 'Đã giao thành công'
+                  : order.status === 'CANCELLED' && order.returnedToHubAt
+                    ? 'Đã hoàn hàng hỏng về Hub'
+                    : 'Giao thất bại'
+              }
               bold
               accent={order.status === 'DELIVERED'}
             />
             {order.status !== 'DELIVERED' && !!order.failReason && (
               <DetailRow label="Lý do thất bại" value={order.failReason} />
+            )}
+            {!!order.returnedToHubAt && (
+              <DetailRow
+                label="Hub nhận lại lúc"
+                value={`${fmtDateTime(order.returnedToHubAt)}${order.returnedToHubBy ? ` · ${order.returnedToHubBy}` : ''}`}
+              />
             )}
             <DetailRow label="Chiến dịch" value={order.campaignTitle || '—'} />
             {!!order.sourceShopName && (
@@ -258,7 +271,11 @@ export function CampaignHistoryDetailSheet({
             <DetailRow label="Thu hộ khi giao" value={formatVnd(order.remainingAmount)} bold />
             <DetailRow
               label="Cước shipper thực nhận"
-              value={`+${formatVnd(order.shipperIncomeAmount ?? order.shipperEarnEstimate ?? 0)}`}
+              value={`+${formatVnd(
+                order.status === 'DELIVERED'
+                  ? order.shipperIncomeAmount ?? order.shipperEarnEstimate ?? 0
+                  : order.shipperIncomeAmount ?? 0,
+              )}`}
               bold
               accent
             />

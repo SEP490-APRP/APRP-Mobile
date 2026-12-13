@@ -133,9 +133,15 @@ export const shipperHubTripService = {
   async arriveSite(id: number, latitude?: number, longitude?: number): Promise<HubTrip> {
     return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/arrive-site`, { latitude, longitude }))
   },
-  /** Báo thiếu hàng tại điểm tập kết (chụp ảnh + ghi chú) để Admin xử lý */
-  async reportShortage(id: number, note: string, photoUrl: string): Promise<HubTrip> {
-    return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/report-shortage`, { note, photoUrl }))
+  /** Báo thiếu hàng tại điểm tập kết (chụp ảnh + ghi chú + toạ độ geofence) để Admin xử lý */
+  async reportShortage(
+    id: number,
+    note: string,
+    photoUrl: string,
+    latitude?: number,
+    longitude?: number,
+  ): Promise<HubTrip> {
+    return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/report-shortage`, { note, photoUrl, latitude, longitude }))
   },
   /** Đã lấy hàng tại điểm tập kết, bắt đầu chở ra hub */
   async start(id: number, photoUrl: string, latitude?: number, longitude?: number): Promise<HubTrip> {

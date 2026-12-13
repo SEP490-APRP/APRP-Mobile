@@ -61,24 +61,28 @@ export function DeliveryResultSheet({
   const errors = validateDeliveryProof({ photoCount: photos.length, reason, callAttempts: calls, note }, failed, stage)
 
   const pick = async (source: 'camera' | 'library') => {
-    const perm =
-      source === 'camera'
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync()
-    if (!perm.granted) {
-      showToast(source === 'camera' ? 'Cần quyền camera để chụp ảnh. Bật trong Cài đặt nhé.' : 'Cần quyền truy cập ảnh. Bật trong Cài đặt nhé.')
-      return
+    try {
+      const perm =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync()
+      if (!perm.granted) {
+        showToast(source === 'camera' ? 'Cần quyền camera để chụp ảnh. Bật trong Cài đặt nhé.' : 'Cần quyền truy cập ảnh. Bật trong Cài đặt nhé.')
+        return
+      }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 }
+      const res = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options)
+      const asset = res.canceled ? undefined : res.assets[0]
+      if (!asset) return
+      setPhotos((prev) =>
+        [...prev, { uri: asset.uri, name: asset.fileName ?? `giao-hang-${Date.now()}.jpg`, type: asset.mimeType ?? 'image/jpeg' }].slice(
+          0,
+          MAX_PROOF_IMAGES,
+        ),
+      )
+    } catch {
+      showToast('Không mở được camera hoặc thư viện ảnh. Vui lòng thử lại.')
     }
-    const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 }
-    const res = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options)
-    const asset = res.canceled ? undefined : res.assets[0]
-    if (!asset) return
-    setPhotos((prev) =>
-      [...prev, { uri: asset.uri, name: asset.fileName ?? `giao-hang-${Date.now()}.jpg`, type: asset.mimeType ?? 'image/jpeg' }].slice(
-        0,
-        MAX_PROOF_IMAGES,
-      ),
-    )
   }
 
   const submit = () => {
@@ -206,6 +210,7 @@ export function DeliveryResultSheet({
                 </AppText>
               </View>
               <Pressable
+                disabled={loading}
                 onPress={() => setCalls((c) => Math.max(0, c - 1))}
                 accessibilityRole="button"
                 accessibilityLabel="Bớt 1 cuộc"
@@ -217,6 +222,7 @@ export function DeliveryResultSheet({
                 {calls}
               </AppText>
               <Pressable
+                disabled={loading}
                 onPress={() => setCalls((c) => Math.min(20, c + 1))}
                 accessibilityRole="button"
                 accessibilityLabel="Thêm 1 cuộc"
@@ -250,7 +256,13 @@ export function DeliveryResultSheet({
         >
           <View className="flex-row items-center justify-between">
             <AppText weight="bold" className={`text-sm ${touched && errors.photos ? 'text-sale' : 'text-ink'}`}>
-              {failed ? 'Ảnh bằng chứng (bắt buộc)' : 'Ảnh giao hàng (bắt buộc)'}
+              {failed
+                ? 'Ảnh bằng chứng (bắt buộc)'
+                : stage === 'pickup'
+                  ? 'Ảnh lấy hàng tại vườn (bắt buộc)'
+                  : stage === 'return_shop'
+                    ? 'Ảnh trả hàng về vườn (bắt buộc)'
+                    : 'Ảnh giao hàng (bắt buộc)'}
             </AppText>
             <AppText weight="semibold" className={`text-xs ${touched && errors.photos ? 'text-sale' : 'text-leaf-700'}`}>
               {photos.length}/{MAX_PROOF_IMAGES} ảnh
@@ -259,11 +271,12 @@ export function DeliveryResultSheet({
           {photos.length > 0 && (
             <View className="flex-row flex-wrap gap-2">
               {photos.map((p, i) => (
-                <View key={p.uri} className="h-20 w-20 overflow-hidden rounded-xl border border-line bg-white">
+                <View key={`${p.uri}-${i}`} className="h-20 w-20 overflow-hidden rounded-xl border border-line bg-white">
                   <Pressable onPress={() => setPreviewUri(p.uri)} className="h-full w-full">
                     <Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                   </Pressable>
                   <Pressable
+                    disabled={loading}
                     onPress={() => setPhotos((prev) => prev.filter((_, idx) => idx !== i))}
                     accessibilityRole="button"
                     accessibilityLabel="Xoá ảnh"
@@ -277,8 +290,8 @@ export function DeliveryResultSheet({
           )}
           {photos.length < MAX_PROOF_IMAGES && (
             <View className="flex-row gap-2">
-              <Button title="Chụp ảnh" icon={Camera} variant="outline" onPress={() => void pick('camera')} className="min-h-[44px] flex-1 bg-white px-2.5" textClassName="text-sm" />
-              <Button title="Chọn ảnh" icon={ImagePlus} variant="outline" onPress={() => void pick('library')} className="min-h-[44px] flex-1 bg-white px-2.5" textClassName="text-sm" />
+              <Button title="Chụp ảnh" icon={Camera} variant="outline" disabled={loading} onPress={() => void pick('camera')} className="min-h-[44px] flex-1 bg-white px-2.5" textClassName="text-sm" />
+              <Button title="Chọn ảnh" icon={ImagePlus} variant="outline" disabled={loading} onPress={() => void pick('library')} className="min-h-[44px] flex-1 bg-white px-2.5" textClassName="text-sm" />
             </View>
           )}
           <AppText className="text-xs leading-relaxed text-ink-muted">
@@ -311,7 +324,7 @@ export function DeliveryResultSheet({
         {Boolean(previewUri) && (
           <Image
             source={{ uri: previewUri! }}
-            className="h-[80%] w-full"
+            style={{ width: '100%', height: '80%' }}
             contentFit="contain"
           />
         )}

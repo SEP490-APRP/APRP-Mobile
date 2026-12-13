@@ -52,6 +52,8 @@ export default function ShipperVerificationScreen() {
         if (uploadRes.result?.url) {
           setLicenseImg(uploadRes.result.url)
           showToast('Đã tải ảnh GPLX lên')
+        } else {
+          showToast('Tải ảnh GPLX chưa thành công, vui lòng thử lại.')
         }
       } else {
         setUploadingVehicleDoc(true)
@@ -60,6 +62,8 @@ export default function ShipperVerificationScreen() {
         if (uploadRes.result?.url) {
           setVehicleDocImg(uploadRes.result.url)
           showToast('Đã tải ảnh đăng ký xe lên')
+        } else {
+          showToast('Tải ảnh đăng ký xe chưa thành công, vui lòng thử lại.')
         }
       }
     } catch {
@@ -184,7 +188,7 @@ export default function ShipperVerificationScreen() {
             <View className="flex-row items-center gap-2">
               <FileCheck size={18} color={colors.leaf700} />
               <AppText weight="bold" className="text-sm">
-                Giấy phép lái xe (GPLX A1 / A2)
+                Giấy phép lái xe (GPLX)
               </AppText>
             </View>
             {currentLicense && (
@@ -211,7 +215,7 @@ export default function ShipperVerificationScreen() {
               </View>
             ) : currentLicense ? (
               <View className="relative h-44 w-full">
-                <Image source={{ uri: currentLicense }} className="h-full w-full" contentFit="contain" />
+                <Image source={{ uri: currentLicense }} style={{ width: '100%', height: '100%' }} contentFit="contain" />
                 <View className="absolute bottom-2 right-2 flex-row items-center gap-1 rounded-md bg-black/60 px-2 py-1">
                   <Camera size={12} color="#fff" />
                   <AppText weight="bold" className="text-[11px] text-white">
@@ -239,7 +243,7 @@ export default function ShipperVerificationScreen() {
             <View className="flex-row items-center gap-2">
               <ShieldCheck size={18} color={colors.leaf700} />
               <AppText weight="bold" className="text-sm">
-                Đăng ký xe máy (Cà vẹt xe)
+                Giấy đăng ký xe (Cà vẹt xe)
               </AppText>
             </View>
             {currentVehicleDoc && (
@@ -266,7 +270,7 @@ export default function ShipperVerificationScreen() {
               </View>
             ) : currentVehicleDoc ? (
               <View className="relative h-44 w-full">
-                <Image source={{ uri: currentVehicleDoc }} className="h-full w-full" contentFit="contain" />
+                <Image source={{ uri: currentVehicleDoc }} style={{ width: '100%', height: '100%' }} contentFit="contain" />
                 <View className="absolute bottom-2 right-2 flex-row items-center gap-1 rounded-md bg-black/60 px-2 py-1">
                   <Camera size={12} color="#fff" />
                   <AppText weight="bold" className="text-[11px] text-white">

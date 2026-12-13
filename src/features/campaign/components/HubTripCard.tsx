@@ -39,7 +39,7 @@ const STATUS: Record<string, { label: string; tone: 'amber' | 'leaf' | 'blue' | 
 type Kind = 'accept' | 'decline' | 'release'
 
 /** 4 chặng của một chuyến đã nhận; số = số chặng đã xong */
-const STEPS = ['Đã nhận', 'Tới điểm gom', 'Bốc hàng', 'Tới hub']
+const STEPS = ['Nhận', 'Điểm gom', 'Bốc hàng', 'Tới hub']
 const STEP_AT: Record<string, number> = { ACCEPTED: 1, ARRIVED_AT_SITE: 2, IN_TRANSIT: 3, DELIVERED: 4 }
 
 /** Chuyến chở hàng chiến dịch từ điểm tập kết ra hub: nhận lịch, check-in điểm tập kết, bốc hàng, giao tới hub */
@@ -188,6 +188,7 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
               title="Không nhận"
               variant="outline"
               lines={1}
+              disabled={pending !== null}
               loading={pending === 'decline'}
               onPress={() => void run('decline', 'Đã bỏ qua chuyến này. Bạn vẫn nhận lại được nếu chưa ai nhận.')}
               className="min-h-[46px] border-line-strong bg-white px-3 active:bg-paper"
@@ -199,7 +200,7 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
               title={tripBusyReason ? 'Đang bận' : 'Nhận chuyến'}
               icon={CheckCircle2}
               lines={1}
-              disabled={Boolean(tripBusyReason)}
+              disabled={Boolean(tripBusyReason) || pending !== null}
               loading={pending === 'accept'}
               onPress={accept}
               className="min-h-[46px] px-3"
@@ -442,7 +443,7 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
               href={directionsUrl(s.hubLatitude, s.hubLongitude, s.hubAddress)}
               last={i === t.stops.length - 1}
               footer={(() => {
-                const prevPending = t.stops.slice(0, i).find((prev) => !prev.arrivedAt)
+                const prevPending = t.stops.slice(0, i).find((prev) => !prev.arrivedAt || !prev.confirmed)
                 if (s.arrivedAt) {
                   return (
                     <View className="flex-row items-center gap-2">
@@ -454,7 +455,7 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
                       <AppText weight="bold" className={`flex-1 text-xs ${s.confirmed ? 'text-leaf-700' : 'text-amber-700'}`}>
                         {s.confirmed
                           ? `✓ Đã giao ${fmtDateTime(s.arrivedAt)} · Admin hub đã xác nhận xong`
-                          : `⏳ Đã giao ${fmtDateTime(s.arrivedAt)} · Chờ admin hub kiểm nhận (bạn có thể chạy tiếp)`}
+                          : `⏳ Đã giao ${fmtDateTime(s.arrivedAt)} · Đang chờ admin hub kiểm nhận xong mới được đi tiếp`}
                       </AppText>
                     </View>
                   )
@@ -463,7 +464,9 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
                   if (prevPending) {
                     return (
                       <Notice tone="amber">
-                        Cần hoàn tất giao hàng ở {prevPending.hubName || 'hub trước'} trước mới giao tới hub này.
+                        {!prevPending.arrivedAt
+                          ? `Cần hoàn tất giao hàng ở ${prevPending.hubName || 'hub trước'} trước mới giao tới hub này.`
+                          : `Đang chờ Admin ${prevPending.hubName || 'hub trước'} xác nhận nhận hàng xong mới được di chuyển tiếp.`}
                       </Notice>
                     )
                   }
@@ -533,16 +536,18 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
         {t.status !== 'DELIVERED' && t.status !== 'CANCELLED' && (
           <View className="gap-2">
             {isFakeForThisTrip && (
-              <View className="flex-row items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
-                <AppText weight="bold" className="text-[11px] text-amber-900">
+              <View className="flex-row items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                <AppText weight="bold" className="flex-1 text-[11px] text-amber-900">
                   ⚡ Đang dùng GPS giả lập trên bản đồ tuyến
                 </AppText>
                 <Pressable
                   onPress={() => {
                     clearFakeGps()
+                    showToast('Đã tắt GPS giả lập, quay lại dùng GPS thật.')
                   }}
+                  className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 active:bg-amber-100"
                 >
-                  <AppText weight="extrabold" className="text-[11px] text-rose-700 underline">
+                  <AppText weight="bold" className="text-[11px] text-amber-900">
                     Tắt GPS giả
                   </AppText>
                 </Pressable>
@@ -578,12 +583,15 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
                   variant="outline"
                   icon={AlertTriangle}
                   disabled={load.isPending}
-                  onPress={() => setShortageOpen(true)}
+                  onPress={() => {
+                    setChecking(false)
+                    setTimeout(() => setShortageOpen(true), 220)
+                  }}
                 />
               )}
               <Button
                 title={left === 0 ? 'Đủ hàng · chụp ảnh để chạy' : `Còn ${left} thùng, đóng lại`}
-                variant={left === 0 ? 'primary' : 'ghost'}
+                variant={left === 0 ? 'primary' : 'outline'}
                 disabled={load.isPending}
                 onPress={() => setChecking(false)}
               />
@@ -605,14 +613,20 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
         onSubmit={(note, photoUrl) => {
           if (!photoUrl) return
           reportShortage.mutate(
-            { id: t.tripId, note, photoUrl },
+            {
+              id: t.tripId,
+              note,
+              photoUrl,
+              latitude: actionCoords?.latitude,
+              longitude: actionCoords?.longitude,
+            },
             {
               onSuccess: () => {
                 setShortageOpen(false)
                 setChecking(false)
                 showToast('Đã gửi báo thiếu hàng tại điểm tập kết cho Admin.')
               },
-              onError: (e) => showToast(getErrorMessage(e, 'Không gửi được báo thiếu hàng.')),
+              onError: (e) => handleTripError(e, 'Không gửi được báo thiếu hàng.'),
             },
           )
         }}

@@ -68,11 +68,18 @@ export function ShipperDeliveryActions({
   const contactPhone = picked ? order.recipientPhone : order.shopPhone
   const contactLabel = picked ? 'Gọi khách' : 'Gọi vườn'
 
-  const run = (proof?: DeliveryProof) => {
+  const run = async (proof?: DeliveryProof) => {
     if (!ask) return
     const action = ask
     const { fakeScope, fakeCoords } = useBroadcastState.getState()
-    const actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
+    let actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
+    if (!actionCoords) {
+      try {
+        actionCoords = (await gps.refresh()) ?? null
+      } catch {
+        actionCoords = null
+      }
+    }
     act.mutate(
       {
         orderId: id,

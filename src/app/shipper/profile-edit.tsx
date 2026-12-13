@@ -51,25 +51,34 @@ export default function ShipperProfileEditScreen() {
   }, [p])
 
   const pickAvatar = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    })
-    if (res.canceled || !res.assets[0]) return
-    const asset = res.assets[0]
-    avatar.mutate(
-      {
-        uri: asset.uri,
-        name: asset.fileName ?? `shipper-avatar-${Date.now()}.jpg`,
-        type: asset.mimeType ?? 'image/jpeg',
-      },
-      {
-        onSuccess: () => showToast('Đã cập nhật ảnh đại diện.'),
-        onError: (err) => showToast(getErrorMessage(err, 'Không tải được ảnh lên. Vui lòng thử ảnh nhỏ hơn.')),
-      },
-    )
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync()
+      if (!perm.granted) {
+        showToast('Cần quyền truy cập thư viện ảnh để đổi ảnh đại diện.')
+        return
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      })
+      if (res.canceled || !res.assets[0]) return
+      const asset = res.assets[0]
+      avatar.mutate(
+        {
+          uri: asset.uri,
+          name: asset.fileName ?? `shipper-avatar-${Date.now()}.jpg`,
+          type: asset.mimeType ?? 'image/jpeg',
+        },
+        {
+          onSuccess: () => showToast('Đã cập nhật ảnh đại diện.'),
+          onError: (err) => showToast(getErrorMessage(err, 'Không tải được ảnh lên. Vui lòng thử ảnh nhỏ hơn.')),
+        },
+      )
+    } catch {
+      showToast('Không mở được thư viện ảnh. Vui lòng thử lại.')
+    }
   }
 
   const handleSave = () => {
@@ -151,7 +160,7 @@ export default function ShipperProfileEditScreen() {
               className="relative h-24 w-24 items-center justify-center overflow-hidden rounded-full border-2 border-leaf-600 bg-leaf-50 active:opacity-80"
             >
               {avatarUrl ? (
-                <Image source={{ uri: avatarUrl }} className="h-full w-full" contentFit="cover" />
+                <Image source={{ uri: avatarUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
               ) : (
                 <AppText weight="bold" className="text-3xl text-leaf-700">
                   {form.fullName ? form.fullName.charAt(0).toUpperCase() : 'S'}

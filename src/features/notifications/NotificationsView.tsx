@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import {
-  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -17,7 +16,7 @@ import {
   Wallet,
 } from 'lucide-react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, CapNongLoading, EmptyState, ErrorState } from '@/components/ui'
+import { AppText, CapNongLoading, ConfirmDialog, EmptyState, ErrorState } from '@/components/ui'
 import { BackButton } from '@/features/auth/components/BackButton'
 import {
   useDeleteNotification,
@@ -178,12 +177,8 @@ export function NotificationsView({
     setSelectedNotif(item)
   }
 
-  const handleDeleteItem = (id: number) => {
-    Alert.alert('Xóa thông báo', 'Bạn có chắc chắn muốn xóa thông báo này không?', [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa', style: 'destructive', onPress: () => deleteNotif.mutate(id) },
-    ])
-  }
+  const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null)
+  const handleDeleteItem = (id: number) => setDeleteTargetId(id)
 
   const handleMarkAllRead = () => {
     if (notifications.every((n) => n.isRead)) return
@@ -364,6 +359,23 @@ export function NotificationsView({
         visible={Boolean(selectedNotif)}
         onClose={() => setSelectedNotif(null)}
         onDelete={(id) => deleteNotif.mutate(id)}
+      />
+
+      <ConfirmDialog
+        visible={deleteTargetId !== null}
+        title="Xóa thông báo"
+        message="Bạn có chắc chắn muốn xóa thông báo này không?"
+        confirmLabel="Xóa"
+        destructive
+        loading={deleteNotif.isPending}
+        onConfirm={() => {
+          if (deleteTargetId !== null) {
+            deleteNotif.mutate(deleteTargetId, {
+              onSettled: () => setDeleteTargetId(null),
+            })
+          }
+        }}
+        onCancel={() => setDeleteTargetId(null)}
       />
     </SafeAreaView>
   )

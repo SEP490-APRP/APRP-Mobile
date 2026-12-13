@@ -17,7 +17,14 @@ const PRIORITY: Record<PriorityLevel, { label: string; tone: 'rose' | 'amber' | 
   NORMAL: { label: 'Thường', tone: 'leaf' },
 }
 
-export const FAIL_REASONS = ['Không liên lạc được người nhận', 'Người nhận hẹn giao lại', 'Sai địa chỉ', 'Người nhận từ chối nhận hàng']
+export const FAIL_REASONS = [
+  'Không liên lạc được người nhận',
+  'Người nhận hẹn giao lại',
+  'Sai địa chỉ',
+  'Người nhận từ chối nhận hàng',
+  'Hàng hư hỏng / có vấn đề (hoàn về Hub)',
+]
+export const DAMAGED_FAIL_REASON = 'Hàng hư hỏng / có vấn đề (hoàn về Hub)'
 
 /** Phí dịch vụ shipper (khớp capnong.wallet.shipper-fee-rate) */
 const SHIPPER_FEE_RATE = 0.03
@@ -73,7 +80,7 @@ export function ShipperPreOrderCard({
       {!hideHub && !!o.hubName && <HubPickup o={o} />}
       {Number(o.codReservedAmount ?? 0) > 0 && (
         <AppText weight="semibold" className="text-xs text-sky-700">
-          Đang ký quỹ {formatVnd(o.codReservedAmount)} · giao xong trừ ví, thất bại thì hoàn
+          Đang ký quỹ {formatVnd(o.codReservedAmount)} · giao xong trừ ví, thất bại lỗi khách hoàn ngay (hàng hỏng giữ tới khi trả về Hub)
         </AppText>
       )}
       <View className="gap-1 rounded-2xl bg-paper px-3 py-2">
@@ -170,7 +177,13 @@ function SmallLink({ icon: Icon, label, url }: { icon: typeof Phone; label: stri
   )
 }
 
-/** Đang giao: chụp ảnh giao hàng rồi bấm Giao xong, hoặc báo thất bại */
+export type PreOrderFailPayload = {
+  reason: string
+  podImageUrl: string
+  damagedReturn: boolean
+}
+
+/** Đang giao: chụp ảnh giao hàng rồi bấm Giao xong, hoặc báo thất bại (bắt buộc ảnh bằng chứng) */
 export function DeliveringActions({
   o,
   onDeliver,
@@ -180,7 +193,7 @@ export function DeliveringActions({
 }: {
   o: PreOrderResponse
   onDeliver: (pod: string) => void
-  onFail: (reason: string) => void
+  onFail: (payload: PreOrderFailPayload) => void
   busy: boolean
   distanceMeters?: number | null
 }) {
@@ -191,16 +204,23 @@ export function DeliveringActions({
   const [sourceOpen, setSourceOpen] = useState(false)
   const [failing, setFailing] = useState(false)
   const [reason, setReason] = useState(FAIL_REASONS[0])
+  const isDamagedReason = reason === DAMAGED_FAIL_REASON
 
   const onPick = async (source: ImageSource) => {
     setSourceOpen(false)
-    const file = await pick(source, [3, 4])
+    let file: Awaited<ReturnType<typeof pick>> = undefined
+    try {
+      file = await pick(source, [3, 4])
+    } catch (e) {
+      showToast(getErrorMessage(e, 'Không mở được camera hoặc thư viện ảnh.'))
+      return
+    }
     if (!file) return
     setUploading(true)
     try {
       setPhoto(await uploadImageUrl(file, 'pod'))
     } catch (e) {
-      showToast(getErrorMessage(e, 'Không tải được ảnh giao hàng.'))
+      showToast(getErrorMessage(e, 'Không tải được ảnh bằng chứng.'))
     } finally {
       setUploading(false)
     }
@@ -210,10 +230,52 @@ export function DeliveringActions({
     return (
       <View className="gap-2">
         {FAIL_REASONS.map((r) => (
-          <Pressable key={r} onPress={() => setReason(r)} className={cn('rounded-xl border px-3 py-2', reason === r ? 'border-sale bg-rose-50' : 'border-line')}>
-            <AppText className={cn('text-xs', reason === r ? 'text-rose-700' : 'text-ink')}>{r}</AppText>
+          <Pressable
+            key={r}
+            disabled={busy || uploading}
+            onPress={() => setReason(r)}
+            className={cn(
+              'rounded-xl border px-3 py-2',
+              reason === r ? 'border-sale bg-rose-50' : 'border-line',
+              (busy || uploading) && 'opacity-60',
+            )}
+          >
+            <AppText className={cn('text-xs', reason === r ? 'font-bold text-rose-700' : 'text-ink')}>{r}</AppText>
           </Pressable>
         ))}
+        {isDamagedReason && (
+          <View className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2">
+            <AppText weight="semibold" className="text-xs leading-snug text-amber-900">
+              Đơn hàng hỏng cần mang hoàn về Hub. Ký quỹ COD sẽ giữ nguyên cho tới khi Admin Hub xác nhận đã nhận lại hàng.
+            </AppText>
+          </View>
+        )}
+        <Pressable
+          disabled={busy || uploading}
+          onPress={() => setSourceOpen(true)}
+          accessibilityRole="button"
+          className={cn(
+            'h-11 flex-row items-center justify-center gap-1.5 rounded-xl border px-3',
+            photo ? 'border-leaf-200 bg-leaf-50 active:bg-leaf-100' : 'border-rose-300 bg-white active:bg-rose-50',
+            (busy || uploading) && 'opacity-50',
+          )}
+        >
+          {uploading ? (
+            <ActivityIndicator size="small" color={colors.sale} />
+          ) : (
+            <Camera size={15} color={photo ? colors.leaf800 : colors.sale} />
+          )}
+          <AppText weight="bold" numberOfLines={1} className={cn('text-sm', photo ? 'text-leaf-800' : 'text-rose-700')}>
+            {photo ? 'Đã chụp ảnh bằng chứng' : 'Chụp ảnh bằng chứng (bắt buộc)'}
+          </AppText>
+        </Pressable>
+        {!photo && (
+          <AppText className="text-[11px] text-amber-700">
+            {isDamagedReason
+              ? 'Chụp ảnh tình trạng hàng hỏng trước khi xác nhận để hoàn về Hub.'
+              : 'Chụp ảnh bằng chứng tại địa chỉ khách (cửa đóng, lịch sử gọi…) trước khi xác nhận thất bại.'}
+          </AppText>
+        )}
         <View className="flex-row gap-2">
           <View className="flex-[1.5]">
             <Button
@@ -222,8 +284,9 @@ export function DeliveringActions({
               lines={1}
               className="min-h-[46px] px-3"
               textClassName="text-sm"
+              disabled={!photo || uploading}
               loading={busy}
-              onPress={() => onFail(reason)}
+              onPress={() => photo && onFail({ reason, podImageUrl: photo, damagedReturn: isDamagedReason })}
             />
           </View>
           <View className="flex-1">
@@ -231,12 +294,20 @@ export function DeliveringActions({
               title="Huỷ"
               variant="outline"
               lines={1}
+              disabled={busy || uploading}
               className="min-h-[46px] border-line-strong bg-white px-3 active:bg-paper"
               textClassName="text-sm text-ink-muted"
               onPress={() => setFailing(false)}
             />
           </View>
         </View>
+        <ImageSourceSheet
+          visible={sourceOpen}
+          title="Ảnh bằng chứng thất bại"
+          subtitle={isDamagedReason ? 'Chụp rõ phần hàng hư hỏng để hoàn về Hub' : 'Chụp bằng chứng tại địa chỉ giao hàng'}
+          onClose={() => setSourceOpen(false)}
+          onPick={(s) => void onPick(s)}
+        />
       </View>
     )
   }
@@ -250,11 +321,13 @@ export function DeliveringActions({
       )}
       <View className="flex-row gap-2">
         <Pressable
+          disabled={busy || uploading}
           onPress={() => setSourceOpen(true)}
           accessibilityRole="button"
           className={cn(
             'h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-3',
             photo ? 'border-leaf-200 bg-leaf-50 active:bg-leaf-100' : 'border-leaf-700 bg-white active:bg-leaf-50',
+            (busy || uploading) && 'opacity-50',
           )}
         >
           {uploading ? (
@@ -267,9 +340,13 @@ export function DeliveringActions({
           </AppText>
         </Pressable>
         <Pressable
+          disabled={busy || uploading}
           onPress={() => setFailing(true)}
           accessibilityRole="button"
-          className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3 active:bg-rose-50"
+          className={cn(
+            'h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3 active:bg-rose-50',
+            (busy || uploading) && 'opacity-50',
+          )}
         >
           <XCircle size={15} color={colors.sale} />
           <AppText weight="bold" numberOfLines={1} className="text-sm text-rose-700">

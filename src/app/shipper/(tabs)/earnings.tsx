@@ -8,6 +8,7 @@ import { useMyHubTrips, useMyShipperPreOrders } from '@/features/campaign'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { money } from '@/features/product'
 import {
+  CampaignHistoryDetailSheet,
   dailyFees,
   EARNINGS_PERIODS,
   earningsSummary,
@@ -22,12 +23,14 @@ import {
   tripNetShipperFee,
   useShipperHistory,
   useShipperMyReturns,
+  type CampaignHistoryTarget,
   type DayBar,
   type EarningsPeriod,
   type EarningsSourceFilter,
 } from '@/features/shipper'
 import { useMyWallet } from '@/features/wallet'
 import { colors } from '@/theme/colors'
+import { fontFamily } from '@/theme/fonts'
 import type { OrderResponse } from '@/types/order.types'
 import { cn } from '@/utils/helpers'
 
@@ -74,13 +77,22 @@ function WeekChart({ bars }: { bars: DayBar[] }) {
   )
 }
 
-function HistoryRow({ order, first }: { order: OrderResponse & { netShippingFee?: number }; first: boolean }) {
+function HistoryRow({
+  order,
+  first,
+  onOpenCampaign,
+}: {
+  order: OrderResponse & { netShippingFee?: number }
+  first: boolean
+  onOpenCampaign?: (kind: 'trip' | 'order', id: number) => void
+}) {
   const isReturnTrip = order.note?.startsWith('__RETURN__:')
   const isCampaignTrip = order.note?.startsWith('__CAMPAIGN_TRIP__:')
   const isCampaignOrd = order.note?.startsWith('__CAMPAIGN_ORD__:')
   const isCamp = isCampaignEarningsTrip(order)
   const returnId = isReturnTrip ? Number(order.note!.split(':')[1]) : null
   const campCode = isCamp ? order.note!.split(':')[1] : null
+  const campTargetId = isCamp ? Number(order.note!.split(':')[2]) : null
   const paid = isPaidTrip(order)
   const ok = isDelivered(order)
   const isPaidReturnToShop = !ok && paid && !isCamp
@@ -88,13 +100,19 @@ function HistoryRow({ order, first }: { order: OrderResponse & { netShippingFee?
 
   return (
     <Pressable
-      onPress={() =>
-        isCamp
-          ? router.push('/shipper/campaign-orders' as any)
-          : isReturnTrip && returnId
-            ? router.push({ pathname: '/shipper/return/[id]' as any, params: { id: String(returnId) } })
-            : router.push(`/shipper/order/${orderIdOf(order)}` as any)
-      }
+      onPress={() => {
+        if (isCamp && campTargetId && onOpenCampaign) {
+          onOpenCampaign(isCampaignTrip ? 'trip' : 'order', campTargetId)
+          return
+        }
+        if (isCamp) {
+          router.push('/shipper/campaign-orders' as any)
+        } else if (isReturnTrip && returnId) {
+          router.push({ pathname: '/shipper/return/[id]' as any, params: { id: String(returnId) } })
+        } else {
+          router.push(`/shipper/order/${orderIdOf(order)}` as any)
+        }
+      }}
       className={cn('flex-row items-center gap-3 px-4 py-3 active:bg-slate-50', !first && 'border-t border-line')}
     >
       <View className={cn('h-9 w-9 items-center justify-center rounded-full', paid ? 'bg-leaf-50' : 'bg-sale-soft')}>
@@ -254,15 +272,23 @@ export default function ShipperEarnings() {
         items: [{ productName: `${t.campaignTitle} (${t.totalKg} kg)`, quantity: 1, unitPrice: 0 }],
       }))
     const doneCampaignOrders: (OrderResponse & { netShippingFee?: number })[] = (campaignOrders.data ?? [])
-      .filter((o) => o.status === 'DELIVERED' || (o.status === 'FAILED' && Number(o.shipperIncomeAmount ?? 0) > 0))
+      .filter(
+        (o) =>
+          o.status === 'DELIVERED' ||
+          ((o.status === 'FAILED' || (o.status === 'CANCELLED' && Boolean(o.returnedToHubAt))) &&
+            Number(o.shipperIncomeAmount ?? 0) > 0),
+      )
       .map((o) => {
         const gross = Number(o.shippingBaseFee ?? o.shippingFee ?? 0)
-        const net = Number(o.shipperIncomeAmount ?? o.shipperEarnEstimate ?? Math.round(gross * 0.97))
+        const net =
+          o.status === 'DELIVERED'
+            ? Number(o.shipperIncomeAmount ?? o.shipperEarnEstimate ?? Math.round(gross * 0.97))
+            : Number(o.shipperIncomeAmount ?? 0)
         return {
           id: 2_000_000 + o.preOrderId,
           orderId: 2_000_000 + o.preOrderId,
           status: o.status === 'DELIVERED' ? 'DELIVERED' : 'FAILED',
-          shipperPaidAt: o.deliveredAt || o.readyAt || undefined,
+          shipperPaidAt: o.deliveredAt || o.returnedToHubAt || o.readyAt || undefined,
           recipientName: o.recipientName || 'Khách hàng',
           recipientPhone: o.recipientPhone || '',
           shippingAddress: o.shippingAddress || '',
@@ -273,7 +299,7 @@ export default function ShipperEarnings() {
           netShippingFee: net,
           shopName: o.hubName || 'Hub giao hàng',
           createdAt: o.readyAt || '',
-          deliveredAt: o.deliveredAt || o.readyAt || '',
+          deliveredAt: o.deliveredAt || o.returnedToHubAt || o.readyAt || '',
           items: [{ productName: o.sourceProductName || `Đơn giải cứu ${o.code}`, quantity: o.crateQuantity ?? 1, unitPrice: 0 }],
         }
       })
@@ -313,6 +339,19 @@ export default function ShipperEarnings() {
     setShown(PAGE)
   }
 
+  const [campaignDetail, setCampaignDetail] = useState<CampaignHistoryTarget | null>(null)
+  const openCampaignRow = (kind: 'trip' | 'order', id: number) => {
+    if (kind === 'trip') {
+      const trip = (hubTrips.data ?? []).find((t) => t.tripId === id)
+      if (trip) setCampaignDetail({ kind: 'trip', trip })
+      else router.push('/shipper/campaign-orders' as any)
+    } else {
+      const ord = (campaignOrders.data ?? []).find((o) => o.preOrderId === id)
+      if (ord) setCampaignDetail({ kind: 'order', order: ord })
+      else router.push('/shipper/campaign-orders' as any)
+    }
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
       <ScrollView
@@ -323,13 +362,15 @@ export default function ShipperEarnings() {
               history.isRefetching ||
               myReturns.isRefetching ||
               hubTrips.isRefetching ||
-              campaignOrders.isRefetching
+              campaignOrders.isRefetching ||
+              wallet.isRefetching
             }
             onRefresh={() => {
               void history.refetch()
               void myReturns.refetch()
               void hubTrips.refetch()
               void campaignOrders.refetch()
+              void wallet.refetch()
             }}
             tintColor={colors.leaf700}
             colors={[colors.leaf700]}
@@ -530,6 +571,7 @@ export default function ShipperEarnings() {
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 className="flex-1 text-sm text-ink p-0"
+                style={{ fontFamily: fontFamily.regular }}
                 placeholderTextColor={colors.inkSubtle}
               />
               {Boolean(searchQuery) && (
@@ -586,7 +628,12 @@ export default function ShipperEarnings() {
                   </View>
                   <View className="rounded-panel border border-line bg-white">
                     {d.orders.map((o, i) => (
-                      <HistoryRow key={`${o.note ?? 'ord'}-${orderIdOf(o)}`} order={o} first={i === 0} />
+                      <HistoryRow
+                        key={`${o.note ?? 'ord'}-${orderIdOf(o)}`}
+                        order={o}
+                        first={i === 0}
+                        onOpenCampaign={openCampaignRow}
+                      />
                     ))}
                   </View>
                 </View>
@@ -603,6 +650,7 @@ export default function ShipperEarnings() {
           </>
         )}
       </ScrollView>
+      <CampaignHistoryDetailSheet target={campaignDetail} onClose={() => setCampaignDetail(null)} />
     </SafeAreaView>
   )
 }

@@ -41,12 +41,19 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
 
   const loading = pickupReturn.isPending || deliverReturn.isPending || failReturn.isPending
 
-  const handleSubmit = (payload: { note?: string; proofImageUrl?: string }) => {
+  const handleSubmit = async (payload: { note?: string; proofImageUrl?: string }) => {
     if (!ask) return
     const action = ask
     const id = returnItem.id
     const { fakeScope, fakeCoords } = useBroadcastState.getState()
-    const actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
+    let actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
+    if (!actionCoords) {
+      try {
+        actionCoords = (await gps.refresh()) ?? null
+      } catch {
+        actionCoords = null
+      }
+    }
     const body = {
       ...payload,
       latitude: actionCoords?.latitude,

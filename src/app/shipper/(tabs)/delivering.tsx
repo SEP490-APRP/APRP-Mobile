@@ -99,12 +99,19 @@ export default function ShipperDelivering() {
   const [geoPrompt, setGeoPrompt] = useState<{ orderId: number; title: string; message: string } | null>(null)
   const [campaignHistoryDetail, setCampaignHistoryDetail] = useState<CampaignHistoryTarget | null>(null)
 
-  const run = (proof?: DeliveryProof) => {
+  const run = async (proof?: DeliveryProof) => {
     if (!ask) return
     const { order, action } = ask
     const orderId = orderIdOf(order)
     const { fakeScope, fakeCoords } = useBroadcastState.getState()
-    const actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
+    let actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
+    if (!actionCoords) {
+      try {
+        actionCoords = (await gps.refresh()) ?? null
+      } catch {
+        actionCoords = null
+      }
+    }
     act.mutate(
       {
         orderId,
@@ -145,10 +152,19 @@ export default function ShipperDelivering() {
   const activeHubTrips = (hubTrips.data ?? []).filter((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED')
   const doneHubTrips = useMemo(() => (hubTrips.data ?? []).filter((t) => t.status === 'DELIVERED'), [hubTrips.data])
   const activeCampaignOrders = (campaignOrders.data ?? []).filter(
-    (o) => o.status === 'READY' || o.status === 'SHIPPING',
+    (o) =>
+      o.status === 'READY' ||
+      o.status === 'SHIPPING' ||
+      (o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt),
   )
   const doneCampaignOrders = useMemo(
-    () => (campaignOrders.data ?? []).filter((o) => o.status === 'DELIVERED' || o.status === 'FAILED'),
+    () =>
+      (campaignOrders.data ?? []).filter(
+        (o) =>
+          o.status === 'DELIVERED' ||
+          (o.status === 'FAILED' && (!o.returnToHubRequired || Boolean(o.returnedToHubAt))) ||
+          (o.status === 'CANCELLED' && Boolean(o.returnedToHubAt)),
+      ),
     [campaignOrders.data],
   )
   const historyOrders = useMemo(() => {
@@ -446,7 +462,13 @@ export default function ShipperDelivering() {
                         </View>
                         <View className="flex-1">
                           <Button
-                            title={o.status === 'READY' && !o.pickedUpAt ? 'Kiểm thùng' : 'Xử lý đơn'}
+                            title={
+                              o.status === 'FAILED' && o.returnToHubRequired
+                                ? 'Hoàn về Hub'
+                                : o.status === 'READY' && !o.pickedUpAt
+                                  ? 'Kiểm thùng'
+                                  : 'Xử lý đơn'
+                            }
                             variant="outline"
                             lines={1}
                             className="min-h-[44px] px-3"
@@ -519,7 +541,7 @@ export default function ShipperDelivering() {
                             className="min-h-[48px] w-full"
                           />
                         ) : picked ? (
-                          <View className="flex-row flex-wrap gap-2">
+                          <View className="flex-row gap-2">
                             <Button
                               title="Thất bại"
                               variant="outline"
@@ -537,7 +559,7 @@ export default function ShipperDelivering() {
                             />
                           </View>
                         ) : (
-                          <View className="flex-row flex-wrap gap-2">
+                          <View className="flex-row gap-2">
                             <Button
                               title="Không lấy được"
                               variant="outline"
@@ -681,7 +703,7 @@ function CallButton({ label, phone }: { label: string; phone?: string }) {
       accessibilityRole="button"
       accessibilityLabel={phone ? `${label} ${phone}` : `${label} (chưa có số)`}
       className={cn(
-        'h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-leaf-50 active:bg-leaf-100',
+        'h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 active:bg-leaf-100',
         !phone && 'opacity-40',
       )}
     >

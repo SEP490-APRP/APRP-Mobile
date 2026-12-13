@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { AppText } from '@/components/ui'
 import { money } from '@/features/product'
+import { netShipperFee } from '@/features/shipper/utils/shipperEarnings'
 import type { ReturnRequestResponse } from '@/services/return.types'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
@@ -54,9 +55,9 @@ export function ShipperReturnCard({
           </AppText>
         </View>
         <View className="items-end">
-          <AppText className="text-xs text-ink-muted">Cước nhận</AppText>
+          <AppText className="text-xs text-ink-muted">Thực nhận (-3%)</AppText>
           <AppText weight="extrabold" className="text-xl text-leaf-700">
-            {money(Number(returnItem.returnShippingFee ?? 0))}
+            {money(netShipperFee(Number(returnItem.returnShippingFee ?? 0)))}
           </AppText>
         </View>
       </Pressable>
@@ -135,39 +136,49 @@ export function ShipperReturnCard({
         </View>
       </View>
 
-      {/* Nút thao tác nhanh bản đồ, chỉ đường & gọi */}
-      <View className="flex-row gap-2 px-4 pb-3">
-        {onTrack && (
+      {/* Nút thao tác nhanh: tách 2 hàng gọn 50-50 trên màn 375px */}
+      <View className="gap-2 px-4 pb-3">
+        <View className="flex-row gap-2">
+          {onTrack && (
+            <Pressable
+              onPress={onTrack}
+              accessibilityRole="button"
+              className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 px-3 active:bg-leaf-100"
+            >
+              <MapIcon size={15} color={colors.leaf700} />
+              <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
+                Bản đồ
+              </AppText>
+            </Pressable>
+          )}
           <Pressable
-            onPress={onTrack}
-            className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white active:bg-leaf-50"
+            onPress={openDirections}
+            disabled={!targetAddress}
+            accessibilityRole="button"
+            className={cn(
+              'h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white px-3 active:bg-leaf-50',
+              !targetAddress && 'opacity-40',
+            )}
           >
-            <MapIcon size={15} color={colors.leaf700} />
-            <AppText weight="bold" className="text-sm text-leaf-700">
-              Bản đồ
+            <Navigation size={15} color={colors.leaf700} />
+            <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
+              Chỉ đường
             </AppText>
           </Pressable>
-        )}
-
-        <Pressable
-          onPress={openDirections}
-          disabled={!targetAddress}
-          className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white active:bg-leaf-50"
-        >
-          <Navigation size={15} color={colors.leaf700} />
-          <AppText weight="bold" className="text-sm text-leaf-700">
-            Chỉ đường
-          </AppText>
-        </Pressable>
+        </View>
 
         <Pressable
           onPress={callTarget}
           disabled={!targetPhone}
-          className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-leaf-50 active:bg-leaf-100"
+          accessibilityRole="button"
+          className={cn(
+            'h-11 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 px-3 active:bg-leaf-100',
+            !targetPhone && 'opacity-40',
+          )}
         >
           <Phone size={15} color={colors.leaf700} />
-          <AppText weight="bold" className="text-sm text-leaf-700">
-            {isPickedUp ? 'Gọi vườn' : 'Gọi khách'}
+          <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
+            {isPickedUp ? 'Gọi nhà vườn' : 'Gọi khách'}
           </AppText>
         </Pressable>
       </View>

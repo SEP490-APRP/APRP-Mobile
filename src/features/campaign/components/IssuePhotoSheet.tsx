@@ -1,10 +1,10 @@
 import { Image } from 'expo-image'
-import { AlertTriangle, Camera, X } from 'lucide-react-native'
+import { AlertTriangle, Camera, ImagePlus, X } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppText, Button } from '@/components/ui'
-import { ImageSourceSheet, uploadImageUrl, usePickProductImage, type ImageSource } from '@/features/shop'
+import { uploadImageUrl, usePickProductImage, type ImageSource } from '@/features/shop'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { getErrorMessage } from '@/utils/errors'
@@ -39,19 +39,23 @@ export function IssuePhotoSheet({
   const [note, setNote] = useState('')
   const [photo, setPhoto] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
-  const [sourceOpen, setSourceOpen] = useState(false)
 
   useEffect(() => {
     if (!visible) {
       setNote('')
       setPhoto(null)
-      setSourceOpen(false)
     }
   }, [visible])
 
   const onPick = async (source: ImageSource) => {
-    setSourceOpen(false)
-    const file = await pick(source, [3, 4])
+    if (busy || uploading) return
+    let file: Awaited<ReturnType<typeof pick>> = undefined
+    try {
+      file = await pick(source, [3, 4])
+    } catch (e) {
+      showToast(getErrorMessage(e, 'Không mở được camera hoặc thư viện ảnh.'))
+      return
+    }
     if (!file) return
     setUploading(true)
     try {
@@ -81,7 +85,13 @@ export function IssuePhotoSheet({
                 {title}
               </AppText>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Đóng" onPress={handleClose} className="h-8 w-8 items-center justify-center rounded-full bg-paper">
+            <Pressable
+              disabled={busy || uploading}
+              accessibilityRole="button"
+              accessibilityLabel="Đóng"
+              onPress={handleClose}
+              className="h-8 w-8 items-center justify-center rounded-full bg-paper"
+            >
               <X size={16} color={colors.ink} />
             </Pressable>
           </View>
@@ -94,6 +104,7 @@ export function IssuePhotoSheet({
             </AppText>
             <TextInput
               multiline
+              editable={!busy && !uploading}
               numberOfLines={3}
               textAlignVertical="top"
               value={note}
@@ -104,30 +115,73 @@ export function IssuePhotoSheet({
             />
           </View>
 
-          <View className="flex-row items-center gap-3">
+          <View className="gap-2">
+            <View className="flex-row items-center justify-between">
+              <AppText weight="bold" className="text-xs text-ink">
+                {photoRequired ? 'Ảnh xác minh (bắt buộc) *' : 'Ảnh minh chứng'}
+              </AppText>
+              {photo && (
+                <AppText weight="semibold" className="text-xs text-leaf-700">
+                  Đã tải ảnh
+                </AppText>
+              )}
+            </View>
             {photo && (
-              <View className="h-16 w-16 overflow-hidden rounded-xl border border-line">
+              <View className="relative h-24 w-24 overflow-hidden rounded-xl border border-line bg-paper">
                 <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                <Pressable
+                  disabled={busy || uploading}
+                  onPress={() => setPhoto(null)}
+                  accessibilityLabel="Xoá ảnh"
+                  className="absolute right-1 top-1 h-6 w-6 items-center justify-center rounded-full bg-ink/75"
+                >
+                  <X size={12} color={colors.white} />
+                </Pressable>
               </View>
             )}
-            <View className="flex-1">
+            <View className="flex-row gap-2">
               <Button
-                title={photo ? 'Chụp lại ảnh' : photoRequired ? 'Chụp ảnh xác minh *' : 'Chụp ảnh minh chứng'}
+                title="Chụp ảnh"
                 variant="outline"
                 icon={Camera}
+                lines={1}
+                disabled={busy || uploading}
                 loading={uploading}
-                onPress={() => setSourceOpen(true)}
+                className="min-h-[44px] flex-1 rounded-xl bg-white px-2.5"
+                textClassName="text-sm"
+                onPress={() => void onPick('camera')}
+              />
+              <Button
+                title="Chọn ảnh"
+                variant="outline"
+                icon={ImagePlus}
+                lines={1}
+                disabled={busy || uploading}
+                className="min-h-[44px] flex-1 rounded-xl bg-white px-2.5"
+                textClassName="text-sm"
+                onPress={() => void onPick('library')}
               />
             </View>
           </View>
 
           <View className="flex-row gap-2 pt-1">
             <View className="flex-1">
-              <Button title="Hủy" variant="ghost" disabled={busy || uploading} onPress={handleClose} />
+              <Button
+                title="Hủy"
+                variant="outline"
+                lines={1}
+                disabled={busy || uploading}
+                className="min-h-[46px] border-line-strong bg-white px-3 active:bg-paper"
+                textClassName="text-sm text-ink-muted"
+                onPress={handleClose}
+              />
             </View>
             <View className="flex-[1.5]">
               <Button
                 title={submitLabel}
+                lines={1}
+                className="min-h-[46px] px-3"
+                textClassName="text-sm"
                 disabled={!canSubmit}
                 loading={busy}
                 onPress={() => onSubmit(note.trim(), photo ?? undefined)}
@@ -136,14 +190,6 @@ export function IssuePhotoSheet({
           </View>
         </View>
       </KeyboardAvoidingView>
-
-      <ImageSourceSheet
-        visible={sourceOpen}
-        title="Ảnh minh chứng"
-        subtitle={title}
-        onClose={() => setSourceOpen(false)}
-        onPick={(s) => void onPick(s)}
-      />
     </Modal>
   )
 }
