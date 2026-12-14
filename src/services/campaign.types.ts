@@ -520,7 +520,7 @@ export interface HubTripSyncRequest {
 export type ShelfLifeTier = 'DAYS_2_3' | 'DAYS_3_4' | 'DAYS_5_6'
 
 /** CANCELLED: chiến dịch bị huỷ nên lô đăng ký huỷ theo */
-export type FarmRegistrationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+export type FarmRegistrationStatus = 'PENDING' | 'AWAITING_SIGNATURE' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
 
 export interface FarmRegistrationRequest {
   surplusVolumeKg: number
@@ -530,6 +530,7 @@ export interface FarmRegistrationRequest {
   productImageUrls: string[]
   priceCommitted: boolean
   shelfLifeTier: ShelfLifeTier
+  shopSignature?: string
 }
 
 export interface FarmRegistrationResponse {
@@ -559,6 +560,10 @@ export interface FarmRegistrationResponse {
   status: FarmRegistrationStatus
   reviewNote?: string | null
   reviewedAt?: string | null
+  adminSignature?: string | null
+  adminSignedAt?: string | null
+  shopSignature?: string | null
+  shopSignedAt?: string | null
   allocatedVolumeKg?: number | null
   receivedWeightKg?: number | null
   /** Kg hư hỏng bị loại khi kiểm */
@@ -569,6 +574,8 @@ export interface FarmRegistrationResponse {
   countedWeightKg?: number | null
   /** Kg thiếu so với phân bổ */
   shortfallKg?: number | null
+  /** Kg nhận bổ sung thêm tại điểm tập kết */
+  supplementKg?: number | null
   qualityPassed?: boolean | null
   intakePhotoUrls: string[]
   intakeNote?: string | null

@@ -1,6 +1,7 @@
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
-import { CheckCircle2, Clock, Megaphone, Package, Sprout } from 'lucide-react-native'
+import { CheckCircle2, Clock, FileText, Megaphone, Package, Sprout } from 'lucide-react-native'
+import { useState } from 'react'
 import { View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
 import type { CampaignResponse, FarmRegistrationResponse } from '@/services'
@@ -9,6 +10,7 @@ import { cn } from '@/utils/helpers'
 import { fmtDate, formatKg, formatVnd, REGISTRATION_STATUS, shelfLabel, timeLeftLabel } from '../utils/campaignFormat'
 import { openingText, registrationOpen } from '../utils/campaignInvites'
 import { Notice, Pill, ProgressBar, SiteLocation, Stat } from './CampaignBits'
+import { FarmContractSheet } from './FarmContractSheet'
 
 /** Thẻ lời kêu gọi góp hàng (CallCard bản web) */
 export function CallCard({
@@ -107,6 +109,7 @@ export function CallCard({
 
 /** Lô đã đăng ký: duyệt, cân, chi trả (RegistrationRow bản web) */
 export function RegistrationCard({ r }: { r: FarmRegistrationResponse }) {
+  const [contractOpen, setContractOpen] = useState(false)
   const st = REGISTRATION_STATUS[r.status]
   const steps = [
     { label: 'Gửi đăng ký', done: true },
@@ -156,6 +159,17 @@ export function RegistrationCard({ r }: { r: FarmRegistrationResponse }) {
         <AppText className="text-[11px] text-ink-subtle">Tiền thật chuyển vào ví khi chiến dịch hoàn tất.</AppText>
       )}
       {!!r.reviewNote && <Notice tone="gray">CapNong: {r.reviewNote}</Notice>}
+      {r.status === 'AWAITING_SIGNATURE' && (
+        <Notice tone="amber">CapNong đã duyệt & ký Bên A — vui lòng xem và ký hợp đồng điện tử để chốt lô hàng.</Notice>
+      )}
+      {(r.status === 'APPROVED' || r.status === 'PENDING' || r.status === 'AWAITING_SIGNATURE') && (
+        <Button
+          title={r.status === 'AWAITING_SIGNATURE' ? 'Xem & Ký hợp đồng điện tử' : 'Xem hợp đồng cung ứng'}
+          variant={r.status === 'AWAITING_SIGNATURE' ? 'primary' : 'outline'}
+          icon={FileText}
+          onPress={() => setContractOpen(true)}
+        />
+      )}
       {r.status !== 'REJECTED' && r.status !== 'CANCELLED' && (
         <View className="flex-row gap-1">
           {steps.map((s, i) => (
@@ -176,6 +190,7 @@ export function RegistrationCard({ r }: { r: FarmRegistrationResponse }) {
           ))}
         </View>
       )}
+      <FarmContractSheet r={r} visible={contractOpen} onClose={() => setContractOpen(false)} />
     </View>
   )
 }

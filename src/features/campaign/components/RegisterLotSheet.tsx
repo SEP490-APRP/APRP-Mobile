@@ -1,4 +1,4 @@
-import { CalendarClock, Camera, Clock, HandCoins, ShieldCheck } from 'lucide-react-native'
+import { CalendarClock, Camera, Clock, FileText, HandCoins, ShieldCheck } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { AppText, BottomSheet, Button, TextField } from '@/components/ui'
@@ -9,6 +9,7 @@ import { cn } from '@/utils/helpers'
 import { useRegisterFarm } from '../hooks/useCampaignQueries'
 import { addDays, FARMER_KEEP_RATE, fmtDate, formatKg, formatVnd, localIsoDate, SHELF_LIFE, shelfLabel } from '../utils/campaignFormat'
 import { CheckRow, DateField, Notice, NumberField, PhotoPicker, SectionTitle, SiteLocation } from './CampaignBits'
+import { MobileSignaturePad } from './MobileSignaturePad'
 
 const SHELF_MAX_DAYS: Record<ShelfLifeTier, number> = { DAYS_2_3: 3, DAYS_3_4: 4, DAYS_5_6: 6 }
 
@@ -24,6 +25,9 @@ export function RegisterLotSheet({ c, visible, onClose, onDone }: { c: CampaignR
   const [committed, setCommitted] = useState(false)
   const [note, setNote] = useState('')
   const [touched, setTouched] = useState(false)
+  const [step, setStep] = useState<'form' | 'contract'>('form')
+  const [shopSignature, setShopSignature] = useState<string | null>(null)
+  const [contractAgreed, setContractAgreed] = useState(false)
 
   const today = localIsoDate(new Date())
   const topUp = !!c.topUpOpen
@@ -31,6 +35,9 @@ export function RegisterLotSheet({ c, visible, onClose, onDone }: { c: CampaignR
   useEffect(() => {
     if (!visible) return
     setTouched(false)
+    setStep('form')
+    setShopSignature(null)
+    setContractAgreed(false)
     if (topUp) {
       setHarvestDate(today)
       setShelf((prev) => prev ?? 'DAYS_3_4')
@@ -88,6 +95,7 @@ export function RegisterLotSheet({ c, visible, onClose, onDone }: { c: CampaignR
         shelfLifeTier: (shelf ?? 'DAYS_3_4') as ShelfLifeTier,
         priceCommitted: committed,
         note: note.trim() || undefined,
+        shopSignature: shopSignature ?? undefined,
       })
       showToast(topUp ? 'Đã gửi lô bổ sung gấp. Admin sẽ duyệt ngay.' : 'Đã gửi đăng ký. CapNong sẽ duyệt lô hàng của bạn.')
       onDone()
@@ -96,14 +104,61 @@ export function RegisterLotSheet({ c, visible, onClose, onDone }: { c: CampaignR
     }
   }
 
+  const goNext = () => {
+    setTouched(true)
+    if (!valid) return
+    setStep('contract')
+  }
+
   return (
     <BottomSheet
       visible={visible}
-      title={topUp ? 'Bổ sung hàng gấp trong ngày' : 'Đăng ký góp hàng'}
+      title={step === 'contract' ? 'Xem & Ký hợp đồng cung ứng' : topUp ? 'Bổ sung hàng gấp trong ngày' : 'Đăng ký góp hàng'}
       subtitle={topUp ? `Thiếu ${formatKg(topUpMax)} · ${c.title}` : c.title}
       onClose={() => !submit.isPending && onClose()}
-      footer={<Button className="flex-1" title={topUp ? 'Gửi bổ sung gấp' : 'Gửi đăng ký'} icon={ShieldCheck} loading={submit.isPending} onPress={() => void send()} />}
+      footer={
+        step === 'contract' ? (
+          <View className="flex-1 flex-row gap-2">
+            <Button title="Quay lại" variant="outline" disabled={submit.isPending} onPress={() => setStep('form')} className="flex-1" />
+            <Button
+              title={topUp ? 'Ký & Gửi gấp' : 'Ký & Gửi đăng ký'}
+              icon={FileText}
+              loading={submit.isPending}
+              disabled={!shopSignature || !contractAgreed}
+              onPress={() => void send()}
+              className="flex-[2]"
+            />
+          </View>
+        ) : (
+          <Button className="flex-1" title="Tiếp tục: Xem & Ký hợp đồng" icon={ShieldCheck} onPress={goNext} />
+        )
+      }
     >
+      {step === 'contract' ? (
+        <View className="gap-4 pb-2">
+          <Notice tone="leaf">
+            Đọc kỹ thông tin lô hàng và tiêu chuẩn chất lượng đầu vào trước khi ký điện tử xác nhận.
+          </Notice>
+          <View className="gap-1.5 rounded-2xl border border-neutral-200 bg-white p-3.5">
+            <AppText className="text-xs font-black text-[#326318]">THÔNG TIN LÔ HÀNG ĐĂNG KÝ</AppText>
+            <AppText className="text-xs text-[#1c2216]">• Chiến dịch: <AppText className="font-bold">{c.title}</AppText></AppText>
+            <AppText className="text-xs text-[#1c2216]">• Sản lượng: <AppText className="font-bold">{formatKg(kgNum)}</AppText> · Thu hoạch: <AppText className="font-bold">{fmtDate(topUp ? today : harvestDate)}</AppText></AppText>
+            <AppText className="text-xs text-[#1c2216]">• Bảo quản: <AppText className="font-bold">{shelf ? shelfLabel(shelf) : '—'}</AppText></AppText>
+            <AppText className="text-xs text-[#1c2216]">• Điểm tập kết: <AppText className="font-bold">{c.collectionSiteName || '—'}</AppText></AppText>
+            <AppText className="text-xs text-[#1c2216]">• Giá thu mua: <AppText className="font-bold">{formatVnd(price)}/kg</AppText> · Tạm tính nhận (70%): <AppText className="font-bold text-[#326318]">{formatVnd(estimate)}</AppText></AppText>
+          </View>
+          <View className="gap-1.5 rounded-2xl border border-neutral-200 bg-white p-3.5">
+            <AppText className="text-xs font-black text-[#1c2216]">ĐIỀU KIỆN CHẤT LƯỢNG ĐẦU VÀO</AppText>
+            <AppText className="text-xs leading-5 text-[#4c5746]">1. Giao đúng giống/vườn, hết thời gian cách ly thuốc BVTV, không lẫn tạp chất.</AppText>
+            <AppText className="text-xs leading-5 text-[#4c5746]">2. Độ chín thương mại phù hợp vận chuyển, không dập nát/thối nhũn/sâu đục (khuyết tật vỏ nhẹ ≤ 3%–5%).</AppText>
+            <AppText className="text-xs leading-5 text-[#4c5746]">3. Cân thực tế tại điểm tập kết, tách riêng hàng hư; chỉ thanh toán phần đạt chuẩn × 70%.</AppText>
+          </View>
+          <MobileSignaturePad value={shopSignature} onChange={setShopSignature} />
+          <CheckRow checked={contractAgreed} onChange={setContractAgreed}>
+            Tôi đã đọc toàn bộ hợp đồng, đồng ý tiêu chuẩn chất lượng đầu vào và ký điện tử xác nhận.
+          </CheckRow>
+        </View>
+      ) : (
       <View className="gap-5">
         <SiteLocation label="Mang hàng tới" name={c.collectionSiteName} address={c.collectionSiteAddress} lat={c.collectionSiteLatitude} lng={c.collectionSiteLongitude} />
         {topUp && (
@@ -234,6 +289,7 @@ export function RegisterLotSheet({ c, visible, onClose, onDone }: { c: CampaignR
           />
         </View>
       </View>
+      )}
     </BottomSheet>
   )
 }
