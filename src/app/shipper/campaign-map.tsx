@@ -78,6 +78,10 @@ type StopMeta =
   | { kind: 'TRIP_HUB'; trip: HubTrip; stop: HubTripStop; index: number }
   | { kind: 'ORDER_HUB'; hub: HubGroup; waitingCount: number }
   | { kind: 'BUYER'; order: PreOrderResponse; isWaitingPickup: boolean }
+  | { kind: 'RETURN_HUB'; hubKey: string; hubName: string; hubAddress?: string | null; hubPhone?: string | null; orders: PreOrderResponse[] }
+
+const isPendingReturnOrder = (o: PreOrderResponse) =>
+  o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt && !o.returnHandedOverAt
 
 const isCoord = (lat: unknown, lng: unknown) =>
   lat != null && lng != null && lat !== '' && lng !== '' && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))
@@ -106,7 +110,7 @@ export default function ShipperCampaignMapScreen() {
   const activeOrders = useActiveOrders()
   const myReturns = useShipperMyReturns()
   const { mine } = useShipperPreOrders()
-  const { deliver, fail } = useShipperPreOrderAction()
+  const { deliver, fail, handoverReturn } = useShipperPreOrderAction()
   const tripAct = useHubTripAction()
   const arriveSite = useArriveSite()
   const startTrip = useStartTrip()
@@ -162,7 +166,7 @@ export default function ShipperCampaignMapScreen() {
 
   const allPreOrders = mine.data ?? []
   const activePreOrders = useMemo(
-    () => (mode === 'orders' ? allPreOrders.filter((o) => o.status === 'READY' || o.status === 'SHIPPING') : []),
+    () => (mode === 'orders' ? allPreOrders.filter((o) => o.status === 'READY' || o.status === 'SHIPPING' || isPendingReturnOrder(o)) : []),
     [mode, allPreOrders],
   )
 
@@ -192,7 +196,9 @@ export default function ShipperCampaignMapScreen() {
   const batchOrders = useMemo(() => {
     if (mode !== 'orders') return [] as PreOrderResponse[]
     const idSet = new Set(sessionOrderIds)
-    const relevant = allPreOrders.filter((o) => o.status === 'READY' || o.status === 'SHIPPING' || idSet.has(o.preOrderId))
+    const relevant = allPreOrders.filter(
+      (o) => o.status === 'READY' || o.status === 'SHIPPING' || isPendingReturnOrder(o) || idSet.has(o.preOrderId),
+    )
     return relevant
   }, [mode, allPreOrders, sessionOrderIds])
 
@@ -204,15 +210,26 @@ export default function ShipperCampaignMapScreen() {
     () => batchOrders.filter((o) => o.status === 'SHIPPING' || (o.status === 'READY' && Boolean(o.pickedUpAt))),
     [batchOrders],
   )
+  const returningPreOrders = useMemo(
+    () => batchOrders.filter(isPendingReturnOrder),
+    [batchOrders],
+  )
   const donePreOrders = useMemo(
-    () => batchOrders.filter((o) => o.status === 'DELIVERED' || o.status === 'FAILED'),
+    () =>
+      batchOrders.filter(
+        (o) =>
+          o.status === 'DELIVERED' ||
+          (o.status === 'FAILED' && !isPendingReturnOrder(o)) ||
+          (o.status === 'CANCELLED' && Boolean(o.returnedToHubAt)),
+      ),
     [batchOrders],
   )
   const ordersFinished =
     mode === 'orders' &&
     batchOrders.length > 0 &&
     waitingPreOrders.length === 0 &&
-    carryingPreOrders.length === 0
+    carryingPreOrders.length === 0 &&
+    returningPreOrders.length === 0
 
   useEffect(() => {
     if (trip && (trip.status === 'DELIVERED' || trip.status === 'CANCELLED') && fakeScope?.kind === 'trip' && fakeScope.id === trip.tripId) {
@@ -254,7 +271,7 @@ export default function ShipperCampaignMapScreen() {
     const tripDateKey = trip.pickupDate ? String(trip.pickupDate).slice(0, 10) : null
     const hasOtherOrder = (activeOrders.data?.length ?? 0) > 0
     const hasOtherReturn = (myReturns.data ?? []).some((r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP')
-    const hasOtherPreOrder = (mine.data ?? []).some((o) => o.status === 'READY' || o.status === 'SHIPPING')
+    const hasOtherPreOrder = (mine.data ?? []).some((o) => o.status === 'READY' || o.status === 'SHIPPING' || isPendingReturnOrder(o))
     const hasOtherTripConflict = (hubTrips.mine.data ?? []).some(
       (m) =>
         m.tripId !== trip.tripId &&
@@ -352,65 +369,106 @@ export default function ShipperCampaignMapScreen() {
     const hubGroups = groupByHub(batchOrders)
 
     const list: RichStop[] = []
-    hubGroups.forEach((grp) => {
-      const sample = grp.orders[0]
-      if (!sample || !isCoord(sample.hubLatitude, sample.hubLongitude)) return
-      const waitingForHub = grp.orders.filter((o) => o.status === 'READY' && !o.pickedUpAt)
-      const hubTitle = sample.hubName
-        ? /^hub /i.test(sample.hubName)
-          ? sample.hubName
-          : `Hub ${sample.hubName}`
-        : grp.name
-      list.push({
-        point: {
-          id: `pick-hub-${grp.hubId}`,
-          kind: 'HUB',
-          seq: 0,
-          label: hubTitle,
-          lat: Number(sample.hubLatitude),
-          lng: Number(sample.hubLongitude),
-          done: waitingForHub.length === 0,
-          active: false,
-        },
-        subtitle:
-          waitingForHub.length > 0
-            ? `${waitingForHub.length} đơn cần lấy tại hub${grp.address ? ` · ${grp.address}` : ''}`
-            : `Đã lấy đủ ${grp.orders.length} đơn tại hub${grp.address ? ` · ${grp.address}` : ''}`,
-        phone: sample.hubPhone,
-        navUrl: directionsUrl(sample.hubLatitude, sample.hubLongitude, sample.hubAddress),
-        meta: {
-          kind: 'ORDER_HUB',
-          hub: { ...grp, orders: waitingForHub },
-          waitingCount: waitingForHub.length,
-        },
+    const onlyReturning = waitingPreOrders.length === 0 && carryingPreOrders.length === 0 && returningPreOrders.length > 0
+    if (!onlyReturning) {
+      hubGroups.forEach((grp) => {
+        const sample = grp.orders[0]
+        if (!sample || !isCoord(sample.hubLatitude, sample.hubLongitude)) return
+        const waitingForHub = grp.orders.filter((o) => o.status === 'READY' && !o.pickedUpAt)
+        const hubTitle = sample.hubName
+          ? /^hub /i.test(sample.hubName)
+            ? sample.hubName
+            : `Hub ${sample.hubName}`
+          : grp.name
+        list.push({
+          point: {
+            id: `pick-hub-${grp.hubId}`,
+            kind: 'HUB',
+            seq: 0,
+            label: hubTitle,
+            lat: Number(sample.hubLatitude),
+            lng: Number(sample.hubLongitude),
+            done: waitingForHub.length === 0,
+            active: false,
+          },
+          subtitle:
+            waitingForHub.length > 0
+              ? `${waitingForHub.length} đơn cần lấy tại hub${grp.address ? ` · ${grp.address}` : ''}`
+              : `Đã lấy đủ ${grp.orders.length} đơn tại hub${grp.address ? ` · ${grp.address}` : ''}`,
+          phone: sample.hubPhone,
+          navUrl: directionsUrl(sample.hubLatitude, sample.hubLongitude, sample.hubAddress),
+          meta: {
+            kind: 'ORDER_HUB',
+            hub: { ...grp, orders: waitingForHub },
+            waitingCount: waitingForHub.length,
+          },
+        })
       })
-    })
+    }
 
     let buyerSeq = 1
-    sortedOrders.forEach((o) => {
-      if (!isCoord(o.shippingLatitude, o.shippingLongitude)) return
-      const isWaiting = o.status === 'READY' && !o.pickedUpAt
-      const isDone = o.status === 'DELIVERED' || o.status === 'FAILED'
-      list.push({
-        point: {
-          id: `buyer-${o.preOrderId}`,
-          kind: 'BUYER',
-          seq: buyerSeq++,
-          label: o.recipientName || o.code,
-          lat: Number(o.shippingLatitude),
-          lng: Number(o.shippingLongitude),
-          done: isDone,
-          active: false,
-        },
-        subtitle: `${o.code} · ${o.shippingAddress}${o.status === 'DELIVERED' ? ' · ✓ Đã giao' : o.status === 'FAILED' ? ' · ✕ Thất bại' : isWaiting ? ' · Chờ lấy tại Hub' : ''}`,
-        phone: o.recipientPhone,
-        navUrl: directionsUrl(o.shippingLatitude, o.shippingLongitude, o.shippingAddress),
-        meta: { kind: 'BUYER', order: o, isWaitingPickup: isWaiting },
+    if (!onlyReturning) {
+      sortedOrders.forEach((o) => {
+        if (!isCoord(o.shippingLatitude, o.shippingLongitude)) return
+        const isWaiting = o.status === 'READY' && !o.pickedUpAt
+        const isDone = o.status === 'DELIVERED' || o.status === 'FAILED' || o.status === 'CANCELLED'
+        list.push({
+          point: {
+            id: `buyer-${o.preOrderId}`,
+            kind: 'BUYER',
+            seq: buyerSeq++,
+            label: o.recipientName || o.code,
+            lat: Number(o.shippingLatitude),
+            lng: Number(o.shippingLongitude),
+            done: isDone,
+            active: false,
+          },
+          subtitle: `${o.code} · ${o.shippingAddress}${o.status === 'DELIVERED' ? ' · ✓ Đã giao' : o.status === 'FAILED' ? ' · ✕ Thất bại' : isWaiting ? ' · Chờ lấy tại Hub' : ''}`,
+          phone: o.recipientPhone,
+          navUrl: directionsUrl(o.shippingLatitude, o.shippingLongitude, o.shippingAddress),
+          meta: { kind: 'BUYER', order: o, isWaitingPickup: isWaiting },
+        })
       })
-    })
+    }
+
+    if (returningPreOrders.length > 0) {
+      const returnHubGroups = groupByHub(returningPreOrders)
+      returnHubGroups.forEach((grp) => {
+        const sample = grp.orders[0]
+        if (!sample || !isCoord(sample.hubLatitude, sample.hubLongitude)) return
+        const hubTitle = sample.hubName
+          ? /^hub /i.test(sample.hubName)
+            ? sample.hubName
+            : `Hub ${sample.hubName}`
+          : grp.name
+        list.push({
+          point: {
+            id: `return-hub-${grp.hubId}`,
+            kind: 'HUB',
+            seq: buyerSeq++,
+            label: `Hoàn về ${hubTitle}`,
+            lat: Number(sample.hubLatitude),
+            lng: Number(sample.hubLongitude),
+            done: false,
+            active: false,
+          },
+          subtitle: `${grp.orders.length} đơn hàng hỏng cần hoàn về Hub${grp.address ? ` · ${grp.address}` : ''}`,
+          phone: sample.hubPhone,
+          navUrl: directionsUrl(sample.hubLatitude, sample.hubLongitude, sample.hubAddress),
+          meta: {
+            kind: 'RETURN_HUB',
+            hubKey: String(grp.hubId),
+            hubName: hubTitle,
+            hubAddress: grp.address,
+            hubPhone: sample.hubPhone,
+            orders: grp.orders,
+          },
+        })
+      })
+    }
 
     return list
-  }, [mode, trip, batchOrders, waitingPreOrders, carryingPreOrders, donePreOrders])
+  }, [mode, trip, batchOrders, waitingPreOrders, carryingPreOrders, returningPreOrders, donePreOrders])
 
   richStopsRef.current = richStops
 
@@ -454,6 +512,13 @@ export default function ShipperCampaignMapScreen() {
       initialFocusAppliedRef.current = true
       prevStopDoneRef.current = nextDoneMap
       if (mode === 'orders' && focusOrderId > 0) {
+        const retIdx = richStops.findIndex(
+          (s) => s.meta.kind === 'RETURN_HUB' && s.meta.orders.some((o) => o.preOrderId === focusOrderId),
+        )
+        if (retIdx >= 0) {
+          setActiveIndex(retIdx)
+          return
+        }
         const idx = richStops.findIndex((s) => s.meta.kind === 'BUYER' && s.meta.order.preOrderId === focusOrderId)
         if (idx >= 0) {
           const stop = richStops[idx]
@@ -1119,6 +1184,80 @@ export default function ShipperCampaignMapScreen() {
                       />
                     </>
                   )}
+                </View>
+              )
+            })()}
+
+            {currentStop.meta.kind === 'RETURN_HUB' && (() => {
+              const { hubName, hubAddress, orders: retOrders } = currentStop.meta
+              const distMeters = vehiclePos ? Math.round(haversineMeters(vehiclePos, currentStop.point)) : null
+              const atHub = distMeters != null && distMeters <= 500
+              const handleHandoverAll = async () => {
+                try {
+                  for (const o of retOrders) {
+                    await handoverReturn.mutateAsync({
+                      id: o.preOrderId,
+                      latitude: actionCoords?.latitude,
+                      longitude: actionCoords?.longitude,
+                    })
+                  }
+                  showToast('Đã hoàn hàng về Hub. Chờ Admin Hub xác nhận — bạn đã có thể nhận đơn chiến dịch khác.')
+                } catch (e) {
+                  onError(e)
+                }
+              }
+              return (
+                <View key={currentStop.point.id} className="gap-2">
+                  {atHub ? (
+                    <View className="rounded-xl border border-leaf-200 bg-leaf-50 px-3 py-2">
+                      <AppText weight="bold" className="text-xs text-leaf-800">
+                        ✓ Đã tới {hubName} (~{distMeters}m) — bấm Đã hoàn hàng để bàn giao cho Admin Hub.
+                      </AppText>
+                    </View>
+                  ) : (
+                    <Notice tone="amber">
+                      {distMeters == null
+                        ? `Chưa có vị trí GPS. Hãy bật GPS hoặc chạy tới ${hubName} (≤ 500m) rồi bấm Đã hoàn hàng.`
+                        : `Hiện cách ${hubName} ~${distMeters}m${hubAddress ? ` (${hubAddress})` : ''}. Cần di chuyển tới gần Hub (≤ 500m) mới bấm được Đã hoàn hàng.`}
+                    </Notice>
+                  )}
+                  <View className="gap-1.5">
+                    {retOrders.map((o) => (
+                      <View key={o.preOrderId} className="gap-0.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2">
+                        <AppText weight="bold" className="text-xs text-rose-900">
+                          {o.code} · {o.recipientName} ({o.totalKg} kg)
+                        </AppText>
+                        {!!o.failReason && (
+                          <AppText className="text-[11px] text-rose-800">Lý do: {o.failReason}</AppText>
+                        )}
+                        {!!o.returnRejectedNote && (
+                          <AppText weight="bold" className="text-[11px] text-sale">
+                            Admin Hub từ chối lần trước: {o.returnRejectedNote}
+                          </AppText>
+                        )}
+                        {Number(o.codReservedAmount ?? 0) > 0 && (
+                          <AppText weight="semibold" className="text-[11px] text-amber-800">
+                            Đang giữ ký quỹ COD: {formatVnd(o.codReservedAmount)}
+                          </AppText>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                  <Button
+                    title={
+                      atHub
+                        ? `Đã hoàn hàng (${retOrders.length} đơn)`
+                        : distMeters == null
+                          ? 'Chưa có GPS · Tới Hub (≤ 500m)'
+                          : `Cách Hub ~${distMeters}m · Tới Hub để hoàn hàng`
+                    }
+                    icon={PackageCheck}
+                    lines={1}
+                    disabled={!atHub || handoverReturn.isPending}
+                    loading={handoverReturn.isPending}
+                    className="min-h-[48px]"
+                    onPress={() => void handleHandoverAll()}
+                  />
                 </View>
               )
             })()}

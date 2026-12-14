@@ -70,8 +70,10 @@ export default function ShipperCampaignOrdersScreen() {
   // READY chưa lấy khỏi hub; SHIPPING (hoặc đơn cũ READY đã lấy) là đang giao
   const waiting = all.filter((o) => o.status === 'READY' && !o.pickedUpAt)
   const carrying = all.filter((o) => o.status === 'SHIPPING' || (o.status === 'READY' && o.pickedUpAt))
-  // Đơn giao thất bại do hàng hỏng/có vấn đề, shipper phải mang hoàn về Hub mới nhả ký quỹ COD
-  const pendingReturn = all.filter((o) => o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt)
+  // Đơn giao thất bại do hàng hỏng/có vấn đề, shipper chưa bấm Đã hoàn hàng tại Hub
+  const pendingReturn = all.filter((o) => o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt && !o.returnHandedOverAt)
+  // Shipper đã tới Hub và bấm Đã hoàn hàng, đang chờ Admin Hub xác nhận / từ chối (shipper đã có thể nhận đơn khác)
+  const awaitingHubConfirm = all.filter((o) => o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt && Boolean(o.returnHandedOverAt))
   // Đang giao xếp theo đường ngắn, xuất phát từ hub của đơn đầu tiên
   const first = carrying[0]
   const delivering = routeOrder(
@@ -226,7 +228,7 @@ export default function ShipperCampaignOrdersScreen() {
             <ErrorState onRetry={() => void mine.refetch()} />
           ) : (
             <>
-              {waiting.length + delivering.length + pendingReturn.length === 0 && (
+              {waiting.length + delivering.length + pendingReturn.length + awaitingHubConfirm.length === 0 && (
                 <Empty text="Bạn chưa giữ đơn nào. Qua tab Nhận đơn để chọn." />
               )}
               {fakeScope?.kind === 'campaign-orders' && fakeCoords != null && (
@@ -247,9 +249,13 @@ export default function ShipperCampaignOrdersScreen() {
                   </Pressable>
                 </View>
               )}
-              {waiting.length + delivering.length > 0 && (
+              {waiting.length + delivering.length + pendingReturn.length > 0 && (
                 <Button
-                  title={`Xem bản đồ lộ trình (${waiting.length + delivering.length} đơn)`}
+                  title={
+                    waiting.length + delivering.length > 0
+                      ? `Xem bản đồ lộ trình (${waiting.length + delivering.length + pendingReturn.length} đơn)`
+                      : `Xem bản đồ hoàn hàng về Hub (${pendingReturn.length} đơn)`
+                  }
                   variant="outline"
                   icon={Map}
                   onPress={() => router.push({ pathname: '/shipper/campaign-map' as any, params: { mode: 'orders' } })}
@@ -335,7 +341,11 @@ export default function ShipperCampaignOrdersScreen() {
                               {
                                 onError: (e) => handleActionError(e, o.preOrderId),
                                 onSuccess: () => {
-                                  const remainingAfter = waiting.length + delivering.filter((d) => d.preOrderId !== o.preOrderId).length
+                                  const remainingAfter =
+                                    waiting.length +
+                                    delivering.filter((d) => d.preOrderId !== o.preOrderId).length +
+                                    pendingReturn.length +
+                                    (damagedReturn ? 1 : 0)
                                   if (remainingAfter === 0 && fakeScope?.kind === 'campaign-orders') clearFakeGps()
                                   showToast(
                                     damagedReturn
@@ -369,6 +379,11 @@ export default function ShipperCampaignOrdersScreen() {
                             {!!o.failReason && (
                               <AppText className="text-xs text-rose-800">Lý do: {o.failReason}</AppText>
                             )}
+                            {!!o.returnRejectedNote && (
+                              <AppText weight="bold" className="text-xs text-sale">
+                                Admin Hub từ chối lần trước: {o.returnRejectedNote}
+                              </AppText>
+                            )}
                           </View>
                           <View className="rounded-full bg-rose-600 px-2.5 py-0.5">
                             <AppText weight="bold" className="text-[11px] text-white">
@@ -389,37 +404,66 @@ export default function ShipperCampaignOrdersScreen() {
                             </AppText>
                           )}
                         </View>
-                        {(!!o.hubPhone || !!dirUrl) && (
-                          <View className="flex-row gap-2">
-                            {!!o.hubPhone && (
-                              <Pressable
-                                onPress={() => void Linking.openURL(`tel:${o.hubPhone}`)}
-                                accessibilityRole="button"
-                                className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white px-3 active:bg-leaf-50"
-                              >
-                                <Phone size={15} color={colors.leaf700} />
-                                <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
-                                  Gọi Hub
-                                </AppText>
-                              </Pressable>
-                            )}
-                            {!!dirUrl && (
-                              <Pressable
-                                onPress={() => void Linking.openURL(dirUrl)}
-                                accessibilityRole="button"
-                                className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-leaf-700 px-3 active:opacity-85"
-                              >
-                                <Navigation size={15} color={colors.white} />
-                                <AppText weight="bold" numberOfLines={1} className="text-sm text-white">
-                                  Đường về Hub
-                                </AppText>
-                              </Pressable>
-                            )}
-                          </View>
-                        )}
+                        <View className="flex-row gap-2">
+                          <Pressable
+                            onPress={() => openOrdersMap(o.preOrderId)}
+                            accessibilityRole="button"
+                            className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-leaf-700 px-3 active:opacity-85"
+                          >
+                            <Map size={15} color={colors.white} />
+                            <AppText weight="bold" numberOfLines={1} className="text-sm text-white">
+                              Bản đồ về Hub
+                            </AppText>
+                          </Pressable>
+                          {!!o.hubPhone && (
+                            <Pressable
+                              onPress={() => void Linking.openURL(`tel:${o.hubPhone}`)}
+                              accessibilityRole="button"
+                              className="h-11 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white px-3 active:bg-leaf-50"
+                            >
+                              <Phone size={15} color={colors.leaf700} />
+                              <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
+                                Gọi Hub
+                              </AppText>
+                            </Pressable>
+                          )}
+                          {!!dirUrl && (
+                            <Pressable
+                              onPress={() => void Linking.openURL(dirUrl)}
+                              accessibilityRole="button"
+                              className="h-11 flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3 active:bg-paper"
+                            >
+                              <Navigation size={15} color={colors.ink} />
+                              <AppText weight="bold" numberOfLines={1} className="text-sm text-ink">
+                                Chỉ đường
+                              </AppText>
+                            </Pressable>
+                          )}
+                        </View>
                       </View>
                     )
                   })}
+                </Group>
+              )}
+              {awaitingHubConfirm.length > 0 && (
+                <Group title="Đang chờ Admin Hub xác nhận hoàn hàng">
+                  {awaitingHubConfirm.map((o) => (
+                    <View key={o.preOrderId} className="gap-1.5 rounded-panel border border-amber-200 bg-amber-50/70 p-4">
+                      <View className="flex-row items-start justify-between gap-2">
+                        <AppText weight="extrabold" className="flex-1 text-sm text-amber-950">
+                          {o.code} · {o.recipientName}
+                        </AppText>
+                        <View className="rounded-full bg-amber-600 px-2.5 py-0.5">
+                          <AppText weight="bold" className="text-[11px] text-white">
+                            Chờ Hub xác nhận
+                          </AppText>
+                        </View>
+                      </View>
+                      <AppText className="text-xs text-amber-900">
+                        Đã bàn giao về {o.hubName || o.collectionSiteName || 'Hub'}. Bạn đã có thể qua tab Nhận đơn để nhận đơn chiến dịch khác; ký quỹ COD và cước chiều về sẽ tự động cập nhật sau khi Admin Hub xác nhận.
+                      </AppText>
+                    </View>
+                  ))}
                 </Group>
               )}
               {done.length > 0 && (
