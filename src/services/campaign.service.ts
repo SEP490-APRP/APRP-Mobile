@@ -103,6 +103,9 @@ export const campaignService = {
   async getMyRegistrations(): Promise<FarmRegistrationResponse[]> {
     return unwrap(await axiosInstance.get('/shop/campaigns/my'))
   },
+  async signRegistrationContract(registrationId: number, signature: string): Promise<FarmRegistrationResponse> {
+    return unwrap(await axiosInstance.put(`/shop/campaigns/registrations/${registrationId}/sign`, { signature }))
+  },
 }
 
 /** Tài xế nhận chuyến chở hàng chiến dịch từ điểm tập kết ra hub: /shipper/hub-trips/* */

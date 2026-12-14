@@ -232,6 +232,7 @@ export const shelfLabel = (t?: ShelfLifeTier | null) => SHELF_LIFE.find((s) => s
 
 export const REGISTRATION_STATUS: Record<FarmRegistrationStatus, { label: string; tone: 'amber' | 'leaf' | 'rose' | 'gray' }> = {
   PENDING: { label: 'Chờ duyệt', tone: 'amber' },
+  AWAITING_SIGNATURE: { label: 'Chờ ký hợp đồng', tone: 'amber' },
   APPROVED: { label: 'Đã duyệt', tone: 'leaf' },
   REJECTED: { label: 'Bị từ chối', tone: 'rose' },
   CANCELLED: { label: 'Chiến dịch đã huỷ', tone: 'gray' },

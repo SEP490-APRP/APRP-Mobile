@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Image } from 'expo-image'
 import * as Location from 'expo-location'
-import { CheckCircle2, Clock, LocateFixed, Megaphone, Pencil, Send, ShieldCheck, Undo2, UserPlus, Users, X, XCircle } from 'lucide-react-native'
+import { CheckCircle2, Clock, FileText, LocateFixed, Megaphone, Pencil, Send, ShieldCheck, Undo2, UserPlus, Users, X, XCircle } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { AppText, BottomSheet, Button, Checkbox, EmptyState, Skeleton, TextField } from '@/components/ui'
@@ -19,7 +19,9 @@ import { getErrorMessage } from '@/utils/errors'
 import { cn } from '@/utils/helpers'
 import { useMyProposals, useNearbyShops, useProposalInvites, useRefreshProposals, useSaveProposal } from '../hooks/useCampaignQueries'
 import { addDays, fmtDate, formatKg, formatVnd, isoIn, SHELF_LIFE, shelfLabel } from '../utils/campaignFormat'
-import { DateField, Notice, NumberField, PhotoPicker, Pill, ProgressBar, SectionTitle, Stat } from './CampaignBits'
+import { CheckRow, DateField, Notice, NumberField, PhotoPicker, Pill, ProgressBar, SectionTitle, Stat } from './CampaignBits'
+import { MobileSignaturePad } from './MobileSignaturePad'
+import { SupplyPolicySheet } from './SupplyPolicySheet'
 
 const logoIcon = require('../../../../assets/images/logo-icon.png')
 
@@ -65,6 +67,8 @@ export function ProposalsPanel() {
   const showToast = useUiStore((s) => s.showToast)
   const [editing, setEditing] = useState<CampaignProposal | 'new' | null>(null)
   const [inviting, setInviting] = useState<CampaignProposal | null>(null)
+  const [policyModal, setPolicyModal] = useState<'view' | 'accept' | null>(null)
+  const [policyAccepted, setPolicyAccepted] = useState(false)
 
   const open = (mine.data ?? []).find((p) => ['DRAFT', 'SUBMITTED', 'NEEDS_CHANGES'].includes(p.status))
   const pendingInvites = (invites.data ?? []).filter((p) => p.myInvite?.status === 'PENDING')
@@ -88,7 +92,22 @@ export function ProposalsPanel() {
           1. Soạn đơn: nông sản, ảnh vườn, ngày thu hoạch, điểm tập kết.{'\n'}2. Rủ shop lân cận đã xác minh cùng góp hàng (không bắt buộc).{'\n'}3. Đủ
           tổng {formatKg(200)} dự kiến thì gửi CapNong duyệt.{'\n'}4. Khi chiến dịch đăng lời kêu gọi, mọi shop đăng ký số kg như bình thường.
         </AppText>
-        <Button title="Tạo đề xuất" icon={Pencil} disabled={!!open} onPress={() => setEditing('new')} />
+        <View className="flex-row gap-2">
+          <Button title="Chính sách" variant="outline" icon={ShieldCheck} onPress={() => setPolicyModal('view')} className="flex-1" />
+          <Button
+            title="Tạo đề xuất"
+            icon={Pencil}
+            disabled={!!open}
+            onPress={() => {
+              if (!policyAccepted) {
+                setPolicyModal('accept')
+                return
+              }
+              setEditing('new')
+            }}
+            className="flex-1"
+          />
+        </View>
         {!!open && <AppText className="text-[11px] text-ink-subtle">Mỗi shop chỉ có 1 đơn đề xuất đang mở.</AppText>}
       </View>
 
@@ -139,6 +158,16 @@ export function ProposalsPanel() {
         onDone={(msg) => {
           setInviting(null)
           done(msg)
+        }}
+      />
+      <SupplyPolicySheet
+        visible={!!policyModal}
+        requireAccept={policyModal === 'accept'}
+        onClose={() => setPolicyModal(null)}
+        onAccept={() => {
+          setPolicyAccepted(true)
+          setPolicyModal(null)
+          setEditing('new')
         }}
       />
     </View>
@@ -374,6 +403,9 @@ function ProposalFormSheet({
   }
   const [f, setF] = useState(blank)
   const [photos, setPhotos] = useState<string[]>(p?.photoUrls ?? [])
+  const [step, setStep] = useState<'form' | 'contract'>('form')
+  const [shopSignature, setShopSignature] = useState<string | null>(p?.shopSignature ?? null)
+  const [contractAgreed, setContractAgreed] = useState<boolean>(!!p?.shopSignature)
   const [tried, setTried] = useState(false)
   const [locating, setLocating] = useState(false)
   const showToast = useUiStore((s) => s.showToast)
@@ -446,6 +478,7 @@ function ProposalFormSheet({
       siteAddress: f.siteAddress,
       siteLatitude: f.lat,
       siteLongitude: f.lng,
+      shopSignature,
     }
     try {
       const saved = await save.mutateAsync({ id: p?.proposalId, body })
@@ -456,18 +489,69 @@ function ProposalFormSheet({
   }
 
   const submit = () => {
-    setTried(true)
-    if (missing > 0) return
+    if (step === 'form') {
+      setTried(true)
+      if (missing > 0) return
+      setStep('contract')
+      return
+    }
+    if (!shopSignature || !contractAgreed) return
     void doSave()
   }
+
+  const estKg = Number(f.estimatedKg || 0)
+  const estPrice = Number(f.desired || 0)
+  const estNet = Math.round(estKg * estPrice * 0.7)
 
   return (
     <BottomSheet
       visible={visible}
-      title={p ? `Sửa đề xuất ${p.code}` : 'Đề xuất mở chiến dịch'}
+      title={step === 'contract' ? 'Xem & Ký hợp đồng cung ứng' : p ? `Sửa đề xuất ${p.code}` : 'Đề xuất mở chiến dịch'}
       onClose={() => !save.isPending && onClose()}
-      footer={<Button className="flex-1" title={p ? 'Lưu thay đổi' : 'Lưu và qua bước rủ shop'} loading={save.isPending} onPress={submit} />}
+      footer={
+        step === 'contract' ? (
+          <View className="flex-1 flex-row gap-2">
+            <Button title="Quay lại" variant="outline" disabled={save.isPending} onPress={() => setStep('form')} className="flex-1" />
+            <Button
+              title={p ? 'Ký & Lưu' : 'Ký & Rủ shop'}
+              icon={FileText}
+              loading={save.isPending}
+              disabled={!shopSignature || !contractAgreed}
+              onPress={submit}
+              className="flex-[2]"
+            />
+          </View>
+        ) : (
+          <Button className="flex-1" title="Tiếp tục: Xem & Ký hợp đồng" icon={FileText} onPress={submit} />
+        )
+      }
     >
+      {step === 'contract' ? (
+        <View className="gap-4 pb-2">
+          <Notice tone="leaf">
+            Kiểm tra thông tin lô hàng và tiêu chuẩn chất lượng đầu vào trước khi ký điện tử và mời các shop lân cận.
+          </Notice>
+          <View className="gap-1.5 rounded-2xl border border-neutral-200 bg-white p-3.5">
+            <AppText className="text-xs font-black text-[#326318]">THÔNG TIN LÔ HÀNG ĐỀ XUẤT</AppText>
+            <AppText className="text-xs text-[#1c2216]">• Nông sản: <AppText className="font-bold">{f.productName.trim() || '—'}</AppText></AppText>
+            <AppText className="text-xs text-[#1c2216]">• Sản lượng dự kiến: <AppText className="font-bold">{estKg > 0 ? formatKg(estKg) : '—'}</AppText></AppText>
+            <AppText className="text-xs text-[#1c2216]">• Thu hoạch: <AppText className="font-bold">{fmtRange(f.harvestFrom, f.harvestTo)}</AppText> · Bảo quản: <AppText className="font-bold">{shelfLabel(f.shelf)}</AppText></AppText>
+            <AppText className="text-xs text-[#1c2216]">• Điểm tập kết: <AppText className="font-bold">{f.siteName || '—'}</AppText></AppText>
+            <AppText className="text-xs text-[#1c2216]">• Giá mong muốn: <AppText className="font-bold">{estPrice > 0 ? `${formatVnd(estPrice)}/kg` : '—'}</AppText> · Thực nhận (70%): <AppText className="font-bold text-[#326318]">{estNet > 0 ? formatVnd(estNet) : 'Theo giá chốt'}</AppText></AppText>
+          </View>
+          <View className="gap-1.5 rounded-2xl border border-neutral-200 bg-white p-3.5">
+            <AppText className="text-xs font-black text-[#1c2216]">ĐIỀU KIỆN CHẤT LƯỢNG ĐẦU VÀO</AppText>
+            <AppText className="text-xs leading-5 text-[#4c5746]">1. Giao đúng giống/vườn, hết thời gian cách ly thuốc BVTV, không lẫn tạp chất hay mùi lạ.</AppText>
+            <AppText className="text-xs leading-5 text-[#4c5746]">2. Độ chín thương mại phù hợp gói bảo quản, không dập nát/thối nhũn/sâu đục (khuyết tật vỏ nhẹ ≤ 3%–5%).</AppText>
+            <AppText className="text-xs leading-5 text-[#4c5746]">3. Cân thực tế tại điểm tập kết, tách riêng hàng hư; chỉ thanh toán phần đạt chuẩn × 70%.</AppText>
+          </View>
+          <MobileSignaturePad value={shopSignature} onChange={setShopSignature} />
+          <CheckRow checked={contractAgreed} onChange={setContractAgreed}>
+            Tôi đã đọc toàn bộ hợp đồng, đồng ý tiêu chuẩn chất lượng đầu vào và ký điện tử xác nhận.
+          </CheckRow>
+          {save.error ? <Notice tone="rose">{getErrorMessage(save.error, 'Chưa lưu được đề xuất.')}</Notice> : null}
+        </View>
+      ) : (
       <View className="gap-4">
         <Notice tone="leaf">
           Có thể lưu nháp khi chưa đủ thông tin. Muốn gửi duyệt cần đủ ảnh, câu chuyện, ngày thu hoạch (từ {fmtDate(minHarvest)}), giá mong muốn và
@@ -573,6 +657,7 @@ function ProposalFormSheet({
           </View>
         )}
       </View>
+      )}
     </BottomSheet>
   )
 }
