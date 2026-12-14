@@ -9,7 +9,7 @@ export function cn(...classes: ClassValue[]): string {
 
 /**
  * URL tuyệt đối tới một route của app (dùng để chia sẻ/sao chép link).
- * Link trỏ về bản web: /cua-hang/101 -> https://capnong.vn/cua-hang/101
+ * Link trỏ về bản web: /cua-hang/101 -> https://capnong.com/cua-hang/101
  */
 export function absoluteUrl(route: string): string {
   const cleanRoute = route.startsWith('/') ? route : `/${route}`
