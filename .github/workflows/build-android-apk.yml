@@ -98,7 +98,11 @@ jobs:
             SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
           fi
           yes | "${SDKMANAGER}" --licenses >/dev/null || true
-          "${SDKMANAGER}" "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006"
+          "${SDKMANAGER}" --install "cmdline-tools;latest"
+          LATEST_SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "${LATEST_SDKMANAGER}" --licenses >/dev/null || true
+          "${LATEST_SDKMANAGER}" --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+          yes | "${LATEST_SDKMANAGER}" --licenses >/dev/null || true
 
       - name: Install npm dependencies
         run: npm ci
