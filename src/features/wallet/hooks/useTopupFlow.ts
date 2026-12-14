@@ -12,13 +12,13 @@ const RETURN_PATH = '/shipper/wallet'
  * Nạp ví: tạo link PayOS, mở trong trình duyệt của app (như checkout), quay lại thì hỏi BE xác nhận.
  * Người dùng đóng trình duyệt giữa chừng vẫn hỏi lại (có thể đã chuyển khoản bằng app ngân hàng).
  */
-export function useTopupFlow() {
+export function useTopupFlow(returnPath = RETURN_PATH) {
   const create = useCreateTopup()
   const confirm = useConfirmTopup()
   const showToast = useUiStore((s) => s.showToast)
 
   const start = async (amount: number): Promise<boolean> => {
-    const returnUrl = Linking.createURL(RETURN_PATH)
+    const returnUrl = Linking.createURL(returnPath)
     try {
       const topup = await create.mutateAsync({ amount, returnUrl, cancelUrl: returnUrl })
       if (!topup.checkoutUrl) return false

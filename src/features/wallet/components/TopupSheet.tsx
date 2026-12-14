@@ -12,14 +12,16 @@ export function TopupSheet({
   onClose,
   missing,
   onPaid,
+  returnPath,
 }: {
   visible: boolean
   onClose: () => void
   /** Số tiền còn thiếu để nhận đơn COD (gợi ý sẵn) */
   missing?: number
   onPaid?: () => void
+  returnPath?: string
 }) {
-  const flow = useTopupFlow()
+  const flow = useTopupFlow(returnPath)
   const [text, setText] = useState('')
   const [touched, setTouched] = useState(false)
 
