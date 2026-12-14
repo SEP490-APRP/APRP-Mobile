@@ -57,7 +57,7 @@ export function CampaignTrackingMap({ state, onEvent }: Props) {
     <WebView
       ref={ref}
       originWhitelist={['*']}
-      source={{ html: CAMPAIGN_MAP_HTML, baseUrl: 'https://capnong.vn' }}
+      source={{ html: CAMPAIGN_MAP_HTML, baseUrl: 'https://capnong.com' }}
       onMessage={onMessage}
       onError={() => onEvent?.({ type: 'error', message: 'Không tải được bản đồ.' })}
       javaScriptEnabled

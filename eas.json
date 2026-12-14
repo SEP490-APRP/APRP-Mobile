@@ -24,7 +24,7 @@
       "env": {
         "APP_VARIANT": "preview-local",
         "EXPO_PUBLIC_API_URL": "http://10.0.2.2:8080/api",
-        "EXPO_PUBLIC_WEB_URL": "https://capnong.vn",
+        "EXPO_PUBLIC_WEB_URL": "https://capnong.com",
         "EXPO_PUBLIC_ALLOW_SERVER_OVERRIDE": "true",
         "EXPO_PUBLIC_USE_MOCK": "false"
       }
@@ -36,8 +36,8 @@
       },
       "env": {
         "APP_VARIANT": "preview",
-        "EXPO_PUBLIC_API_URL": "https://api.capnong.vn/api",
-        "EXPO_PUBLIC_WEB_URL": "https://capnong.vn",
+        "EXPO_PUBLIC_API_URL": "https://api.capnong.com/api",
+        "EXPO_PUBLIC_WEB_URL": "https://capnong.com",
         "EXPO_PUBLIC_ALLOW_SERVER_OVERRIDE": "true",
         "EXPO_PUBLIC_USE_MOCK": "false"
       }
@@ -49,8 +49,8 @@
       },
       "env": {
         "APP_VARIANT": "production",
-        "EXPO_PUBLIC_API_URL": "https://api.capnong.vn/api",
-        "EXPO_PUBLIC_WEB_URL": "https://capnong.vn",
+        "EXPO_PUBLIC_API_URL": "https://api.capnong.com/api",
+        "EXPO_PUBLIC_WEB_URL": "https://capnong.com",
         "EXPO_PUBLIC_ALLOW_SERVER_OVERRIDE": "false",
         "EXPO_PUBLIC_USE_MOCK": "false"
       }

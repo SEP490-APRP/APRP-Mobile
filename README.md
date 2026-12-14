@@ -38,7 +38,7 @@ Dự án đã được liên kết với EAS Project `@vinhhien88/capnong-mobile
      `eas env:create --environment preview --name EXPO_PUBLIC_GOOGLE_MAPS_API_KEY --value "<KEY>" --visibility plaintext`
 2. **Đổi link BE / FE ngay trên APK test (không cần build lại APK):**
    - Ở màn hình **Đăng nhập**, bấm vào thanh `... · Đổi server` bên dưới (hoặc bấm giữ logo CapNong).
-   - Nhập IP LAN (`http://192.168.x.x:8080/api`), link tunnel (`https://xxx.ngrok-free.app/api`), hoặc link deploy (`https://api.capnong.vn/api`), bấm **Kiểm tra kết nối** rồi **Lưu & Áp dụng**.
+   - Nhập IP LAN (`http://192.168.x.x:8080/api`), link tunnel (`https://xxx.ngrok-free.app/api`), hoặc link deploy (`https://api.capnong.com/api`), bấm **Kiểm tra kết nối** rồi **Lưu & Áp dụng**.
    - Nếu cắm cáp USB test với BE local trên máy tính: chạy `adb reverse tcp:8080 tcp:8080` rồi chọn preset **USB / Localhost** (`http://localhost:8080/api`).
    - Lưu ý: Nút đổi server và `usesCleartextTraffic` (HTTP) **chỉ bật ở bản dev/preview**; profile `production` tự tắt hoàn toàn.
 

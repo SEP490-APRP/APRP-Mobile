@@ -10,7 +10,7 @@ const LOCAL_API_URL =
   Platform.OS === 'android' ? 'http://10.0.2.2:8080/api' : 'http://localhost:8080/api'
 
 const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL || LOCAL_API_URL).replace(/\/+$/, '')
-const DEFAULT_WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || 'https://capnong.vn').replace(/\/+$/, '')
+const DEFAULT_WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || 'https://capnong.com').replace(/\/+$/, '')
 
 /**
  * Cho phép đổi URL BE/FE ngay trong app (bản test/APK preview).
