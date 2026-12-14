@@ -1,6 +1,6 @@
-import { Camera, CheckCircle2, Clock, Map as MapIcon, MapPin, Navigation, Phone, Warehouse, XCircle } from 'lucide-react-native'
+import { Camera, CheckCircle2, Clock, Map as MapIcon, MapPin, Navigation, Phone, Warehouse, X, XCircle } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
-import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
+import { ActivityIndicator, Image, Linking, Pressable, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
 import { ImageSourceSheet, uploadImageUrl, usePickProductImage, type ImageSource } from '@/features/shop'
 import type { PreOrderResponse, PriorityLevel } from '@/services'
@@ -226,6 +226,21 @@ export function DeliveringActions({
     }
   }
 
+  const photoPreview = photo ? (
+    <View className="relative overflow-hidden rounded-xl border border-leaf-200 bg-paper">
+      <Image source={{ uri: photo }} className="h-44 w-full" resizeMode="cover" />
+      <Pressable
+        disabled={busy || uploading}
+        onPress={() => setPhoto(null)}
+        accessibilityRole="button"
+        accessibilityLabel="Xoá ảnh bằng chứng"
+        className="absolute right-2 top-2 h-7 w-7 items-center justify-center rounded-full bg-black/60 active:bg-black/80"
+      >
+        <X size={14} color="#ffffff" />
+      </Pressable>
+    </View>
+  ) : null
+
   if (failing) {
     return (
       <View className="gap-2">
@@ -266,9 +281,10 @@ export function DeliveringActions({
             <Camera size={15} color={photo ? colors.leaf800 : colors.sale} />
           )}
           <AppText weight="bold" numberOfLines={1} className={cn('text-sm', photo ? 'text-leaf-800' : 'text-rose-700')}>
-            {photo ? 'Đã chụp ảnh bằng chứng' : 'Chụp ảnh bằng chứng (bắt buộc)'}
+            {photo ? 'Đã chụp ảnh bằng chứng (bấm để đổi)' : 'Chụp ảnh bằng chứng (bắt buộc)'}
           </AppText>
         </Pressable>
+        {photoPreview}
         {!photo && (
           <AppText className="text-[11px] text-amber-700">
             {isDamagedReason
@@ -354,6 +370,7 @@ export function DeliveringActions({
           </AppText>
         </Pressable>
       </View>
+      {photoPreview}
       {!photo && <AppText className="text-[11px] text-amber-700">Chụp ảnh giao hàng trước khi bấm Giao xong.</AppText>}
       <Button
         title={`Giao xong · đã thu ${formatVnd(o.remainingAmount)}`}

@@ -226,4 +226,12 @@ export const shipperPreOrderService = {
       }),
     )
   },
+  async handoverReturn(
+    id: number,
+    coords?: { latitude: number; longitude: number } | null,
+  ): Promise<PreOrderResponse> {
+    return unwrap(
+      await axiosInstance.put(`/shipper/pre-orders/${id}/return-handover`, coords ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
+    )
+  },
 }

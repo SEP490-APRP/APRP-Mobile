@@ -295,5 +295,10 @@ export function useShipperPreOrderAction() {
       shipperPreOrderService.rejectAtHub(id, reason, photoUrl, latitude != null && longitude != null ? { latitude, longitude } : undefined),
     onSettled: refresh,
   })
-  return { accept, acceptBatch, deliver, fail, pickup, release, rejectAtHub }
+  const handoverReturn = useMutation({
+    mutationFn: ({ id, latitude, longitude }: { id: number; latitude?: number; longitude?: number }) =>
+      shipperPreOrderService.handoverReturn(id, latitude != null && longitude != null ? { latitude, longitude } : undefined),
+    onSuccess: refresh,
+  })
+  return { accept, acceptBatch, deliver, fail, pickup, release, rejectAtHub, handoverReturn }
 }

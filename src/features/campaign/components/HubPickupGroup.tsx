@@ -18,6 +18,8 @@ import { ShipperPreOrderCard } from './ShipperPreOrderCard'
 /** Thùng shipper đã kiểm, theo mã đơn; giữ ở màn hình để đóng màn kiểm không mất */
 export type CrateTicks = Record<number, number[]>
 
+const HUB_GEOFENCE_METERS = 500
+
 /** Đơn đã nhận ở cùng một hub: kiểm đủ thùng của đơn nào thì đơn đó được lấy đi giao, hoặc bỏ nhận */
 export function HubPickupGroup({
   hub,
@@ -69,6 +71,7 @@ export function HubPickupGroup({
   const full = boxes.filter(isBoxFull)
   const { done, total } = crateTotals(boxes)
   const way = directionsUrl(info.hubLatitude, info.hubLongitude, info.hubAddress)
+  const atHub = distanceMeters != null && distanceMeters <= HUB_GEOFENCE_METERS
 
   // Lấy lần lượt từng đơn đã đủ thùng; lỗi thì giữ nguyên CrateSheet và báo ngay bên trong (tránh xung đột 2 Modal trên iOS)
   const start = async () => {
@@ -113,23 +116,42 @@ export function HubPickupGroup({
     <View className="gap-2">
       {compact ? (
         <View className="gap-2">
-          {distanceMeters != null && boxes.length > 0 && (
-            <AppText className="text-[11px] font-semibold text-ink-muted">
-              Hiện cách {info.hubName ?? hub.name} ~{distanceMeters}m (yêu cầu ≤ 500m để lấy hàng / báo lỗi)
-            </AppText>
-          )}
           {boxes.length > 0 ? (
-            <Button
-              title={`Kiểm & lấy hàng · ${done}/${total} thùng`}
-              icon={PackageCheck}
-              lines={1}
-              className="min-h-[46px]"
-              onPress={() => {
-                setError(null)
-                setGeoBlocked(false)
-                setOpen(true)
-              }}
-            />
+            <>
+              {atHub ? (
+                <View className="rounded-xl border border-leaf-200 bg-leaf-50 px-3 py-2">
+                  <AppText weight="bold" className="text-xs text-leaf-800">
+                    ✓ Đã tới {info.hubName ?? hub.name} (~{distanceMeters}m) — kiểm đủ thùng để nhận hàng.
+                  </AppText>
+                </View>
+              ) : (
+                <View className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                  <AppText weight="semibold" className="text-xs leading-snug text-amber-900">
+                    {distanceMeters == null
+                      ? `Chưa có vị trí GPS. Hãy bật GPS hoặc chạy tới ${info.hubName ?? hub.name} (≤ ${HUB_GEOFENCE_METERS}m) ở bảng điều khiển bên dưới để mở kiểm & lấy hàng.`
+                      : `Hiện cách ${info.hubName ?? hub.name} ~${distanceMeters}m. Cần đến gần Hub (≤ ${HUB_GEOFENCE_METERS}m) mới được kiểm & lấy hàng.`}
+                  </AppText>
+                </View>
+              )}
+              <Button
+                title={
+                  atHub
+                    ? `Kiểm & lấy hàng · ${done}/${total} thùng`
+                    : distanceMeters == null
+                      ? `Chưa có GPS · Cần tới Hub (≤ ${HUB_GEOFENCE_METERS}m)`
+                      : `Cách Hub ~${distanceMeters}m · Tới Hub để lấy hàng`
+                }
+                icon={PackageCheck}
+                lines={1}
+                disabled={!atHub}
+                className="min-h-[46px]"
+                onPress={() => {
+                  setError(null)
+                  setGeoBlocked(false)
+                  setOpen(true)
+                }}
+              />
+            </>
           ) : (
             <View className="rounded-xl bg-amber-50 px-3 py-2">
               <AppText weight="bold" className="text-xs text-amber-800">
@@ -224,37 +246,32 @@ export function HubPickupGroup({
                 Hiện cách {info.hubName ?? hub.name} ~{distanceMeters}m (yêu cầu ≤ 500m để lấy hàng)
               </AppText>
             )}
-            <View className="flex-row gap-2">
-              {onOpenMap && (
-                <View className="flex-1">
-                  <Button
-                    title="Bản đồ"
-                    variant="outline"
-                    icon={MapIcon}
-                    lines={1}
-                    className="min-h-[46px] rounded-xl px-3"
-                    textClassName="text-sm"
-                    onPress={onOpenMap}
-                  />
-                </View>
-              )}
-              {boxes.length > 0 && (
-                <View className="flex-1">
-                  <Button
-                    title="Lấy hàng"
-                    icon={PackageCheck}
-                    lines={1}
-                    className="min-h-[46px] rounded-xl px-3"
-                    textClassName="text-sm"
-                    onPress={() => {
-                      setError(null)
-                      setGeoBlocked(false)
-                      setOpen(true)
-                    }}
-                  />
-                </View>
-              )}
-            </View>
+            {boxes.length > 0 && (
+              atHub || !onOpenMap ? (
+                <Button
+                  title="Lấy hàng"
+                  icon={PackageCheck}
+                  lines={1}
+                  disabled={!atHub}
+                  className="min-h-[46px] rounded-xl px-3"
+                  textClassName="text-sm"
+                  onPress={() => {
+                    setError(null)
+                    setGeoBlocked(false)
+                    setOpen(true)
+                  }}
+                />
+              ) : (
+                <Button
+                  title="Đi tới Hub & lấy hàng trên bản đồ"
+                  icon={MapIcon}
+                  lines={1}
+                  className="min-h-[46px] rounded-xl px-3"
+                  textClassName="text-sm"
+                  onPress={onOpenMap}
+                />
+              )
+            )}
           </View>
 
           {hub.orders.map((o) => (
