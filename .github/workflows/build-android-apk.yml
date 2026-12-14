@@ -1,0 +1,204 @@
+name: Build Android APK (CD)
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'Build profile (matches eas.json env)'
+        required: true
+        default: 'preview'
+        type: choice
+        options:
+          - preview
+          - preview-local
+      architectures:
+        description: 'Target Android ABIs (arm64-v8a,x86_64 = faster preview; all = universal APK)'
+        required: true
+        default: 'arm64-v8a,x86_64'
+        type: choice
+        options:
+          - arm64-v8a,x86_64
+          - armeabi-v7a,arm64-v8a,x86,x86_64
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: build-aprp-mobile-android-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Android Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space on runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h /
+
+      - name: Resolve build configuration
+        id: cfg
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            PROFILE="preview"
+            ARCHS="armeabi-v7a,arm64-v8a,x86,x86_64"
+            ARTIFACT_SUFFIX="${GITHUB_REF_NAME}"
+          else
+            PROFILE="${{ inputs.profile }}"
+            ARCHS="${{ inputs.architectures }}"
+            ARTIFACT_SUFFIX="${PROFILE}-${GITHUB_SHA::7}"
+          fi
+
+          if [[ "${PROFILE}" == "preview-local" ]]; then
+            API_URL="http://10.0.2.2:8080/api"
+          else
+            API_URL="https://api.capnong.com/api"
+          fi
+
+          {
+            echo "profile=${PROFILE}"
+            echo "archs=${ARCHS}"
+            echo "api_url=${API_URL}"
+            echo "web_url=https://capnong.com"
+            echo "apk_name=CapNong-${ARTIFACT_SUFFIX}.apk"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare Android SDK licenses & tools
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "${SDKMANAGER}" ]]; then
+            SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          fi
+          yes | "${SDKMANAGER}" --licenses >/dev/null || true
+          "${SDKMANAGER}" "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006"
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Expo prebuild (Android)
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          NODE_ENV: production
+          APP_VARIANT: ${{ steps.cfg.outputs.profile }}
+          EAS_BUILD_PROFILE: ${{ steps.cfg.outputs.profile }}
+          EXPO_PUBLIC_API_URL: ${{ steps.cfg.outputs.api_url }}
+          EXPO_PUBLIC_WEB_URL: ${{ steps.cfg.outputs.web_url }}
+          EXPO_PUBLIC_ALLOW_SERVER_OVERRIDE: 'true'
+          EXPO_PUBLIC_USE_MOCK: 'false'
+          EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY }}
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build Android Release APK with Gradle
+        working-directory: android
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          NODE_ENV: production
+          APP_VARIANT: ${{ steps.cfg.outputs.profile }}
+          EAS_BUILD_PROFILE: ${{ steps.cfg.outputs.profile }}
+          EXPO_PUBLIC_API_URL: ${{ steps.cfg.outputs.api_url }}
+          EXPO_PUBLIC_WEB_URL: ${{ steps.cfg.outputs.web_url }}
+          EXPO_PUBLIC_ALLOW_SERVER_OVERRIDE: 'true'
+          EXPO_PUBLIC_USE_MOCK: 'false'
+          EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY }}
+          GRADLE_OPTS: '-Xmx4096m -XX:MaxMetaspaceSize=1024m'
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -PreactNativeArchitectures="${{ steps.cfg.outputs.archs }}" \
+            --no-daemon
+
+      - name: Sign APK (release keystore if configured, otherwise Expo default debug key)
+        id: sign
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p dist-apk
+          RAW_APK="android/app/build/outputs/apk/release/app-release.apk"
+          OUT_APK="dist-apk/${{ steps.cfg.outputs.apk_name }}"
+          BUILD_TOOLS="${ANDROID_HOME}/build-tools/37.0.0"
+
+          if [[ -n "${KEYSTORE_B64}" && -n "${KEYSTORE_PASS}" && -n "${KEY_ALIAS}" && -n "${KEY_PASS}" ]]; then
+            echo "${KEYSTORE_B64}" | base64 --decode > /tmp/release.keystore
+            cp "${RAW_APK}" /tmp/unsigned.apk
+            zip -d /tmp/unsigned.apk 'META-INF/*.SF' 'META-INF/*.DSA' 'META-INF/*.RSA' 'META-INF/*.EC' >/dev/null 2>&1 || true
+            "${BUILD_TOOLS}/zipalign" -f -P 16 4 /tmp/unsigned.apk /tmp/aligned.apk
+            "${BUILD_TOOLS}/apksigner" sign \
+              --ks /tmp/release.keystore \
+              --ks-pass "pass:${KEYSTORE_PASS}" \
+              --ks-key-alias "${KEY_ALIAS}" \
+              --key-pass "pass:${KEY_PASS}" \
+              --out "${OUT_APK}" \
+              /tmp/aligned.apk
+            "${BUILD_TOOLS}/apksigner" verify "${OUT_APK}"
+            rm -f /tmp/release.keystore /tmp/unsigned.apk /tmp/aligned.apk
+            echo "signing_mode=release-keystore" >> "$GITHUB_OUTPUT"
+          else
+            cp "${RAW_APK}" "${OUT_APK}"
+            echo "signing_mode=default-debug-keystore" >> "$GITHUB_OUTPUT"
+          fi
+          ls -lh "${OUT_APK}"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.cfg.outputs.apk_name }}
+          path: dist-apk/${{ steps.cfg.outputs.apk_name }}
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist-apk/${{ steps.cfg.outputs.apk_name }}
+
+      - name: Write build summary
+        shell: bash
+        run: |
+          {
+            echo "### Android APK Build Completed"
+            echo "- **APK:** \`${{ steps.cfg.outputs.apk_name }}\`"
+            echo "- **Profile:** \`${{ steps.cfg.outputs.profile }}\`"
+            echo "- **API URL:** \`${{ steps.cfg.outputs.api_url }}\`"
+            echo "- **ABIs:** \`${{ steps.cfg.outputs.archs }}\`"
+            echo "- **Signing:** \`${{ steps.sign.outputs.signing_mode }}\`"
+            if [[ "${{ steps.sign.outputs.signing_mode }}" == "default-debug-keystore" ]]; then
+              echo "- **Note:** Add \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, and \`ANDROID_KEY_PASSWORD\` secrets to sign with a persistent release keystore."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
