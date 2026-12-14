@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import {
   Check,
   Clock,
@@ -7,6 +7,7 @@ import {
   Landmark,
   MousePointer,
   PackageCheck,
+  Plus,
   Share2,
   ShoppingBag,
   Sparkles,
@@ -15,7 +16,7 @@ import {
   TrendingUp,
   Wallet as WalletIcon,
 } from 'lucide-react-native'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Image, Pressable, RefreshControl, ScrollView, Share, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Skeleton } from '@/components/ui'
@@ -27,12 +28,16 @@ import {
 } from '@/features/referral'
 import {
   MobileWalletTransactionList,
+  TopupSheet,
   WithdrawHistoryList,
+  useConfirmTopup,
   useMyWallet,
   useMyWalletTransactions,
   useMyWithdrawals,
 } from '@/features/wallet'
+import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
+import { getErrorMessage } from '@/utils/errors'
 import { cn } from '@/utils/helpers'
 
 const money = (n: number) => `${Number(n || 0).toLocaleString('vi-VN')}đ`
@@ -57,6 +62,27 @@ const formatDateText = (dateVal?: unknown) => {
 export default function BuyerWalletScreen() {
   const [tab, setTab] = useState<'affiliate' | 'history' | 'withdraw'>('history')
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
+  const [topupOpen, setTopupOpen] = useState(false)
+  const { orderCode } = useLocalSearchParams<{ orderCode?: string }>()
+  const confirmTopup = useConfirmTopup()
+  const showToast = useUiStore((s) => s.showToast)
+  const handledOrderCode = useRef<string | null>(null)
+
+  useEffect(() => {
+    const code = typeof orderCode === 'string' ? orderCode : ''
+    if (!code || handledOrderCode.current === code) return
+    handledOrderCode.current = code
+    confirmTopup.mutate(code, {
+      onSuccess: (t) => {
+        if (t.status === 'PAID') showToast(`Đã nạp thành công ${money(Number(t.amount))} vào ví.`)
+        else if (t.status === 'CANCELLED') showToast('Lệnh nạp tiền đã huỷ, ví không thay đổi.')
+        else showToast('Đang chờ PayOS xác nhận thanh toán.')
+      },
+      onError: (err) => showToast(getErrorMessage(err, 'Không kiểm tra được lệnh nạp tiền.')),
+      onSettled: () => router.setParams({ orderCode: undefined }),
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderCode])
 
   const walletQuery = useMyWallet()
   const txQuery = useMyWalletTransactions(0, 50)
@@ -167,6 +193,15 @@ export default function BuyerWalletScreen() {
                 </AppText>
               </View>
             </View>
+            <Pressable
+              onPress={() => setTopupOpen(true)}
+              className="mt-2 flex-row items-center justify-center gap-1.5 rounded-2xl bg-white py-2.5 active:opacity-90"
+            >
+              <Plus size={16} color={colors.leaf700} />
+              <AppText weight="extrabold" className="text-xs text-leaf-700">
+                Nạp tiền vào ví qua PayOS
+              </AppText>
+            </Pressable>
           </View>
         )}
 
@@ -455,6 +490,12 @@ export default function BuyerWalletScreen() {
         {/* TAB: WITHDRAWAL HISTORY */}
         {tab === 'withdraw' && <WithdrawHistoryList />}
       </ScrollView>
+      <TopupSheet
+        visible={topupOpen}
+        onClose={() => setTopupOpen(false)}
+        returnPath="/buyer/wallet"
+        onPaid={handleRefresh}
+      />
     </SafeAreaView>
   )
 }
