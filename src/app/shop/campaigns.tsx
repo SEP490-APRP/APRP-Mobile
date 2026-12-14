@@ -1,5 +1,5 @@
 import { router } from 'expo-router'
-import { ClipboardList, Lightbulb, Megaphone, Sprout, XCircle, type LucideIcon } from 'lucide-react-native'
+import { ClipboardList, Lightbulb, Megaphone, ShieldCheck, Sprout, XCircle, type LucideIcon } from 'lucide-react-native'
 import { useEffect, useMemo, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -17,6 +17,7 @@ import {
   readDeclinedInvites,
   RegisterLotSheet,
   RegistrationCard,
+  SupplyPolicySheet,
   useCampaignInviteNotifications,
   useMyRegistrations,
   useOpenFarmCalls,
@@ -38,6 +39,8 @@ export default function ShopCampaignsScreen() {
   const showToast = useUiStore((s) => s.showToast)
   const [view, setView] = useState<View_>('calls')
   const [registering, setRegistering] = useState<CampaignResponse | null>(null)
+  const [policyModal, setPolicyModal] = useState<'view' | { acceptFor: CampaignResponse } | null>(null)
+  const [policyAccepted, setPolicyAccepted] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const calls = useOpenFarmCalls()
   const mine = useMyRegistrations()
@@ -181,22 +184,42 @@ export default function ShopCampaignsScreen() {
           ) : !calls.data?.length ? (
             <EmptyState title="Chưa có lời kêu gọi" description="CapNong sẽ gửi thông báo khi có chiến dịch mới cần nhà vườn góp hàng." />
           ) : (
-            calls.data.map((c) => (
-              <CallCard
-                key={c.campaignId}
-                c={c}
-                mine={myByCampaign.get(c.campaignId) ?? []}
-                invited={invitedIds.has(c.campaignId)}
-                onRegister={() => setRegistering(c)}
-              />
-            ))
+            <View className="gap-3">
+              <View className="gap-2 rounded-panel border border-leaf-100 bg-leaf-50 p-3.5">
+                <AppText className="text-xs text-ink-muted">
+                  Xem trước chính sách chất lượng hàng hóa đầu vào & nguyên tắc thanh toán (70%/30%) trước khi đăng ký góp hàng.
+                </AppText>
+                <Button title="Chính sách hàng hóa" variant="outline" icon={ShieldCheck} onPress={() => setPolicyModal('view')} />
+              </View>
+              {calls.data.map((c) => (
+                <CallCard
+                  key={c.campaignId}
+                  c={c}
+                  mine={myByCampaign.get(c.campaignId) ?? []}
+                  invited={invitedIds.has(c.campaignId)}
+                  onRegister={() => {
+                    if (!policyAccepted) {
+                      setPolicyModal({ acceptFor: c })
+                      return
+                    }
+                    setRegistering(c)
+                  }}
+                />
+              ))}
+            </View>
           )
         ) : mine.isPending ? (
           <Skeleton className="h-60 rounded-panel" />
         ) : !mine.data?.length ? (
           <EmptyState title="Bạn chưa đăng ký chiến dịch nào" description="Xem mục Đang kêu gọi để góp lô hàng đang dư." />
         ) : (
-          mine.data.map((r) => <RegistrationCard key={r.registrationId} r={r} />)
+          mine.data.map((r) => {
+            const matched = calls.data?.find((c) => c.campaignId === r.campaignId)
+            const resolvedReg = r.deliveryDate
+              ? r
+              : { ...r, deliveryDate: matched?.startDate ?? matched?.deliveryDate ?? null }
+            return <RegistrationCard key={r.registrationId} r={resolvedReg} />
+          })
         )}
       </ScrollView>
 
@@ -211,6 +234,17 @@ export default function ShopCampaignsScreen() {
           }}
         />
       )}
+      <SupplyPolicySheet
+        visible={!!policyModal}
+        requireAccept={policyModal !== null && policyModal !== 'view'}
+        onClose={() => setPolicyModal(null)}
+        onAccept={() => {
+          setPolicyAccepted(true)
+          const target = policyModal && policyModal !== 'view' ? policyModal.acceptFor : null
+          setPolicyModal(null)
+          if (target) setRegistering(target)
+        }}
+      />
       <AdminInviteSheet
         invites={invitePopup ? adminInvites : []}
         onClose={() => setInvitePopup(false)}
