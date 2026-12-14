@@ -3,7 +3,7 @@ import { FastForward, MapPin, Pause, Play, Square, Zap } from 'lucide-react-nati
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
-import { useBroadcastState } from '@/features/shipper/hooks/useBroadcastLocation'
+import { useBroadcastState, type FakeGpsScope } from '@/features/shipper/hooks/useBroadcastLocation'
 import { fetchOsrmRoute, haversineMeters } from '@/features/tracking/utils/routeResample'
 import { bearing, stompBrokerUrl, type LatLng } from '@/features/tracking/utils/trackingRules'
 import { useAuthStore, useServerConfigStore } from '@/stores'
@@ -18,18 +18,26 @@ function nearbyPoint(lat: number, lng: number, offsetKm = 0.6): LatLng {
   return { lat: lat + offset, lng: lng + offset }
 }
 
+export interface CampaignPreOrderTarget {
+  id: number
+  pickedUp: boolean
+}
+
 /**
  * Bộ điều khiển Fake GPS đa chặng cho luồng Chiến dịch:
  * - Chọn bất kỳ chặng nào (Điểm tập kết, Hub 1..N, Khách 1..N)
  * - Chạy theo đường OSRM thật (1x / 2x / 5x)
- * - Bấm nhanh "Tới ngay điểm này" để nhảy tới bán kính ~15m quanh điểm đang chọn
+ * - Bấm nhanh "Tới ngay điểm này" để nhảy tới bán kính ~12m quanh điểm đang chọn
  */
 export function CampaignDemoGpsControl({
   stops,
   activeIndex,
   currentPos,
   tripId,
+  preOrderIds,
+  preOrderTargets,
   isStopLocked,
+  isFakeGpsLocked,
   onSelectStop,
   onPositionChange,
   onStop,
@@ -39,31 +47,34 @@ export function CampaignDemoGpsControl({
   activeIndex: number
   currentPos?: LatLng | null
   tripId?: number
+  preOrderIds?: number[]
+  preOrderTargets?: CampaignPreOrderTarget[]
   isStopLocked?: (stop: CampaignStopPoint, index: number) => boolean
+  isFakeGpsLocked?: (stop: CampaignStopPoint, index: number) => boolean
   onSelectStop?: (index: number) => void
   onPositionChange: (pos: LatLng, heading: number) => void
   onStop?: () => void
   onRouteReady?: (points: LatLng[] | null) => void
 }) {
   const fakeGpsActive = useBroadcastState((s) => s.fakeGpsActive)
-  const setFakeGpsActive = useBroadcastState((s) => s.setFakeGpsActive)
-  const setFakeCoords = useBroadcastState((s) => s.setFakeCoords)
+  const fakeScope = useBroadcastState((s) => s.fakeScope)
+  const setFakePosition = useBroadcastState((s) => s.setFakePosition)
+  const clearFakeGps = useBroadcastState((s) => s.clearFakeGps)
   const token = useAuthStore((s) => s.token)
   const serverRevision = useServerConfigStore((s) => s.revision)
   const stompRef = useRef<Client | null>(null)
+  const stompAuthRef = useRef<string>('')
   const stompPendingRef = useRef<Promise<Client | null> | null>(null)
 
   const [expanded, setExpanded] = useState(false)
   const [loadingRoute, setLoadingRoute] = useState(false)
   const [running, setRunning] = useState(false)
   const [speedMs, setSpeedMs] = useState(1000)
-  const [autoNext, setAutoNext] = useState(false)
   const [currentStep, setCurrentStep] = useState(0)
   const [totalSteps, setTotalSteps] = useState(0)
   const [statusText, setStatusText] = useState('Chưa kích hoạt')
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const autoNextTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const routeRef = useRef<LatLng[]>([])
   const stepIdxRef = useRef(0)
   const lastStopIdRef = useRef<string | null>(null)
@@ -76,25 +87,16 @@ export function CampaignDemoGpsControl({
       mountedRef.current = false
     }
   }, [])
-  const autoNextRef = useRef(autoNext)
-  autoNextRef.current = autoNext
-  const activeIndexRef = useRef(activeIndex)
-  activeIndexRef.current = activeIndex
-  const stopsLenRef = useRef(stops.length)
-  stopsLenRef.current = stops.length
+  const onPositionChangeRef = useRef(onPositionChange)
+  onPositionChangeRef.current = onPositionChange
 
+  const normalizedTargets: CampaignPreOrderTarget[] =
+    preOrderTargets ?? (preOrderIds ?? []).map((id) => ({ id, pickedUp: true }))
+  const preOrderTargetsRef = useRef<CampaignPreOrderTarget[]>(normalizedTargets)
+  preOrderTargetsRef.current = normalizedTargets
   const targetStop = stops[activeIndex] ?? stops[0] ?? null
-
-  const scheduleAutoAdvance = () => {
-    if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current)
-    if (!autoNextRef.current) return
-    const cur = activeIndexRef.current
-    if (cur < stopsLenRef.current - 1) {
-      autoNextTimerRef.current = setTimeout(() => {
-        onSelectStop?.(cur + 1)
-      }, 900)
-    }
-  }
+  const targetStopRef = useRef(targetStop)
+  targetStopRef.current = targetStop
 
   useEffect(() => {
     if (targetStop && targetStop.id !== lastStopIdRef.current) {
@@ -111,14 +113,22 @@ export function CampaignDemoGpsControl({
     }
   }, [targetStop, onRouteReady])
 
+  const hasStompTarget = Boolean(tripId || normalizedTargets.length > 0)
+
   const ensureStomp = useCallback((): Promise<Client | null> => {
-    if (!tripId) return Promise.resolve(null)
-    if (stompRef.current?.connected) return Promise.resolve(stompRef.current)
-    if (stompPendingRef.current) return stompPendingRef.current
+    if (!hasStompTarget) return Promise.resolve(null)
+    const authKey = `${token ?? ''}|${serverRevision}`
+    if (stompRef.current?.connected && stompAuthRef.current === authKey) {
+      return Promise.resolve(stompRef.current)
+    }
+    if (stompPendingRef.current && stompAuthRef.current === authKey) {
+      return stompPendingRef.current
+    }
     if (stompRef.current) {
       void stompRef.current.deactivate()
       stompRef.current = null
     }
+    stompAuthRef.current = authKey
     const p = new Promise<Client | null>((resolve) => {
       const timeout = setTimeout(() => {
         stompPendingRef.current = null
@@ -151,48 +161,71 @@ export function CampaignDemoGpsControl({
     })
     stompPendingRef.current = p
     return p
-  }, [tripId, token, serverRevision])
+  }, [hasStompTarget, token, serverRevision])
 
   useEffect(() => {
-    if (tripId && expanded) {
+    if (hasStompTarget && expanded) {
       void ensureStomp()
     }
-  }, [tripId, expanded, ensureStomp])
+  }, [hasStompTarget, expanded, ensureStomp])
 
   useEffect(() => {
     return () => {
       routeReqIdRef.current += 1
       if (timerRef.current) clearInterval(timerRef.current)
-      if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current)
       void stompRef.current?.deactivate()
       stompRef.current = null
       stompPendingRef.current = null
-      // Với luồng HubTrip giữ lại fakeCoords khi quay về HubTripCard; chỉ dọn cho luồng giao khách
-      if (!tripId) {
-        setFakeGpsActive(false)
-        setFakeCoords(null)
+      // Giữ lại fakeCoords khi quay về thẻ đơn/chuyến nếu vẫn còn đơn hoặc chuyến active
+      if (!tripId && preOrderTargetsRef.current.length === 0) {
+        clearFakeGps()
       }
     }
-  }, [tripId, setFakeGpsActive, setFakeCoords])
+  }, [tripId, clearFakeGps])
 
   const emitPoint = (pt: LatLng, nextPt?: LatLng) => {
-    setFakeGpsActive(true, tripId ?? null)
-    setFakeCoords({ latitude: pt.lat, longitude: pt.lng })
-    if (tripId) {
-      const payload = JSON.stringify({ tripId, latitude: pt.lat, longitude: pt.lng, isFake: true, gpsOff: false })
-      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
-      if (stompRef.current?.connected) {
-        stompRef.current.publish({ destination: '/app/shipper/hub-trip/location', headers, body: payload })
+    const scope: FakeGpsScope = tripId ? { kind: 'trip', id: tripId } : { kind: 'campaign-orders' }
+    setFakePosition(scope, { latitude: pt.lat, longitude: pt.lng })
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
+    const publishWithClient = (client: Client) => {
+      if (tripId) {
+        client.publish({
+          destination: '/app/shipper/hub-trip/location',
+          headers,
+          body: JSON.stringify({ tripId, latitude: pt.lat, longitude: pt.lng, isFake: true, gpsOff: false }),
+        })
+      } else if (preOrderTargetsRef.current.length > 0) {
+        const stop = targetStopRef.current
+        const nearHub = stop && stop.kind === 'HUB' && haversineMeters(pt, stop) <= 60
+        for (const target of preOrderTargetsRef.current) {
+          const phase = target.pickedUp ? 'TO_BUYER' : nearHub ? 'AT_SHOP' : 'TO_SHOP'
+          client.publish({
+            destination: '/app/shipper/pre-order/location',
+            headers,
+            body: JSON.stringify({
+              orderId: target.id,
+              preOrderId: target.id,
+              latitude: pt.lat,
+              longitude: pt.lng,
+              deliveryPhase: phase,
+              isFake: true,
+              gpsOff: false,
+            }),
+          })
+        }
+      }
+    }
+    if (tripId || preOrderTargetsRef.current.length > 0) {
+      if (stompRef.current?.connected && stompAuthRef.current === `${token ?? ''}|${serverRevision}`) {
+        publishWithClient(stompRef.current)
       } else {
         void ensureStomp().then((c) => {
-          if (c?.connected) {
-            c.publish({ destination: '/app/shipper/hub-trip/location', headers, body: payload })
-          }
+          if (c?.connected) publishWithClient(c)
         })
       }
     }
     const h = nextPt ? bearing(pt, nextPt) : 0
-    onPositionChange(pt, h)
+    onPositionChangeRef.current(pt, h)
   }
 
   const startTimer = (pts: LatLng[], startIdx: number, intervalMs: number) => {
@@ -205,8 +238,7 @@ export function CampaignDemoGpsControl({
       if (idx >= pts.length) {
         if (timerRef.current) clearInterval(timerRef.current)
         setRunning(false)
-        setStatusText(`🏁 Đã tới gần ${targetStop?.label ?? 'điểm đích'}`)
-        scheduleAutoAdvance()
+        setStatusText(`🏁 Đã tới gần ${targetStopRef.current?.label ?? 'điểm đích'}`)
         return
       }
       const pt = pts[idx]
@@ -217,11 +249,19 @@ export function CampaignDemoGpsControl({
     }, intervalMs)
   }
 
-  const targetLocked = Boolean(targetStop && isStopLocked?.(targetStop, activeIndex))
+  const targetHardLocked = Boolean(targetStop && isStopLocked?.(targetStop, activeIndex))
+  const targetGpsLocked = Boolean(targetStop && isFakeGpsLocked?.(targetStop, activeIndex))
+  const targetLocked = targetHardLocked || targetGpsLocked
 
   const handleToggleRun = async () => {
     if (!targetStop || targetLocked) {
-      if (targetLocked) setStatusText('Chặng này đang bị khoá — hoàn tất chặng trước đó trước')
+      if (targetLocked) {
+        setStatusText(
+          targetGpsLocked
+            ? 'Cần kiểm thùng & lấy hàng tại Hub trước khi di chuyển tới khách này'
+            : 'Chặng này đang bị khoá — hoàn tất chặng trước đó trước',
+        )
+      }
       return
     }
     if (running) {
@@ -242,12 +282,12 @@ export function CampaignDemoGpsControl({
     setStatusText('Đang tính lộ trình OSRM...')
     try {
       const dest: LatLng = { lat: targetStop.lat, lng: targetStop.lng }
-      const origin: LatLng = currentPos ?? nearbyPoint(dest.lat, dest.lng, 0.9)
+      const distToDest = currentPos ? haversineMeters(currentPos, dest) : Number.POSITIVE_INFINITY
+      const origin: LatLng = currentPos && distToDest <= 50_000 ? currentPos : nearbyPoint(dest.lat, dest.lng, 0.9)
       if (haversineMeters(origin, dest) <= 60) {
-        const nearPt: LatLng = { lat: dest.lat + 0.00012, lng: dest.lng + 0.00012 }
+        const nearPt: LatLng = { lat: dest.lat + 0.00008, lng: dest.lng + 0.00008 }
         emitPoint(nearPt, dest)
-        setStatusText(`🏁 Đã ở ngay ${targetStop.label} (~15m)`)
-        scheduleAutoAdvance()
+        setStatusText(`🏁 Đã ở ngay ${targetStop.label} (~12m)`)
         return
       }
       const pts = await fetchOsrmRoute(origin, dest, 35)
@@ -285,22 +325,33 @@ export function CampaignDemoGpsControl({
     routeRef.current = []
     onRouteReady?.(null)
     onStop?.()
-    setFakeGpsActive(false)
-    setFakeCoords(null)
+    clearFakeGps()
     setStatusText('Đã dừng Fake GPS')
   }
 
   const handleJumpNearStop = () => {
     if (!targetStop || targetLocked) {
-      if (targetLocked) setStatusText('Chặng này đang bị khoá — hoàn tất chặng trước đó trước')
+      if (targetLocked) {
+        setStatusText(
+          targetGpsLocked
+            ? 'Cần kiểm thùng & lấy hàng tại Hub trước khi nhảy tới khách này'
+            : 'Chặng này đang bị khoá — hoàn tất chặng trước đó trước',
+        )
+      }
       return
     }
+    routeReqIdRef.current += 1
+    setLoadingRoute(false)
     if (timerRef.current) clearInterval(timerRef.current)
     setRunning(false)
-    const pt: LatLng = { lat: targetStop.lat + 0.00012, lng: targetStop.lng + 0.00012 }
+    stepIdxRef.current = 0
+    setCurrentStep(0)
+    setTotalSteps(0)
+    routeRef.current = []
+    onRouteReady?.(null)
+    const pt: LatLng = { lat: targetStop.lat + 0.00008, lng: targetStop.lng + 0.00008 }
     emitPoint(pt, { lat: targetStop.lat, lng: targetStop.lng })
-    setStatusText(`⚡ Đã tới ngay ${targetStop.label} (~15m)`)
-    scheduleAutoAdvance()
+    setStatusText(`⚡ Đã tới ngay ${targetStop.label} (~12m)`)
   }
 
   const handleChangeSpeed = (ms: number) => {
@@ -340,17 +391,6 @@ export function CampaignDemoGpsControl({
           </AppText>
         </View>
         <View className="shrink-0 flex-row items-center gap-2">
-          <Pressable
-            onPress={() => setAutoNext((x) => !x)}
-            className={cn(
-              'rounded-full px-2 py-0.5',
-              autoNext ? 'bg-emerald-600' : 'border border-amber-300 bg-white',
-            )}
-          >
-            <AppText className={cn('text-[10px] font-bold', autoNext ? 'text-white' : 'text-amber-800')}>
-              {autoNext ? 'Tự chuyển: Bật' : 'Tự chuyển: Tắt'}
-            </AppText>
-          </Pressable>
           <Pressable onPress={() => setExpanded(false)} hitSlop={8}>
             <AppText className="text-xs font-bold text-amber-700">Thu gọn</AppText>
           </Pressable>
@@ -362,14 +402,16 @@ export function CampaignDemoGpsControl({
           {stops.map((s, idx) => {
             const on = idx === activeIndex
             const locked = Boolean(isStopLocked?.(s, idx))
+            const gpsLocked = Boolean(isFakeGpsLocked?.(s, idx))
+            const chipDisabled = locked || gpsLocked
             return (
               <Pressable
                 key={s.id}
-                disabled={locked}
-                onPress={() => !locked && onSelectStop?.(idx)}
+                disabled={chipDisabled}
+                onPress={() => !chipDisabled && onSelectStop?.(idx)}
                 className={cn(
                   'rounded-full border px-2.5 py-1',
-                  locked
+                  chipDisabled
                     ? 'border-line bg-slate-100 opacity-45'
                     : on
                       ? 'border-amber-600 bg-amber-600'
@@ -380,10 +422,10 @@ export function CampaignDemoGpsControl({
               >
                 <AppText
                   weight="bold"
-                  className={cn('text-[11px]', locked || s.done ? 'text-ink-subtle' : on ? 'text-white' : 'text-amber-900')}
+                  className={cn('text-[11px]', chipDisabled || s.done ? 'text-ink-subtle' : on ? 'text-white' : 'text-amber-900')}
                 >
-                  {locked ? '🔒 ' : ''}
-                  {s.kind === 'SITE' ? 'K' : s.seq}. {s.label}
+                  {chipDisabled ? '🔒 ' : ''}
+                  {s.kind === 'SITE' ? 'K' : s.seq === 0 && s.kind === 'HUB' ? 'H' : s.seq}. {s.label}
                 </AppText>
               </Pressable>
             )
@@ -412,7 +454,10 @@ export function CampaignDemoGpsControl({
             loading={loadingRoute}
           />
         </View>
-        {(running || currentStep > 0 || fakeGpsActive) && (
+        {(running ||
+          currentStep > 0 ||
+          (fakeGpsActive &&
+            (tripId ? fakeScope?.kind === 'trip' && fakeScope.id === tripId : fakeScope?.kind === 'campaign-orders'))) && (
           <Pressable
             onPress={handleStop}
             accessibilityLabel="Tắt Demo Fake GPS"

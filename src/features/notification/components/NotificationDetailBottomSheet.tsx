@@ -14,8 +14,9 @@ import {
   Truck,
   Wallet,
 } from 'lucide-react-native'
-import { Alert, Linking, Pressable, View } from 'react-native'
-import { AppText, BottomSheet, Button } from '@/components/ui'
+import { useState } from 'react'
+import { Linking, Pressable, View } from 'react-native'
+import { AppText, BottomSheet, Button, ConfirmDialog } from '@/components/ui'
 import { orderIdOf, orderKeys, OrderStatusBadge } from '@/features/order'
 import { shipperErrorCode, shipperErrorMessage, useAcceptOrder, useShipperAcceptReturn } from '@/features/shipper'
 import { orderService } from '@/services'
@@ -56,6 +57,8 @@ export function NotificationDetailBottomSheet({
   const acceptOrder = useAcceptOrder()
   const acceptReturn = useShipperAcceptReturn()
   const role = user?.role?.toLowerCase()
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [codPromptMsg, setCodPromptMsg] = useState<string | null>(null)
 
   const notifTextLower = notification
     ? `${notification.title ?? ''} ${notification.message ?? ''} ${notification.evidence ?? ''}`.toLowerCase()
@@ -313,19 +316,7 @@ export function NotificationDetailBottomSheet({
     }
   }
 
-  const handleDelete = () => {
-    Alert.alert('Xóa thông báo', 'Bạn có chắc chắn muốn xóa thông báo này không?', [
-      { text: 'Hủy', style: 'cancel' },
-      {
-        text: 'Xóa',
-        style: 'destructive',
-        onPress: () => {
-          onClose()
-          onDelete?.(notif.id)
-        },
-      },
-    ])
-  }
+  const handleDelete = () => setDeleteConfirmOpen(true)
 
   const hasSmartAction =
     isCampaignNotif ||
@@ -413,16 +404,7 @@ export function NotificationDetailBottomSheet({
       onError: (e) => {
         const msg = shipperErrorMessage(e, 'Chưa nhận được đơn, thử lại nhé.')
         if (shipperErrorCode(e) === 16013) {
-          Alert.alert('Số dư ký quỹ không đủ', msg, [
-            {
-              text: 'Nạp ví ngay',
-              onPress: () => {
-                onClose()
-                router.push('/shipper/wallet' as any)
-              },
-            },
-            { text: 'Đóng', style: 'cancel' },
-          ])
+          setCodPromptMsg(msg)
         } else {
           showToast(msg)
         }
@@ -431,6 +413,7 @@ export function NotificationDetailBottomSheet({
   }
 
   return (
+    <>
     <BottomSheet
       visible={visible}
       title="Chi tiết thông báo"
@@ -687,5 +670,34 @@ export function NotificationDetailBottomSheet({
           )}
       </View>
     </BottomSheet>
+
+    <ConfirmDialog
+      visible={deleteConfirmOpen}
+      title="Xóa thông báo"
+      message="Bạn có chắc chắn muốn xóa thông báo này không?"
+      confirmLabel="Xóa"
+      destructive
+      onConfirm={() => {
+        setDeleteConfirmOpen(false)
+        onClose()
+        onDelete?.(notif.id)
+      }}
+      onCancel={() => setDeleteConfirmOpen(false)}
+    />
+
+    <ConfirmDialog
+      visible={Boolean(codPromptMsg)}
+      title="Số dư ký quỹ không đủ"
+      message={codPromptMsg ?? ''}
+      confirmLabel="Nạp ví ngay"
+      cancelLabel="Đóng"
+      onConfirm={() => {
+        setCodPromptMsg(null)
+        onClose()
+        router.push('/shipper/wallet' as any)
+      }}
+      onCancel={() => setCodPromptMsg(null)}
+    />
+    </>
   )
 }

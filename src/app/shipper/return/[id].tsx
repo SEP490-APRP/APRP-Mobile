@@ -11,17 +11,23 @@ import {
   RotateCcw,
   ShieldAlert,
   Store,
+  X,
 } from 'lucide-react-native'
 import { useState } from 'react'
-import { Linking, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { Linking, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ErrorState, Skeleton } from '@/components/ui'
+import { useMyHubTrips, useMyShipperPreOrders } from '@/features/campaign'
 import { OrderStatusBadge } from '@/features/order'
 import { money } from '@/features/product'
 import {
+  isExecutingHubTrip,
+  netShipperFee,
   ShipperReturnActions,
   shipperErrorMessage,
+  useActiveOrders,
   useShipperAcceptReturn,
+  useShipperMyReturns,
   useShipperReturnDetail,
 } from '@/features/shipper'
 import { useAuthStore, useUiStore } from '@/stores'
@@ -51,7 +57,23 @@ export default function ShipperReturnDetailScreen() {
   const showToast = useUiStore((s) => s.showToast)
   const detail = useShipperReturnDetail(returnId)
   const acceptReturn = useShipperAcceptReturn()
+  const activeOrders = useActiveOrders()
+  const myReturns = useShipperMyReturns()
+  const myTrips = useMyHubTrips()
+  const myPreOrders = useMyShipperPreOrders()
   const [refreshing, setRefreshing] = useState(false)
+  const [previewUri, setPreviewUri] = useState<string | null>(null)
+
+  const busy =
+    (activeOrders.data?.length ?? 0) > 0 ||
+    (myReturns.data ?? []).some((x) => x.status === 'RETURN_SHIPPING' || x.status === 'RETURN_PICKED_UP') ||
+    (myTrips.data ?? []).some((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED' && isExecutingHubTrip(t)) ||
+    (myPreOrders.data ?? []).some(
+      (o) =>
+        o.status === 'READY' ||
+        o.status === 'SHIPPING' ||
+        (o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt),
+    )
 
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/shipper/delivering' as any))
 
@@ -158,9 +180,16 @@ export default function ShipperReturnDetailScreen() {
             <AppText weight="bold" className="text-xs uppercase tracking-wide text-ink-muted">
               Sản phẩm hoàn trả
             </AppText>
-            <AppText weight="extrabold" className="text-base text-leaf-700">
-              Cước: {money(Number(r.returnShippingFee ?? 0))}
-            </AppText>
+            <View className="items-end">
+              <AppText weight="extrabold" className="text-base text-leaf-700">
+                Thực nhận: {money(netShipperFee(Number(r.returnShippingFee ?? 0)))}
+              </AppText>
+              {Number(r.returnShippingFee ?? 0) > 0 && (
+                <AppText className="text-[11px] text-ink-subtle">
+                  Cước gốc {money(Number(r.returnShippingFee ?? 0))} (-3%)
+                </AppText>
+              )}
+            </View>
           </View>
 
           <View className="flex-row items-center gap-3">
@@ -220,24 +249,30 @@ export default function ShipperReturnDetailScreen() {
               <AppText className="mt-0.5 text-xs text-ink-muted">
                 {r.buyerAddress || 'Chưa có địa chỉ'}
               </AppText>
-              <View className="mt-2.5 flex-row flex-wrap gap-2">
+              <View className="mt-2.5 flex-row gap-2">
                 {Boolean(r.buyerPhone) && (
-                  <Button
-                    title="Gọi khách"
-                    icon={Phone}
-                    variant="outline"
+                  <Pressable
                     onPress={() => callPhone(r.buyerPhone)}
-                    className="h-9 px-3 py-0"
-                  />
+                    accessibilityRole="button"
+                    className="h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white px-3 active:bg-leaf-50"
+                  >
+                    <Phone size={14} color={colors.leaf700} />
+                    <AppText weight="bold" numberOfLines={1} className="text-xs text-leaf-700">
+                      Gọi khách
+                    </AppText>
+                  </Pressable>
                 )}
                 {Boolean(r.buyerAddress) && (
-                  <Button
-                    title="Chỉ đường"
-                    icon={Navigation}
-                    variant="outline"
+                  <Pressable
                     onPress={() => openMaps(r.buyerAddress)}
-                    className="h-9 border-leaf-600/30 bg-leaf-50 px-3 py-0"
-                  />
+                    accessibilityRole="button"
+                    className="h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 px-3 active:bg-leaf-100"
+                  >
+                    <Navigation size={14} color={colors.leaf700} />
+                    <AppText weight="bold" numberOfLines={1} className="text-xs text-leaf-700">
+                      Chỉ đường
+                    </AppText>
+                  </Pressable>
                 )}
               </View>
             </View>
@@ -260,24 +295,30 @@ export default function ShipperReturnDetailScreen() {
               <AppText className="mt-0.5 text-xs text-ink-muted">
                 {r.shopAddress || 'Chưa có địa chỉ vườn'}
               </AppText>
-              <View className="mt-2.5 flex-row flex-wrap gap-2">
+              <View className="mt-2.5 flex-row gap-2">
                 {Boolean(r.shopPhone) && (
-                  <Button
-                    title="Gọi vườn"
-                    icon={Phone}
-                    variant="outline"
+                  <Pressable
                     onPress={() => callPhone(r.shopPhone)}
-                    className="h-9 px-3 py-0"
-                  />
+                    accessibilityRole="button"
+                    className="h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white px-3 active:bg-leaf-50"
+                  >
+                    <Phone size={14} color={colors.leaf700} />
+                    <AppText weight="bold" numberOfLines={1} className="text-xs text-leaf-700">
+                      Gọi vườn
+                    </AppText>
+                  </Pressable>
                 )}
                 {Boolean(r.shopAddress) && (
-                  <Button
-                    title="Chỉ đường"
-                    icon={Navigation}
-                    variant="outline"
+                  <Pressable
                     onPress={() => openMaps(r.shopAddress)}
-                    className="h-9 border-leaf-600/30 bg-leaf-50 px-3 py-0"
-                  />
+                    accessibilityRole="button"
+                    className="h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 px-3 active:bg-leaf-100"
+                  >
+                    <Navigation size={14} color={colors.leaf700} />
+                    <AppText weight="bold" numberOfLines={1} className="text-xs text-leaf-700">
+                      Chỉ đường
+                    </AppText>
+                  </Pressable>
                 )}
               </View>
             </View>
@@ -293,9 +334,9 @@ export default function ShipperReturnDetailScreen() {
             <View className="flex-row flex-wrap gap-2">
               {r.evidenceUrls.map((url, idx) => (
                 <Pressable
-                  key={idx}
-                  onPress={() => void Linking.openURL(url)}
-                  className="h-20 w-20 overflow-hidden rounded-xl border border-line bg-paper"
+                  key={`${url}-${idx}`}
+                  onPress={() => setPreviewUri(url)}
+                  className="h-20 w-20 overflow-hidden rounded-xl border border-line bg-paper active:opacity-80"
                 >
                   <Image source={{ uri: url }} style={{ width: 80, height: 80 }} contentFit="cover" />
                 </Pressable>
@@ -335,8 +376,9 @@ export default function ShipperReturnDetailScreen() {
         <View className="gap-2 border-t border-line bg-white px-4 pb-3 pt-3">
           {isAvailableToAccept && (
             <Button
-              title={`Nhận đơn hoàn #${r.id}`}
-              icon={CheckCircle2}
+              title={busy ? 'Đang có nhiệm vụ chưa hoàn tất' : `Nhận đơn hoàn #${r.id}`}
+              icon={busy ? undefined : CheckCircle2}
+              disabled={busy}
               loading={acceptReturn.isPending}
               onPress={() => {
                 acceptReturn.mutate(r.id, {
@@ -373,6 +415,26 @@ export default function ShipperReturnDetailScreen() {
           )}
         </View>
       )}
+
+      <Modal visible={Boolean(previewUri)} transparent animationType="fade" onRequestClose={() => setPreviewUri(null)}>
+        <View className="flex-1 items-center justify-center bg-black/90 p-4">
+          <Pressable
+            onPress={() => setPreviewUri(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Đóng xem ảnh"
+            className="absolute right-4 top-12 z-10 h-10 w-10 items-center justify-center rounded-full bg-white/20 active:bg-white/40"
+          >
+            <X size={22} color="#ffffff" />
+          </Pressable>
+          {Boolean(previewUri) && (
+            <Image
+              source={{ uri: previewUri! }}
+              style={{ width: '100%', height: '80%' }}
+              contentFit="contain"
+            />
+          )}
+        </View>
+      </Modal>
     </SafeAreaView>
   )
 }

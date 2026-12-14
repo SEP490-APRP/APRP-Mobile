@@ -25,6 +25,7 @@ import {
   codReserveCheck,
   failReasonLabel,
   isCod,
+  isExecutingHubTrip,
   netShipperFee,
   ShipperDeliveryActions,
   shipperErrorCode,
@@ -147,8 +148,15 @@ export default function ShipperOrderDetailScreen() {
     (r) => r.status === 'RETURN_SHIPPING' || r.status === 'RETURN_PICKED_UP',
   )
   const hasActiveCampaign =
-    (hubTrips.mine.data ?? []).some((t) => t.status !== 'DELIVERED') ||
-    (campaignOrders.mine.data ?? []).some((o) => o.status === 'READY' || o.status === 'SHIPPING')
+    (hubTrips.mine.data ?? []).some(
+      (t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED' && isExecutingHubTrip(t),
+    ) ||
+    (campaignOrders.mine.data ?? []).some(
+      (o) =>
+        o.status === 'READY' ||
+        o.status === 'SHIPPING' ||
+        (o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt),
+    )
   const busy = (active.data?.length ?? 0) > 0 || activeReturn || hasActiveCampaign
   const shopChatUserId = order.shopId ?? order.shopOwner?.id
   const buyerChatUserId = order.buyerId
@@ -213,14 +221,14 @@ export default function ShipperOrderDetailScreen() {
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
       {/* Header */}
-      <View className="flex-row items-center justify-between border-b border-line bg-white px-4 py-3">
-        <View className="flex-row items-center gap-2">
+      <View className="flex-row items-center justify-between gap-2 border-b border-line bg-white px-4 py-3">
+        <View className="min-w-0 flex-1 flex-row items-center gap-2">
           <BackButton onPress={() => router.back()} />
-          <View>
-            <AppText weight="extrabold" className="text-base">
+          <View className="min-w-0 flex-1">
+            <AppText weight="extrabold" numberOfLines={1} className="text-base">
               Đơn hàng #{orderIdOf(order)}
             </AppText>
-            <AppText className="text-xs text-ink-muted">
+            <AppText numberOfLines={1} className="text-xs text-ink-muted">
               Tạo lúc {formatDateTime(order.createdAt)}
             </AppText>
           </View>
@@ -688,6 +696,34 @@ export default function ShipperOrderDetailScreen() {
             </View>
           )}
         </View>
+
+        {/* Ảnh bằng chứng đã chụp (nhấn để phóng to) */}
+        {(() => {
+          const allProofs = [
+            ...(order.deliveryProofUrls ?? []),
+            ...(order.failProofUrls ?? []),
+            ...(order.returnToShopProofUrls ?? []),
+          ].filter(Boolean)
+          if (allProofs.length === 0) return null
+          return (
+            <View className="gap-2 rounded-panel border border-line bg-white p-4">
+              <AppText weight="bold" className="text-xs uppercase tracking-wide text-ink-muted">
+                Ảnh bằng chứng ({allProofs.length})
+              </AppText>
+              <View className="flex-row flex-wrap gap-2">
+                {allProofs.map((uri, i) => (
+                  <Pressable
+                    key={`${uri}-${i}`}
+                    onPress={() => setPreviewImage(uri)}
+                    className="h-20 w-20 overflow-hidden rounded-xl border border-line bg-paper active:opacity-80"
+                  >
+                    <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )
+        })()}
       </ScrollView>
 
       {(isReady || isActive) && (
@@ -698,7 +734,7 @@ export default function ShipperOrderDetailScreen() {
               icon={busy ? undefined : ChevronRight}
               disabled={busy}
               onPress={() => setAcceptOpen(true)}
-              className={cn('min-h-[48px] px-3', busy && 'opacity-50')}
+              className="min-h-[48px] px-3"
               textClassName="text-sm"
             />
           )}

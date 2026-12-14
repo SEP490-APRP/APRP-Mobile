@@ -1,12 +1,12 @@
 import { Client } from '@stomp/stompjs'
 import { FastForward, MapPin, Pause, Play, Square, Zap } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
 import { useBroadcastState } from '@/features/shipper/hooks/useBroadcastLocation'
 import { fetchOsrmRoute, haversineMeters } from '@/features/tracking/utils/routeResample'
 import { stompBrokerUrl, type LatLng } from '@/features/tracking/utils/trackingRules'
-import { useAuthStore } from '@/stores'
+import { useAuthStore, useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { ENV } from '@/utils/env'
 import { cn } from '@/utils/helpers'
@@ -165,6 +165,11 @@ export function DemoGpsControl({
     [orderId, setFakeCoords],
   )
 
+  const showToast = useUiStore((s) => s.showToast)
+  const isReturn = mode === 'RETURN'
+  const leg1Name = isReturn ? 'Khách' : 'Nhà Vườn'
+  const leg2Name = isReturn ? 'Nhà Vườn' : 'Người Mua'
+
   const runLoop = useCallback(
     (pts: LatLng[], targetStage: 'TO_SHOP' | 'TO_BUYER', intervalMs: number) => {
       if (timerRef.current) clearInterval(timerRef.current)
@@ -175,9 +180,17 @@ export function DemoGpsControl({
           setRunning(false)
           if (targetStage === 'TO_SHOP' && shopLat && shopLng) {
             sendPoint(shopLat, shopLng, 'AT_SHOP')
-            setStatusText('🏁 Đã đến Nhà Vườn! Bấm "Đã lấy hàng" bên dưới')
+            setStatusText(
+              isReturn
+                ? '🏁 Đã đến Khách! Bấm "Đã lấy hàng hoàn" bên dưới'
+                : '🏁 Đã đến Nhà Vườn! Bấm "Đã lấy hàng" bên dưới',
+            )
           } else {
-            setStatusText('🏁 Đã đến Người Mua! Bấm "Giao thành công" bên dưới')
+            setStatusText(
+              isReturn
+                ? '🏁 Đã về đến Nhà Vườn! Bấm "Đã giao về vườn" bên dưới'
+                : '🏁 Đã đến Người Mua! Bấm "Giao thành công" bên dưới',
+            )
           }
           return
         }
@@ -188,7 +201,7 @@ export function DemoGpsControl({
         stepIdxRef.current++
       }, intervalMs)
     },
-    [sendPoint, shopLat, shopLng],
+    [sendPoint, shopLat, shopLng, isReturn],
   )
 
   // Cập nhật tốc độ ngay lập tức khi đang chạy
@@ -200,7 +213,7 @@ export function DemoGpsControl({
 
   const startSimulation = async (targetStage = stage) => {
     if (!shopLat || !shopLng || !destLat || !destLng) {
-      Alert.alert('Thiếu toạ độ', 'Đơn hàng này chưa có đủ toạ độ nhà vườn hoặc người mua để demo.')
+      showToast('Đơn hàng này chưa có đủ toạ độ để chạy mô phỏng.')
       return
     }
 
@@ -224,7 +237,7 @@ export function DemoGpsControl({
     if (pts.length === 0) {
       setFakeGpsActive(false)
       setStatusText('Không tải được tuyến đường OSRM')
-      Alert.alert('Lỗi tuyến đường', 'Không kết nối được OSRM để lấy đường đi thực tế. Vui lòng thử lại.')
+      showToast('Không kết nối được OSRM để lấy đường đi thực tế. Vui lòng thử lại.')
       return
     }
 
@@ -232,7 +245,7 @@ export function DemoGpsControl({
       await ensureStomp()
     } catch {
       setFakeGpsActive(false)
-      Alert.alert('Lỗi kết nối', 'Không kết nối được máy chủ WebSocket để phát vị trí.')
+      showToast('Không kết nối được máy chủ WebSocket để phát vị trí.')
       return
     }
 
@@ -244,7 +257,7 @@ export function DemoGpsControl({
     setCurrentStep(1)
     stepIdxRef.current = 1
 
-    setStatusText(targetStage === 'TO_SHOP' ? '🛵 Đang chạy tới Vườn' : '🛵 Đang giao tới Khách')
+    setStatusText(targetStage === 'TO_SHOP' ? `🛵 Đang chạy tới ${leg1Name}` : `🛵 Đang chạy tới ${leg2Name}`)
     setRunning(true)
   }
 
@@ -265,7 +278,7 @@ export function DemoGpsControl({
     setStatusText('Đã dừng')
   }
 
-  /** Nhảy nhanh tới Nhà Vườn hoặc Nhà Khách (<500m) để demo/test xác nhận ngay không cần chờ. */
+  /** Nhảy nhanh tới điểm lấy hoặc điểm giao (<500m) để demo/test xác nhận ngay không cần chờ. */
   const teleport = async (target: 'SHOP' | 'BUYER') => {
     if (timerRef.current) clearInterval(timerRef.current)
     setRunning(false)
@@ -275,19 +288,19 @@ export function DemoGpsControl({
       await ensureStomp()
     } catch {
       setFakeGpsActive(false)
-      Alert.alert('Lỗi kết nối', 'Không kết nối được máy chủ WebSocket.')
+      showToast('Không kết nối được máy chủ WebSocket.')
       return
     }
     if (target === 'SHOP') {
       if (!shopLat || !shopLng) return
       sendPoint(shopLat, shopLng, 'AT_SHOP')
       setStage('TO_SHOP')
-      setStatusText('📍 Đã đến ngay Nhà Vườn')
+      setStatusText(`📍 Đã đến ngay ${leg1Name} (<500m)`)
     } else {
       if (!destLat || !destLng) return
       sendPoint(destLat, destLng, 'TO_BUYER')
       setStage('TO_BUYER')
-      setStatusText('📍 Đã đến ngay Khách (<500m)')
+      setStatusText(`📍 Đã đến ngay ${leg2Name} (<500m)`)
     }
   }
 
@@ -387,9 +400,9 @@ export function DemoGpsControl({
           </View>
 
           {/* Chọn tốc độ */}
-          <View className="flex-row items-center justify-between">
+          <View className="flex-row flex-wrap items-center justify-between gap-2">
             <AppText className="text-xs text-ink-muted">Tốc độ mô phỏng:</AppText>
-            <View className="flex-row gap-1.5">
+            <View className="flex-row flex-wrap gap-1.5">
               <Pressable
                 onPress={() => setSpeedMs(1400)}
                 className={cn(

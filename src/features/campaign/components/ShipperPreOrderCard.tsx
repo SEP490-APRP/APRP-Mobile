@@ -1,4 +1,4 @@
-import { Camera, CheckCircle2, Clock, MapPin, Navigation, Phone, Warehouse, XCircle } from 'lucide-react-native'
+import { Camera, CheckCircle2, Clock, Map as MapIcon, MapPin, Navigation, Phone, Warehouse, XCircle } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
 import { AppText, Button } from '@/components/ui'
@@ -17,7 +17,14 @@ const PRIORITY: Record<PriorityLevel, { label: string; tone: 'rose' | 'amber' | 
   NORMAL: { label: 'Thường', tone: 'leaf' },
 }
 
-export const FAIL_REASONS = ['Không liên lạc được người nhận', 'Người nhận hẹn giao lại', 'Sai địa chỉ', 'Người nhận từ chối nhận hàng']
+export const FAIL_REASONS = [
+  'Không liên lạc được người nhận',
+  'Người nhận hẹn giao lại',
+  'Sai địa chỉ',
+  'Người nhận từ chối nhận hàng',
+  'Hàng hư hỏng / có vấn đề (hoàn về Hub)',
+]
+export const DAMAGED_FAIL_REASON = 'Hàng hư hỏng / có vấn đề (hoàn về Hub)'
 
 /** Phí dịch vụ shipper (khớp capnong.wallet.shipper-fee-rate) */
 const SHIPPER_FEE_RATE = 0.03
@@ -25,9 +32,18 @@ const shipperEarn = (o: PreOrderResponse) =>
   o.shipperEarnEstimate != null ? Math.round(Number(o.shipperEarnEstimate)) : Math.round(Number(o.shippingBaseFee ?? o.shippingFee ?? 0) * (1 - SHIPPER_FEE_RATE))
 
 /** Thẻ đơn chiến dịch cho tài xế (OrderCard trong ShipperCampaignOrders bản web) */
-export function ShipperPreOrderCard({ o, action, hideHub = false }: { o: PreOrderResponse; action: ReactNode; hideHub?: boolean }) {
+export function ShipperPreOrderCard({
+  o,
+  action,
+  hideHub = false,
+  onOpenMap,
+}: {
+  o: PreOrderResponse
+  action: ReactNode
+  hideHub?: boolean
+  onOpenMap?: () => void
+}) {
   const p = PRIORITY[(o.priorityLevel ?? 'NORMAL') as PriorityLevel]
-  const dir = directionsUrl(o.shippingLatitude, o.shippingLongitude, o.shippingAddress)
   return (
     <View className={cn('gap-3 rounded-panel border bg-white p-4', o.priorityLevel === 'URGENT' ? 'border-rose-200' : 'border-line')}>
       <View className="flex-row items-start justify-between gap-3">
@@ -64,7 +80,7 @@ export function ShipperPreOrderCard({ o, action, hideHub = false }: { o: PreOrde
       {!hideHub && !!o.hubName && <HubPickup o={o} />}
       {Number(o.codReservedAmount ?? 0) > 0 && (
         <AppText weight="semibold" className="text-xs text-sky-700">
-          Đang ký quỹ {formatVnd(o.codReservedAmount)} · giao xong trừ ví, thất bại thì hoàn
+          Đang ký quỹ {formatVnd(o.codReservedAmount)} · giao xong trừ ví, thất bại lỗi khách hoàn ngay (hàng hỏng giữ tới khi trả về Hub)
         </AppText>
       )}
       <View className="gap-1 rounded-2xl bg-paper px-3 py-2">
@@ -87,10 +103,23 @@ export function ShipperPreOrderCard({ o, action, hideHub = false }: { o: PreOrde
           </AppText>
         )}
       </View>
-      <View className="flex-row flex-wrap gap-2">
-        {!!o.recipientPhone && <SmallLink icon={Phone} label="Gọi" url={`tel:${o.recipientPhone}`} />}
-        {dir && <SmallLink icon={Navigation} label="Đường tới khách" url={dir} />}
-      </View>
+      {(onOpenMap || !!o.recipientPhone) && (
+        <View className="flex-row gap-2">
+          {onOpenMap && (
+            <Pressable
+              onPress={onOpenMap}
+              accessibilityRole="button"
+              className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 px-3 active:bg-leaf-100"
+            >
+              <MapIcon size={15} color={colors.leaf700} />
+              <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
+                Bản đồ
+              </AppText>
+            </Pressable>
+          )}
+          {!!o.recipientPhone && <SmallLink icon={Phone} label="Gọi" url={`tel:${o.recipientPhone}`} />}
+        </View>
+      )}
       {action}
     </View>
   )
@@ -112,12 +141,16 @@ function HubPickup({ o }: { o: PreOrderResponse }) {
       {(!!o.hubOpenHours || !!o.hubPhone) && (
         <AppText className="text-xs text-ink-subtle">{[o.hubOpenHours, o.hubPhone].filter(Boolean).join(' · ')}</AppText>
       )}
-      {!pickedUp && (
-        <View className="flex-row flex-wrap gap-2">
+      {!pickedUp && (url || !!o.hubPhone) && (
+        <View className="flex-row gap-2">
           {url && (
-            <Pressable onPress={() => void Linking.openURL(url)} className="flex-row items-center gap-1 rounded-xl bg-leaf-700 px-3 py-2 active:opacity-80">
-              <Navigation size={13} color={colors.white} />
-              <AppText weight="bold" className="text-xs text-white">
+            <Pressable
+              onPress={() => void Linking.openURL(url)}
+              accessibilityRole="button"
+              className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-leaf-700 px-3 active:opacity-85"
+            >
+              <Navigation size={15} color={colors.white} />
+              <AppText weight="bold" numberOfLines={1} className="text-sm text-white">
                 Đường tới hub
               </AppText>
             </Pressable>
@@ -131,26 +164,38 @@ function HubPickup({ o }: { o: PreOrderResponse }) {
 
 function SmallLink({ icon: Icon, label, url }: { icon: typeof Phone; label: string; url: string }) {
   return (
-    <Pressable onPress={() => void Linking.openURL(url)} className="flex-row items-center gap-1 rounded-xl border border-line px-3 py-2 active:bg-paper">
-      <Icon size={13} color={colors.ink} />
-      <AppText weight="bold" className="text-xs">
+    <Pressable
+      onPress={() => void Linking.openURL(url)}
+      accessibilityRole="button"
+      className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white px-3 active:bg-leaf-50"
+    >
+      <Icon size={15} color={colors.leaf700} />
+      <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
         {label}
       </AppText>
     </Pressable>
   )
 }
 
-/** Đang giao: chụp ảnh giao hàng rồi bấm Giao xong, hoặc báo thất bại */
+export type PreOrderFailPayload = {
+  reason: string
+  podImageUrl: string
+  damagedReturn: boolean
+}
+
+/** Đang giao: chụp ảnh giao hàng rồi bấm Giao xong, hoặc báo thất bại (bắt buộc ảnh bằng chứng) */
 export function DeliveringActions({
   o,
   onDeliver,
   onFail,
   busy,
+  distanceMeters,
 }: {
   o: PreOrderResponse
   onDeliver: (pod: string) => void
-  onFail: (reason: string) => void
+  onFail: (payload: PreOrderFailPayload) => void
   busy: boolean
+  distanceMeters?: number | null
 }) {
   const pick = usePickProductImage()
   const showToast = useUiStore((s) => s.showToast)
@@ -159,16 +204,23 @@ export function DeliveringActions({
   const [sourceOpen, setSourceOpen] = useState(false)
   const [failing, setFailing] = useState(false)
   const [reason, setReason] = useState(FAIL_REASONS[0])
+  const isDamagedReason = reason === DAMAGED_FAIL_REASON
 
   const onPick = async (source: ImageSource) => {
     setSourceOpen(false)
-    const file = await pick(source, [3, 4])
+    let file: Awaited<ReturnType<typeof pick>> = undefined
+    try {
+      file = await pick(source, [3, 4])
+    } catch (e) {
+      showToast(getErrorMessage(e, 'Không mở được camera hoặc thư viện ảnh.'))
+      return
+    }
     if (!file) return
     setUploading(true)
     try {
       setPhoto(await uploadImageUrl(file, 'pod'))
     } catch (e) {
-      showToast(getErrorMessage(e, 'Không tải được ảnh giao hàng.'))
+      showToast(getErrorMessage(e, 'Không tải được ảnh bằng chứng.'))
     } finally {
       setUploading(false)
     }
@@ -178,30 +230,126 @@ export function DeliveringActions({
     return (
       <View className="gap-2">
         {FAIL_REASONS.map((r) => (
-          <Pressable key={r} onPress={() => setReason(r)} className={cn('rounded-xl border px-3 py-2', reason === r ? 'border-sale bg-rose-50' : 'border-line')}>
-            <AppText className={cn('text-xs', reason === r ? 'text-rose-700' : 'text-ink')}>{r}</AppText>
+          <Pressable
+            key={r}
+            disabled={busy || uploading}
+            onPress={() => setReason(r)}
+            className={cn(
+              'rounded-xl border px-3 py-2',
+              reason === r ? 'border-sale bg-rose-50' : 'border-line',
+              (busy || uploading) && 'opacity-60',
+            )}
+          >
+            <AppText className={cn('text-xs', reason === r ? 'font-bold text-rose-700' : 'text-ink')}>{r}</AppText>
           </Pressable>
         ))}
+        {isDamagedReason && (
+          <View className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2">
+            <AppText weight="semibold" className="text-xs leading-snug text-amber-900">
+              Đơn hàng hỏng cần mang hoàn về Hub. Ký quỹ COD sẽ giữ nguyên cho tới khi Admin Hub xác nhận đã nhận lại hàng.
+            </AppText>
+          </View>
+        )}
+        <Pressable
+          disabled={busy || uploading}
+          onPress={() => setSourceOpen(true)}
+          accessibilityRole="button"
+          className={cn(
+            'h-11 flex-row items-center justify-center gap-1.5 rounded-xl border px-3',
+            photo ? 'border-leaf-200 bg-leaf-50 active:bg-leaf-100' : 'border-rose-300 bg-white active:bg-rose-50',
+            (busy || uploading) && 'opacity-50',
+          )}
+        >
+          {uploading ? (
+            <ActivityIndicator size="small" color={colors.sale} />
+          ) : (
+            <Camera size={15} color={photo ? colors.leaf800 : colors.sale} />
+          )}
+          <AppText weight="bold" numberOfLines={1} className={cn('text-sm', photo ? 'text-leaf-800' : 'text-rose-700')}>
+            {photo ? 'Đã chụp ảnh bằng chứng' : 'Chụp ảnh bằng chứng (bắt buộc)'}
+          </AppText>
+        </Pressable>
+        {!photo && (
+          <AppText className="text-[11px] text-amber-700">
+            {isDamagedReason
+              ? 'Chụp ảnh tình trạng hàng hỏng trước khi xác nhận để hoàn về Hub.'
+              : 'Chụp ảnh bằng chứng tại địa chỉ khách (cửa đóng, lịch sử gọi…) trước khi xác nhận thất bại.'}
+          </AppText>
+        )}
         <View className="flex-row gap-2">
-          <Button title="Xác nhận thất bại" variant="danger" loading={busy} onPress={() => onFail(reason)} />
-          <Button title="Huỷ" variant="ghost" onPress={() => setFailing(false)} />
+          <View className="flex-[1.5]">
+            <Button
+              title="Xác nhận thất bại"
+              variant="danger"
+              lines={1}
+              className="min-h-[46px] px-3"
+              textClassName="text-sm"
+              disabled={!photo || uploading}
+              loading={busy}
+              onPress={() => photo && onFail({ reason, podImageUrl: photo, damagedReturn: isDamagedReason })}
+            />
+          </View>
+          <View className="flex-1">
+            <Button
+              title="Huỷ"
+              variant="outline"
+              lines={1}
+              disabled={busy || uploading}
+              className="min-h-[46px] border-line-strong bg-white px-3 active:bg-paper"
+              textClassName="text-sm text-ink-muted"
+              onPress={() => setFailing(false)}
+            />
+          </View>
         </View>
+        <ImageSourceSheet
+          visible={sourceOpen}
+          title="Ảnh bằng chứng thất bại"
+          subtitle={isDamagedReason ? 'Chụp rõ phần hàng hư hỏng để hoàn về Hub' : 'Chụp bằng chứng tại địa chỉ giao hàng'}
+          onClose={() => setSourceOpen(false)}
+          onPick={(s) => void onPick(s)}
+        />
       </View>
     )
   }
 
   return (
     <View className="gap-2">
-      <View className="flex-row flex-wrap gap-2">
-        <Pressable onPress={() => setSourceOpen(true)} className="flex-row items-center gap-1 rounded-xl border border-line px-3 py-2">
-          {uploading ? <ActivityIndicator size="small" color={colors.leaf700} /> : <Camera size={13} color={colors.ink} />}
-          <AppText weight="bold" className="text-xs">
+      {distanceMeters != null && (
+        <AppText className="text-[11px] font-semibold text-ink-muted">
+          Hiện cách {o.recipientName || 'khách'} ~{distanceMeters}m (yêu cầu ≤ 500m để xác nhận)
+        </AppText>
+      )}
+      <View className="flex-row gap-2">
+        <Pressable
+          disabled={busy || uploading}
+          onPress={() => setSourceOpen(true)}
+          accessibilityRole="button"
+          className={cn(
+            'h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-3',
+            photo ? 'border-leaf-200 bg-leaf-50 active:bg-leaf-100' : 'border-leaf-700 bg-white active:bg-leaf-50',
+            (busy || uploading) && 'opacity-50',
+          )}
+        >
+          {uploading ? (
+            <ActivityIndicator size="small" color={colors.leaf700} />
+          ) : (
+            <Camera size={15} color={photo ? colors.leaf800 : colors.leaf700} />
+          )}
+          <AppText weight="bold" numberOfLines={1} className={cn('text-sm', photo ? 'text-leaf-800' : 'text-leaf-700')}>
             {photo ? 'Đã chụp ảnh' : 'Ảnh giao hàng'}
           </AppText>
         </Pressable>
-        <Pressable onPress={() => setFailing(true)} className="flex-row items-center gap-1 rounded-xl border border-rose-200 px-3 py-2">
-          <XCircle size={13} color={colors.sale} />
-          <AppText weight="bold" className="text-xs text-rose-700">
+        <Pressable
+          disabled={busy || uploading}
+          onPress={() => setFailing(true)}
+          accessibilityRole="button"
+          className={cn(
+            'h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3 active:bg-rose-50',
+            (busy || uploading) && 'opacity-50',
+          )}
+        >
+          <XCircle size={15} color={colors.sale} />
+          <AppText weight="bold" numberOfLines={1} className="text-sm text-rose-700">
             Thất bại
           </AppText>
         </Pressable>
@@ -210,6 +358,9 @@ export function DeliveringActions({
       <Button
         title={`Giao xong · đã thu ${formatVnd(o.remainingAmount)}`}
         icon={CheckCircle2}
+        lines={1}
+        className="min-h-[48px]"
+        textClassName="text-sm"
         disabled={!photo || uploading}
         loading={busy}
         onPress={() => photo && onDeliver(photo)}

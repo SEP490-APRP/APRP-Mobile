@@ -93,17 +93,25 @@ export default function ShipperDelivering() {
 
   const sharing = useBroadcastState((s) => s.state)
   const hubTripSharing = useBroadcastState((s) => s.hubTripState)
+  const preOrderSharing = useBroadcastState((s) => s.preOrderState)
   const showToast = useUiStore((s) => s.showToast)
   const [ask, setAsk] = useState<{ order: OrderResponse; action: DeliveryAction } | null>(null)
   const [geoPrompt, setGeoPrompt] = useState<{ orderId: number; title: string; message: string } | null>(null)
   const [campaignHistoryDetail, setCampaignHistoryDetail] = useState<CampaignHistoryTarget | null>(null)
 
-  const run = (proof?: DeliveryProof) => {
+  const run = async (proof?: DeliveryProof) => {
     if (!ask) return
     const { order, action } = ask
     const orderId = orderIdOf(order)
     const { fakeScope, fakeCoords } = useBroadcastState.getState()
-    const actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
+    let actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
+    if (!actionCoords) {
+      try {
+        actionCoords = (await gps.refresh()) ?? null
+      } catch {
+        actionCoords = null
+      }
+    }
     act.mutate(
       {
         orderId,
@@ -144,10 +152,19 @@ export default function ShipperDelivering() {
   const activeHubTrips = (hubTrips.data ?? []).filter((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED')
   const doneHubTrips = useMemo(() => (hubTrips.data ?? []).filter((t) => t.status === 'DELIVERED'), [hubTrips.data])
   const activeCampaignOrders = (campaignOrders.data ?? []).filter(
-    (o) => o.status === 'READY' || o.status === 'SHIPPING',
+    (o) =>
+      o.status === 'READY' ||
+      o.status === 'SHIPPING' ||
+      (o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt),
   )
   const doneCampaignOrders = useMemo(
-    () => (campaignOrders.data ?? []).filter((o) => o.status === 'DELIVERED' || o.status === 'FAILED'),
+    () =>
+      (campaignOrders.data ?? []).filter(
+        (o) =>
+          o.status === 'DELIVERED' ||
+          (o.status === 'FAILED' && (!o.returnToHubRequired || Boolean(o.returnedToHubAt))) ||
+          (o.status === 'CANCELLED' && Boolean(o.returnedToHubAt)),
+      ),
     [campaignOrders.data],
   )
   const historyOrders = useMemo(() => {
@@ -397,29 +414,69 @@ export default function ShipperDelivering() {
             {/* Đơn chiến dịch giao lẻ từ Hub */}
             {activeCampaignOrders.length > 0 && (
               <View className="gap-3">
-                <View className="flex-row items-center justify-between gap-2">
+                <View className="flex-row flex-wrap items-center justify-between gap-2">
                   <AppText weight="extrabold" className="text-sm text-ink">
                     Đơn chiến dịch giao tại nhà ({activeCampaignOrders.length})
                   </AppText>
-                  <Pressable
-                    onPress={() => router.push('/shipper/campaign-orders' as any)}
-                    className="rounded-lg bg-leaf-100 px-2.5 py-1"
-                  >
-                    <AppText weight="bold" className="text-xs text-leaf-800">
-                      Mở Đơn chiến dịch →
-                    </AppText>
-                  </Pressable>
+                  <View className="flex-row items-center gap-1.5">
+                    <Pressable
+                      onPress={() => router.push({ pathname: '/shipper/campaign-map' as any, params: { mode: 'orders' } })}
+                      className="flex-row items-center gap-1 rounded-lg border border-leaf-300 bg-white px-2.5 py-1 active:bg-leaf-50"
+                    >
+                      <Map size={13} color={colors.leaf700} />
+                      <AppText weight="bold" className="text-xs text-leaf-800">
+                        Bản đồ lộ trình
+                      </AppText>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => router.push('/shipper/campaign-orders' as any)}
+                      className="rounded-lg bg-leaf-100 px-2.5 py-1"
+                    >
+                      <AppText weight="bold" className="text-xs text-leaf-800">
+                        Mở Đơn chiến dịch →
+                      </AppText>
+                    </Pressable>
+                  </View>
                 </View>
+                <SharingChip state={preOrderSharing} labels={PRE_ORDER_SHARING} />
                 {activeCampaignOrders.map((o) => (
                   <ShipperPreOrderCard
                     key={`camp-order-${o.preOrderId}`}
                     o={o}
                     action={
-                      <Button
-                        title={o.status === 'READY' && !o.pickedUpAt ? 'Kiểm thùng tại hub để giao' : 'Xử lý giao hàng'}
-                        variant="outline"
-                        onPress={() => router.push('/shipper/campaign-orders' as any)}
-                      />
+                      <View className="flex-row gap-2">
+                        <View className="flex-1">
+                          <Button
+                            title="Mở bản đồ"
+                            icon={Map}
+                            lines={1}
+                            className="min-h-[44px] px-3"
+                            textClassName="text-xs"
+                            onPress={() =>
+                              router.push({
+                                pathname: '/shipper/campaign-map' as any,
+                                params: { mode: 'orders', orderId: String(o.preOrderId) },
+                              })
+                            }
+                          />
+                        </View>
+                        <View className="flex-1">
+                          <Button
+                            title={
+                              o.status === 'FAILED' && o.returnToHubRequired
+                                ? 'Hoàn về Hub'
+                                : o.status === 'READY' && !o.pickedUpAt
+                                  ? 'Kiểm thùng'
+                                  : 'Xử lý đơn'
+                            }
+                            variant="outline"
+                            lines={1}
+                            className="min-h-[44px] px-3"
+                            textClassName="text-xs"
+                            onPress={() => router.push('/shipper/campaign-orders' as any)}
+                          />
+                        </View>
+                      </View>
                     }
                   />
                 ))}
@@ -484,7 +541,7 @@ export default function ShipperDelivering() {
                             className="min-h-[48px] w-full"
                           />
                         ) : picked ? (
-                          <View className="flex-row flex-wrap gap-2">
+                          <View className="flex-row gap-2">
                             <Button
                               title="Thất bại"
                               variant="outline"
@@ -502,7 +559,7 @@ export default function ShipperDelivering() {
                             />
                           </View>
                         ) : (
-                          <View className="flex-row flex-wrap gap-2">
+                          <View className="flex-row gap-2">
                             <Button
                               title="Không lấy được"
                               variant="outline"
@@ -646,7 +703,7 @@ function CallButton({ label, phone }: { label: string; phone?: string }) {
       accessibilityRole="button"
       accessibilityLabel={phone ? `${label} ${phone}` : `${label} (chưa có số)`}
       className={cn(
-        'h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-leaf-50 active:bg-leaf-100',
+        'h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 active:bg-leaf-100',
         !phone && 'opacity-40',
       )}
     >
@@ -716,6 +773,34 @@ const HUB_TRIP_SHARING: Record<BroadcastState, { text: string; dot: string; box:
   },
   'no-permission': {
     text: 'Chưa có quyền vị trí: Admin chưa thấy xe trên bản đồ',
+    dot: 'bg-rose-500',
+    box: 'bg-rose-50',
+    tone: 'text-rose-800',
+  },
+  error: {
+    text: 'Mất kết nối chia sẻ vị trí, đang thử lại',
+    dot: 'bg-rose-500',
+    box: 'bg-rose-50',
+    tone: 'text-rose-800',
+  },
+  off: { text: 'Chưa chia sẻ vị trí', dot: 'bg-gray-400', box: 'bg-white', tone: 'text-ink-muted' },
+}
+
+const PRE_ORDER_SHARING: Record<BroadcastState, { text: string; dot: string; box: string; tone: string }> = {
+  live: {
+    text: 'Đang chia sẻ vị trí cho người mua đơn chiến dịch',
+    dot: 'bg-emerald-500',
+    box: 'bg-emerald-50',
+    tone: 'text-emerald-800',
+  },
+  connecting: {
+    text: 'Đang kết nối chia sẻ vị trí đơn chiến dịch…',
+    dot: 'bg-amber-500',
+    box: 'bg-amber-50',
+    tone: 'text-amber-800',
+  },
+  'no-permission': {
+    text: 'Chưa có quyền vị trí: người mua chưa thấy xe trên bản đồ',
     dot: 'bg-rose-500',
     box: 'bg-rose-50',
     tone: 'text-rose-800',

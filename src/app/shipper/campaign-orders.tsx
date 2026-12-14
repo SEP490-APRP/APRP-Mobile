@@ -1,11 +1,12 @@
 import { router } from 'expo-router'
-import { ChevronDown, ChevronUp, Map } from 'lucide-react-native'
+import { ChevronDown, ChevronUp, Map, Navigation, Phone } from 'lucide-react-native'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { Linking, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, ErrorState, Skeleton } from '@/components/ui'
+import { AppText, Button, ConfirmDialog, ErrorState, Skeleton } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
-import { useCurrentPosition } from '@/features/shipper'
+import { shipperErrorCode, shipperErrorMessage, useBroadcastState, useCurrentPosition } from '@/features/shipper'
+import { haversineMeters } from '@/features/tracking/utils/routeResample'
 import {
   DeliveringActions,
   groupByHub,
@@ -19,10 +20,9 @@ import {
   useShipperPreOrders,
   type CrateTicks,
 } from '@/features/campaign'
-import { formatKg, formatVnd } from '@/features/campaign/utils/campaignFormat'
+import { directionsUrl, formatKg, formatVnd } from '@/features/campaign/utils/campaignFormat'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
-import { getErrorMessage } from '@/utils/errors'
 import { cn } from '@/utils/helpers'
 
 type Tab = 'trips' | 'pick' | 'orders'
@@ -32,22 +32,62 @@ export default function ShipperCampaignOrdersScreen() {
   const { ready, mine } = useShipperPreOrders()
   const hubTrips = useHubTrips()
   const gps = useCurrentPosition()
+  const fakeScope = useBroadcastState((s) => s.fakeScope)
+  const fakeCoords = useBroadcastState((s) => s.fakeCoords)
+  const clearFakeGps = useBroadcastState((s) => s.clearFakeGps)
   const { deliver, fail } = useShipperPreOrderAction()
   const showToast = useUiStore((s) => s.showToast)
   const [refreshing, setRefreshing] = useState(false)
   const [picked, setPicked] = useState<Tab | null>(null)
   const [ticks, setTicks] = useState<CrateTicks>({})
   const [showDeclined, setShowDeclined] = useState(false)
+  const [geoPrompt, setGeoPrompt] = useState<{ title: string; message: string; orderId?: number } | null>(null)
 
-  const onError = (e: unknown) => showToast(getErrorMessage(e, 'Thao tác thất bại.'))
+  const actionCoords = fakeScope?.kind === 'campaign-orders' && fakeCoords ? fakeCoords : gps.position
+
+  const openOrdersMap = (orderId?: number) =>
+    router.push({
+      pathname: '/shipper/campaign-map' as any,
+      params: orderId ? { mode: 'orders', orderId: String(orderId) } : { mode: 'orders' },
+    })
+
+  const handleActionError = (e: unknown, orderId?: number) => {
+    const code = shipperErrorCode(e)
+    const msg = shipperErrorMessage(e, 'Thao tác thất bại.')
+    if (code === 7011) {
+      setGeoPrompt({ title: 'Ngoài bán kính cho phép (>500m)', message: msg, orderId })
+    } else if (code === 7012) {
+      setGeoPrompt({
+        title: 'Không xác định được vị trí GPS',
+        message: 'Hãy bật GPS trên điện thoại hoặc mở Bản đồ lộ trình dùng Demo Fake GPS để đối soát.',
+        orderId,
+      })
+    } else {
+      showToast(msg)
+    }
+  }
   const all = mine.data ?? []
   // READY chưa lấy khỏi hub; SHIPPING (hoặc đơn cũ READY đã lấy) là đang giao
   const waiting = all.filter((o) => o.status === 'READY' && !o.pickedUpAt)
   const carrying = all.filter((o) => o.status === 'SHIPPING' || (o.status === 'READY' && o.pickedUpAt))
+  // Đơn giao thất bại do hàng hỏng/có vấn đề, shipper phải mang hoàn về Hub mới nhả ký quỹ COD
+  const pendingReturn = all.filter((o) => o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt)
   // Đang giao xếp theo đường ngắn, xuất phát từ hub của đơn đầu tiên
   const first = carrying[0]
-  const delivering = routeOrder(first?.hubLatitude != null ? [Number(first.hubLatitude), Number(first.hubLongitude)] : null, carrying)
-  const done = all.filter((o) => o.status === 'DELIVERED' || o.status === 'FAILED').slice(0, 10)
+  const delivering = routeOrder(
+    first?.hubLatitude != null && first?.hubLongitude != null
+      ? [Number(first.hubLatitude), Number(first.hubLongitude)]
+      : null,
+    carrying,
+  )
+  const done = all
+    .filter(
+      (o) =>
+        o.status === 'DELIVERED' ||
+        (o.status === 'FAILED' && (!o.returnToHubRequired || Boolean(o.returnedToHubAt))) ||
+        (o.status === 'CANCELLED' && Boolean(o.returnedToHubAt)),
+    )
+    .slice(0, 10)
   const tripsMine = (hubTrips.mine.data ?? []).filter((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED')
   const tripsDone = (hubTrips.mine.data ?? []).filter((t) => t.status === 'DELIVERED').slice(0, 5)
   const tripsOpen = (hubTrips.open.data ?? []).filter((t) => !t.declined)
@@ -56,10 +96,15 @@ export default function ShipperCampaignOrdersScreen() {
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'trips', label: 'Chuyến xe', count: tripsMine.length + tripsOpen.length },
     { id: 'pick', label: 'Nhận đơn', count: ready.data?.length ?? 0 },
-    { id: 'orders', label: 'Đơn của tôi', count: waiting.length + delivering.length },
+    { id: 'orders', label: 'Đơn của tôi', count: waiting.length + delivering.length + pendingReturn.length },
   ]
   // Lần đầu có dữ liệu: mở tab đang có việc của mình trước, sau đó giữ nguyên để không tự nhảy tab
-  const auto: Tab = waiting.length + delivering.length > 0 ? 'orders' : tripsMine.length + tripsOpen.length > 0 ? 'trips' : 'pick'
+  const auto: Tab =
+    waiting.length + delivering.length + pendingReturn.length > 0
+      ? 'orders'
+      : tripsMine.length + tripsOpen.length > 0
+        ? 'trips'
+        : 'pick'
   useEffect(() => {
     if (!picked && !mine.isPending && !hubTrips.mine.isPending && !hubTrips.open.isPending) {
       setPicked(auto)
@@ -90,9 +135,9 @@ export default function ShipperCampaignOrdersScreen() {
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               onPress={() => setPicked(t.id)}
-              className={cn('min-h-[40px] flex-1 flex-row items-center justify-center gap-1.5 rounded-lg', on && 'bg-white')}
+              className={cn('min-h-[40px] flex-1 flex-row items-center justify-center gap-1 rounded-lg px-1', on && 'bg-white')}
             >
-              <AppText weight="bold" className={cn('text-xs', on ? 'text-leaf-800' : 'text-ink-muted')}>
+              <AppText weight="bold" numberOfLines={1} className={cn('shrink text-xs', on ? 'text-leaf-800' : 'text-ink-muted')}>
                 {t.label}
               </AppText>
               {t.count > 0 && (
@@ -171,7 +216,7 @@ export default function ShipperCampaignOrdersScreen() {
           ) : (ready.data?.length ?? 0) === 0 ? (
             <Empty text="Chưa có đơn nào. Đơn chỉ hiện sau khi hub xác nhận đã nhận hàng." />
           ) : (
-            <HubRunPicker orders={ready.data ?? []} />
+            <HubRunPicker orders={ready.data ?? []} onAccepted={() => setPicked('orders')} />
           ))}
 
         {tab === 'orders' &&
@@ -181,10 +226,30 @@ export default function ShipperCampaignOrdersScreen() {
             <ErrorState onRetry={() => void mine.refetch()} />
           ) : (
             <>
-              {waiting.length + delivering.length === 0 && <Empty text="Bạn chưa giữ đơn nào. Qua tab Nhận đơn để chọn." />}
+              {waiting.length + delivering.length + pendingReturn.length === 0 && (
+                <Empty text="Bạn chưa giữ đơn nào. Qua tab Nhận đơn để chọn." />
+              )}
+              {fakeScope?.kind === 'campaign-orders' && fakeCoords != null && (
+                <View className="flex-row items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2">
+                  <AppText weight="bold" className="flex-1 text-xs text-amber-900">
+                    ⚡ Đang dùng GPS giả lập trên bản đồ tuyến
+                  </AppText>
+                  <Pressable
+                    onPress={() => {
+                      clearFakeGps()
+                      showToast('Đã tắt GPS giả lập, quay lại dùng GPS thật.')
+                    }}
+                    className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 active:bg-amber-100"
+                  >
+                    <AppText weight="bold" className="text-[11px] text-amber-900">
+                      Tắt GPS giả
+                    </AppText>
+                  </Pressable>
+                </View>
+              )}
               {waiting.length + delivering.length > 0 && (
                 <Button
-                  title={`Xem bản đồ lộ trình (${groupByHub(waiting).length + delivering.length} điểm)`}
+                  title={`Xem bản đồ lộ trình (${waiting.length + delivering.length} đơn)`}
                   variant="outline"
                   icon={Map}
                   onPress={() => router.push({ pathname: '/shipper/campaign-map' as any, params: { mode: 'orders' } })}
@@ -192,46 +257,209 @@ export default function ShipperCampaignOrdersScreen() {
               )}
               {waiting.length > 0 && (
                 <Group title="Cần lấy ở hub">
-                  {groupByHub(waiting).map((hub) => (
-                    <HubPickupGroup key={hub.hubId} hub={hub} ticks={ticks} onTick={(id, crates) => setTicks((x) => ({ ...x, [id]: crates }))} />
-                  ))}
+                  {groupByHub(waiting).map((hub) => {
+                    const hubDist =
+                      actionCoords && hub.point
+                        ? Math.round(
+                            haversineMeters(
+                              { lat: actionCoords.latitude, lng: actionCoords.longitude },
+                              { lat: hub.point[0], lng: hub.point[1] },
+                            ),
+                          )
+                        : null
+                    return (
+                      <HubPickupGroup
+                        key={hub.hubId}
+                        hub={hub}
+                        ticks={ticks}
+                        actionCoords={actionCoords}
+                        distanceMeters={hubDist}
+                        onOpenMap={() => openOrdersMap()}
+                        onGeofenceError={(e) => handleActionError(e)}
+                        onTick={(id, crates) => setTicks((x) => ({ ...x, [id]: crates }))}
+                      />
+                    )
+                  })}
                 </Group>
               )}
               {delivering.length > 0 && (
                 <Group title="Đang giao · theo thứ tự nên đi">
-                  {delivering.map((o) => (
-                    <ShipperPreOrderCard
-                      key={o.preOrderId}
-                      o={o}
-                      action={
-                        <DeliveringActions
-                          o={o}
-                          busy={(deliver.isPending && deliver.variables?.id === o.preOrderId) || (fail.isPending && fail.variables?.id === o.preOrderId)}
-                          onDeliver={(pod) => deliver.mutate({ id: o.preOrderId, pod }, { onError, onSuccess: () => showToast('Đã giao xong đơn.') })}
-                          onFail={(reason) => fail.mutate({ id: o.preOrderId, reason }, { onError, onSuccess: () => showToast('Đã báo giao thất bại.') })}
+                  {delivering.map((o) => {
+                    const buyerDist =
+                      actionCoords && o.shippingLatitude != null && o.shippingLongitude != null
+                        ? Math.round(
+                            haversineMeters(
+                              { lat: actionCoords.latitude, lng: actionCoords.longitude },
+                              { lat: Number(o.shippingLatitude), lng: Number(o.shippingLongitude) },
+                            ),
+                          )
+                        : null
+                    return (
+                      <ShipperPreOrderCard
+                        key={o.preOrderId}
+                        o={o}
+                        onOpenMap={() => openOrdersMap(o.preOrderId)}
+                        action={
+                          <DeliveringActions
+                            o={o}
+                            distanceMeters={buyerDist}
+                            busy={(deliver.isPending && deliver.variables?.id === o.preOrderId) || (fail.isPending && fail.variables?.id === o.preOrderId)}
+                          onDeliver={(pod) =>
+                            deliver.mutate(
+                              {
+                                id: o.preOrderId,
+                                pod,
+                                latitude: actionCoords?.latitude,
+                                longitude: actionCoords?.longitude,
+                              },
+                              {
+                                onError: (e) => handleActionError(e, o.preOrderId),
+                                onSuccess: () => {
+                                  const remainingAfter = waiting.length + delivering.filter((d) => d.preOrderId !== o.preOrderId).length
+                                  if (remainingAfter === 0 && fakeScope?.kind === 'campaign-orders') clearFakeGps()
+                                  showToast('Đã giao xong đơn.')
+                                },
+                              },
+                            )
+                          }
+                          onFail={({ reason, podImageUrl, damagedReturn }) =>
+                            fail.mutate(
+                              {
+                                id: o.preOrderId,
+                                reason,
+                                podImageUrl,
+                                damagedReturn,
+                                latitude: actionCoords?.latitude,
+                                longitude: actionCoords?.longitude,
+                              },
+                              {
+                                onError: (e) => handleActionError(e, o.preOrderId),
+                                onSuccess: () => {
+                                  const remainingAfter = waiting.length + delivering.filter((d) => d.preOrderId !== o.preOrderId).length
+                                  if (remainingAfter === 0 && fakeScope?.kind === 'campaign-orders') clearFakeGps()
+                                  showToast(
+                                    damagedReturn
+                                      ? 'Đã báo hàng hỏng. Mang hàng hoàn về Hub để giải phóng ký quỹ COD.'
+                                      : 'Đã báo giao thất bại.',
+                                  )
+                                },
+                              },
+                            )
+                          }
                         />
                       }
                     />
-                  ))}
+                    )
+                  })}
+                </Group>
+              )}
+              {pendingReturn.length > 0 && (
+                <Group title="Cần hoàn hàng hỏng về Hub">
+                  {pendingReturn.map((o) => {
+                    const returnDestName = o.hubName || o.collectionSiteName || 'Hub / điểm tập kết'
+                    const returnDestAddress = o.hubAddress || o.collectionSiteAddress || ''
+                    const dirUrl = directionsUrl(o.hubLatitude, o.hubLongitude, returnDestAddress)
+                    return (
+                      <View key={o.preOrderId} className="gap-2.5 rounded-panel border border-rose-200 bg-rose-50/70 p-4">
+                        <View className="flex-row items-start justify-between gap-2">
+                          <View className="min-w-0 flex-1 gap-0.5">
+                            <AppText weight="extrabold" className="text-sm text-rose-900">
+                              {o.code} · {o.recipientName}
+                            </AppText>
+                            {!!o.failReason && (
+                              <AppText className="text-xs text-rose-800">Lý do: {o.failReason}</AppText>
+                            )}
+                          </View>
+                          <View className="rounded-full bg-rose-600 px-2.5 py-0.5">
+                            <AppText weight="bold" className="text-[11px] text-white">
+                              Chờ hoàn Hub
+                            </AppText>
+                          </View>
+                        </View>
+                        <View className="gap-1 rounded-xl border border-rose-200/80 bg-white px-3 py-2">
+                          <AppText weight="bold" className="text-xs text-ink">
+                            Mang trả về: {returnDestName}
+                          </AppText>
+                          {!!returnDestAddress && (
+                            <AppText className="text-xs text-ink-muted">{returnDestAddress}</AppText>
+                          )}
+                          {Number(o.codReservedAmount ?? 0) > 0 && (
+                            <AppText weight="semibold" className="text-xs text-amber-800">
+                              Đang giữ ký quỹ COD {formatVnd(o.codReservedAmount)} cho tới khi Hub xác nhận nhận lại hàng.
+                            </AppText>
+                          )}
+                        </View>
+                        {(!!o.hubPhone || !!dirUrl) && (
+                          <View className="flex-row gap-2">
+                            {!!o.hubPhone && (
+                              <Pressable
+                                onPress={() => void Linking.openURL(`tel:${o.hubPhone}`)}
+                                accessibilityRole="button"
+                                className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white px-3 active:bg-leaf-50"
+                              >
+                                <Phone size={15} color={colors.leaf700} />
+                                <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
+                                  Gọi Hub
+                                </AppText>
+                              </Pressable>
+                            )}
+                            {!!dirUrl && (
+                              <Pressable
+                                onPress={() => void Linking.openURL(dirUrl)}
+                                accessibilityRole="button"
+                                className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-leaf-700 px-3 active:opacity-85"
+                              >
+                                <Navigation size={15} color={colors.white} />
+                                <AppText weight="bold" numberOfLines={1} className="text-sm text-white">
+                                  Đường về Hub
+                                </AppText>
+                              </Pressable>
+                            )}
+                          </View>
+                        )}
+                      </View>
+                    )
+                  })}
                 </Group>
               )}
               {done.length > 0 && (
                 <Group title="Đã xử lý gần đây">
                   <History
-                    rows={done.map((o) => ({
-                      key: o.preOrderId,
-                      title: `${o.code} · ${o.recipientName}`,
-                      note: `${o.status === 'DELIVERED' ? `Đã giao · thu ${formatVnd(o.remainingAmount)}` : `Thất bại${o.failReason ? `: ${o.failReason}` : ''}`}${
-                        Number(o.shipperIncomeAmount ?? 0) > 0 ? ` · cước +${formatVnd(o.shipperIncomeAmount)}` : ''
-                      }`,
-                      bad: o.status !== 'DELIVERED',
-                    }))}
+                    rows={done.map((o) => {
+                      const returnedHub = o.status === 'CANCELLED' && Boolean(o.returnedToHubAt)
+                      return {
+                        key: o.preOrderId,
+                        title: `${o.code} · ${o.recipientName}`,
+                        note: `${
+                          o.status === 'DELIVERED'
+                            ? `Đã giao · thu ${formatVnd(o.remainingAmount)}`
+                            : returnedHub
+                              ? `Đã hoàn về Hub${o.failReason ? `: ${o.failReason}` : ''}`
+                              : `Thất bại${o.failReason ? `: ${o.failReason}` : ''}`
+                        }${Number(o.shipperIncomeAmount ?? 0) > 0 ? ` · cước +${formatVnd(o.shipperIncomeAmount)}` : ''}`,
+                        bad: o.status !== 'DELIVERED' && !returnedHub,
+                      }
+                    })}
                   />
                 </Group>
               )}
             </>
           ))}
       </ScrollView>
+
+      <ConfirmDialog
+        visible={geoPrompt != null}
+        title={geoPrompt?.title ?? ''}
+        message={geoPrompt?.message}
+        confirmLabel="Mở bản đồ lộ trình"
+        cancelLabel="Đã hiểu"
+        onConfirm={() => {
+          const targetId = geoPrompt?.orderId
+          setGeoPrompt(null)
+          openOrdersMap(targetId)
+        }}
+        onCancel={() => setGeoPrompt(null)}
+      />
     </SafeAreaView>
   )
 }

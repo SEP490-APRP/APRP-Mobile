@@ -14,17 +14,19 @@ import {
   Phone,
   Undo2,
   Warehouse,
+  XCircle,
 } from 'lucide-react-native'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, Pressable, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components/ui'
+import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
 import {
   CrateSheet,
   DeliveringActions,
   directionsUrl,
   fmtDate,
   fmtDateTime,
+  formatCrateBreakdown,
   formatKg,
   formatVnd,
   groupByHub,
@@ -74,8 +76,8 @@ import { cn } from '@/utils/helpers'
 type StopMeta =
   | { kind: 'SITE'; trip: HubTrip }
   | { kind: 'TRIP_HUB'; trip: HubTrip; stop: HubTripStop; index: number }
-  | { kind: 'ORDER_HUB'; hub: HubGroup }
-  | { kind: 'BUYER'; order: PreOrderResponse }
+  | { kind: 'ORDER_HUB'; hub: HubGroup; waitingCount: number }
+  | { kind: 'BUYER'; order: PreOrderResponse; isWaitingPickup: boolean }
 
 const isCoord = (lat: unknown, lng: unknown) =>
   lat != null && lng != null && lat !== '' && lng !== '' && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))
@@ -95,9 +97,10 @@ interface RichStop {
  * Tích hợp Fake GPS đa chặng, bấm nhanh tới điểm và thao tác thật ngay dưới Bottom Sheet.
  */
 export default function ShipperCampaignMapScreen() {
-  const params = useLocalSearchParams<{ mode?: string; tripId?: string }>()
+  const params = useLocalSearchParams<{ mode?: string; tripId?: string; orderId?: string }>()
   const mode: 'trip' | 'orders' = params.mode === 'trip' || params.tripId ? 'trip' : 'orders'
   const tripId = Number(params.tripId ?? 0)
+  const focusOrderId = Number(params.orderId ?? 0)
 
   const hubTrips = useHubTrips()
   const activeOrders = useActiveOrders()
@@ -129,8 +132,15 @@ export default function ShipperCampaignMapScreen() {
   const [shortageOpen, setShortageOpen] = useState(false)
   const [releaseConfirmOpen, setReleaseConfirmOpen] = useState(false)
   const [completedInfo, setCompletedInfo] = useState<{ tripNo: number; stopCount: number } | null>(null)
+  const [ordersCompletedInfo, setOrdersCompletedInfo] = useState<{ delivered: number; failed: number; total: number } | null>(null)
   const [geoPrompt, setGeoPrompt] = useState<{ title: string; message: string } | null>(null)
   const [pendingTripAct, setPendingTripAct] = useState<'accept' | 'decline' | 'release' | null>(null)
+  const [sessionOrderIds, setSessionOrderIds] = useState<number[]>([])
+  const initialFocusAppliedRef = useRef(false)
+  const ordersCompletedShownRef = useRef(false)
+  const wasOrdersFinishedRef = useRef(false)
+  const prevStopDoneRef = useRef<Record<string, boolean>>({})
+  const richStopsRef = useRef<RichStop[]>([])
 
   const isFakeActiveForCurrent =
     fakeCoords != null &&
@@ -150,12 +160,93 @@ export default function ShipperCampaignMapScreen() {
     return [...(hubTrips.mine.data ?? []), ...(hubTrips.open.data ?? [])].find((t) => t.tripId === tripId)
   }, [mode, hubTrips.mine.data, hubTrips.open.data, tripId])
 
+  const allPreOrders = mine.data ?? []
+  const activePreOrders = useMemo(
+    () => (mode === 'orders' ? allPreOrders.filter((o) => o.status === 'READY' || o.status === 'SHIPPING') : []),
+    [mode, allPreOrders],
+  )
+
+  // Ghi nhận các đơn thuộc đợt giao hiện tại; nếu đợt cũ vừa hoàn tất mà phát sinh đơn mới thì làm mới phiên sạch
+  useEffect(() => {
+    if (mode !== 'orders' || activePreOrders.length === 0) return
+    ordersCompletedShownRef.current = false
+    const activeIds = activePreOrders.map((o) => o.preOrderId)
+    if (wasOrdersFinishedRef.current) {
+      wasOrdersFinishedRef.current = false
+      setSessionOrderIds(activeIds)
+      return
+    }
+    setSessionOrderIds((prev) => {
+      const next = new Set(prev)
+      let changed = false
+      for (const id of activeIds) {
+        if (!next.has(id)) {
+          next.add(id)
+          changed = true
+        }
+      }
+      return changed ? Array.from(next) : prev
+    })
+  }, [mode, activePreOrders])
+
+  const batchOrders = useMemo(() => {
+    if (mode !== 'orders') return [] as PreOrderResponse[]
+    const idSet = new Set(sessionOrderIds)
+    const relevant = allPreOrders.filter((o) => o.status === 'READY' || o.status === 'SHIPPING' || idSet.has(o.preOrderId))
+    return relevant
+  }, [mode, allPreOrders, sessionOrderIds])
+
+  const waitingPreOrders = useMemo(
+    () => batchOrders.filter((o) => o.status === 'READY' && !o.pickedUpAt),
+    [batchOrders],
+  )
+  const carryingPreOrders = useMemo(
+    () => batchOrders.filter((o) => o.status === 'SHIPPING' || (o.status === 'READY' && Boolean(o.pickedUpAt))),
+    [batchOrders],
+  )
+  const donePreOrders = useMemo(
+    () => batchOrders.filter((o) => o.status === 'DELIVERED' || o.status === 'FAILED'),
+    [batchOrders],
+  )
+  const ordersFinished =
+    mode === 'orders' &&
+    batchOrders.length > 0 &&
+    waitingPreOrders.length === 0 &&
+    carryingPreOrders.length === 0
+
   useEffect(() => {
     if (trip && (trip.status === 'DELIVERED' || trip.status === 'CANCELLED') && fakeScope?.kind === 'trip' && fakeScope.id === trip.tripId) {
       clearFakeGps()
       setDemoPos(null)
     }
   }, [trip?.status, trip?.tripId, fakeScope, clearFakeGps])
+
+  const preOrderTargets = useMemo(
+    () =>
+      activePreOrders.map((o) => ({
+        id: o.preOrderId,
+        pickedUp: o.status === 'SHIPPING' || Boolean(o.pickedUpAt),
+      })),
+    [activePreOrders],
+  )
+
+  useEffect(() => {
+    if (ordersFinished) {
+      wasOrdersFinishedRef.current = true
+      if (fakeScope?.kind === 'campaign-orders') {
+        clearFakeGps()
+      }
+      setDemoPos(null)
+      setDemoRoute(null)
+      if (!ordersCompletedShownRef.current) {
+        ordersCompletedShownRef.current = true
+        setRecenter((n) => n + 1)
+        const delivered = donePreOrders.filter((o) => o.status === 'DELIVERED').length
+        const failed = donePreOrders.filter((o) => o.status === 'FAILED').length
+        setOrdersCompletedInfo({ delivered, failed, total: batchOrders.length })
+      }
+    }
+  }, [ordersFinished, fakeScope, clearFakeGps, donePreOrders, batchOrders.length])
 
   const tripBusyReason = useMemo(() => {
     if (!trip) return null
@@ -181,6 +272,19 @@ export default function ShipperCampaignMapScreen() {
   }, [trip, activeOrders.data, myReturns.data, mine.data, hubTrips.mine.data])
 
   const missingStopLabels = useMemo(() => {
+    if (mode === 'orders') {
+      const missing: string[] = []
+      const hubSource = batchOrders[0]
+      if (hubSource && hubSource.hubId != null && !isCoord(hubSource.hubLatitude, hubSource.hubLongitude)) {
+        missing.push(hubSource.hubName || 'Hub lấy hàng')
+      }
+      batchOrders.forEach((o) => {
+        if (!isCoord(o.shippingLatitude, o.shippingLongitude)) {
+          missing.push(o.recipientName || o.code)
+        }
+      })
+      return missing
+    }
     if (!trip) return [] as string[]
     const missing: string[] = []
     if (!isCoord(trip.collectionSiteLatitude, trip.collectionSiteLongitude)) {
@@ -192,7 +296,7 @@ export default function ShipperCampaignMapScreen() {
       }
     })
     return missing
-  }, [trip])
+  }, [mode, trip, batchOrders])
 
   const richStops: RichStop[] = useMemo(() => {
     if (mode === 'trip') {
@@ -238,76 +342,159 @@ export default function ShipperCampaignMapScreen() {
       return list
     }
 
-    const all = mine.data ?? []
-    const waiting = all.filter((o) => o.status === 'READY' && !o.pickedUpAt)
-    const carrying = all.filter((o) => o.status === 'SHIPPING' || (o.status === 'READY' && o.pickedUpAt))
-    const first = carrying[0]
-    const delivering = routeOrder(
-      first?.hubLatitude != null ? [Number(first.hubLatitude), Number(first.hubLongitude)] : null,
-      carrying,
-    )
+    if (batchOrders.length === 0) return []
+    const firstHubSource = waitingPreOrders[0] ?? carryingPreOrders[0] ?? donePreOrders[0]
+    const hubPoint: [number, number] | null =
+      firstHubSource && isCoord(firstHubSource.hubLatitude, firstHubSource.hubLongitude)
+        ? [Number(firstHubSource.hubLatitude), Number(firstHubSource.hubLongitude)]
+        : null
+    const sortedOrders = routeOrder(hubPoint, batchOrders)
+    const hubGroups = groupByHub(batchOrders)
 
     const list: RichStop[] = []
-    let seq = 1
-    groupByHub(waiting).forEach((hub) => {
-      const info = hub.orders[0]
-      if (!info || !isCoord(info.hubLatitude, info.hubLongitude)) return
+    hubGroups.forEach((grp) => {
+      const sample = grp.orders[0]
+      if (!sample || !isCoord(sample.hubLatitude, sample.hubLongitude)) return
+      const waitingForHub = grp.orders.filter((o) => o.status === 'READY' && !o.pickedUpAt)
+      const hubTitle = sample.hubName
+        ? /^hub /i.test(sample.hubName)
+          ? sample.hubName
+          : `Hub ${sample.hubName}`
+        : grp.name
       list.push({
         point: {
-          id: `pick-hub-${hub.hubId}`,
+          id: `pick-hub-${grp.hubId}`,
           kind: 'HUB',
-          seq: seq++,
-          label: info.hubName || hub.name,
-          lat: Number(info.hubLatitude),
-          lng: Number(info.hubLongitude),
-          done: false,
+          seq: 0,
+          label: hubTitle,
+          lat: Number(sample.hubLatitude),
+          lng: Number(sample.hubLongitude),
+          done: waitingForHub.length === 0,
           active: false,
         },
-        subtitle: `${hub.orders.length} đơn cần lấy tại hub${hub.address ? ` · ${hub.address}` : ''}`,
-        phone: info.hubPhone,
-        navUrl: directionsUrl(info.hubLatitude, info.hubLongitude, info.hubAddress),
-        meta: { kind: 'ORDER_HUB', hub },
+        subtitle:
+          waitingForHub.length > 0
+            ? `${waitingForHub.length} đơn cần lấy tại hub${grp.address ? ` · ${grp.address}` : ''}`
+            : `Đã lấy đủ ${grp.orders.length} đơn tại hub${grp.address ? ` · ${grp.address}` : ''}`,
+        phone: sample.hubPhone,
+        navUrl: directionsUrl(sample.hubLatitude, sample.hubLongitude, sample.hubAddress),
+        meta: {
+          kind: 'ORDER_HUB',
+          hub: { ...grp, orders: waitingForHub },
+          waitingCount: waitingForHub.length,
+        },
       })
     })
 
-    delivering.forEach((o) => {
+    let buyerSeq = 1
+    sortedOrders.forEach((o) => {
       if (!isCoord(o.shippingLatitude, o.shippingLongitude)) return
+      const isWaiting = o.status === 'READY' && !o.pickedUpAt
+      const isDone = o.status === 'DELIVERED' || o.status === 'FAILED'
       list.push({
         point: {
           id: `buyer-${o.preOrderId}`,
           kind: 'BUYER',
-          seq: seq++,
+          seq: buyerSeq++,
           label: o.recipientName || o.code,
           lat: Number(o.shippingLatitude),
           lng: Number(o.shippingLongitude),
-          done: false,
+          done: isDone,
           active: false,
         },
-        subtitle: `${o.code} · ${o.shippingAddress}`,
+        subtitle: `${o.code} · ${o.shippingAddress}${o.status === 'DELIVERED' ? ' · ✓ Đã giao' : o.status === 'FAILED' ? ' · ✕ Thất bại' : isWaiting ? ' · Chờ lấy tại Hub' : ''}`,
         phone: o.recipientPhone,
         navUrl: directionsUrl(o.shippingLatitude, o.shippingLongitude, o.shippingAddress),
-        meta: { kind: 'BUYER', order: o },
+        meta: { kind: 'BUYER', order: o, isWaitingPickup: isWaiting },
       })
     })
 
     return list
-  }, [mode, trip, mine.data])
+  }, [mode, trip, batchOrders, waitingPreOrders, carryingPreOrders, donePreOrders])
 
-  // Tự động chọn điểm đầu tiên chưa hoàn thành khi danh sách thay đổi; nếu đã hoàn tất hết thì giữ ở điểm cuối
+  richStopsRef.current = richStops
+
+  const isStopLockedAt = (idx: number) => {
+    const target = richStops[idx]
+    if (!target || target.meta.kind !== 'TRIP_HUB') return false
+    const tr = target.meta.trip
+    if (tr.status !== 'IN_TRANSIT') return true
+    return tr.stops.slice(0, target.meta.index).some((prev) => !prev.arrivedAt || !prev.confirmed)
+  }
+
+  const findNextActionableStop = (stopsList: RichStop[], fromIdx: number, preferBuyers: boolean): number => {
+    if (stopsList.length === 0) return -1
+    if (mode === 'orders' && preferBuyers) {
+      const actionableBuyer = (s: RichStop) =>
+        s.meta.kind === 'BUYER' && !s.point.done && !s.meta.isWaitingPickup
+      const after = stopsList.findIndex((s, i) => i > fromIdx && actionableBuyer(s))
+      if (after >= 0) return after
+      const anyBuyer = stopsList.findIndex((s, i) => i !== fromIdx && actionableBuyer(s))
+      if (anyBuyer >= 0) return anyBuyer
+      const hubPending = stopsList.findIndex((s, i) => i !== fromIdx && s.meta.kind === 'ORDER_HUB' && !s.point.done)
+      if (hubPending >= 0) return hubPending
+      return stopsList.findIndex((s, i) => i !== fromIdx && !s.point.done)
+    }
+    const after = stopsList.findIndex((s, i) => i > fromIdx && !s.point.done && !isStopLockedAt(i))
+    if (after >= 0) return after
+    return stopsList.findIndex((s, i) => i !== fromIdx && !s.point.done && !isStopLockedAt(i))
+  }
+
+  useEffect(() => {
+    initialFocusAppliedRef.current = false
+  }, [mode, tripId, focusOrderId])
+
+  // Tự động chọn điểm theo orderId khi mới mở, hoặc chỉ nhảy điểm kế tiếp khi điểm đang chọn vừa chuyển sang hoàn tất
   useEffect(() => {
     if (richStops.length === 0) return
-    const nextIdx = richStops.findIndex((s) => !s.point.done)
+    const nextDoneMap: Record<string, boolean> = {}
+    for (const s of richStops) nextDoneMap[s.point.id] = s.point.done
+
+    if (!initialFocusAppliedRef.current) {
+      initialFocusAppliedRef.current = true
+      prevStopDoneRef.current = nextDoneMap
+      if (mode === 'orders' && focusOrderId > 0) {
+        const idx = richStops.findIndex((s) => s.meta.kind === 'BUYER' && s.meta.order.preOrderId === focusOrderId)
+        if (idx >= 0) {
+          const stop = richStops[idx]
+          if (stop.meta.kind === 'BUYER' && stop.meta.isWaitingPickup) {
+            const hubIdx = richStops.findIndex((s) => s.meta.kind === 'ORDER_HUB' && !s.point.done)
+            setActiveIndex(hubIdx >= 0 ? hubIdx : idx)
+          } else {
+            setActiveIndex(idx)
+          }
+          return
+        }
+      }
+      const nextIdx = richStops.findIndex((s) => !s.point.done)
+      setActiveIndex(nextIdx >= 0 ? nextIdx : richStops.length - 1)
+      return
+    }
+
+    const prevMap = prevStopDoneRef.current
+    prevStopDoneRef.current = nextDoneMap
     setActiveIndex((prev) => {
-      if (prev < richStops.length && !richStops[prev]?.point.done) return prev
-      return nextIdx >= 0 ? nextIdx : richStops.length - 1
+      if (prev >= richStops.length) {
+        const fallback = findNextActionableStop(richStops, -1, true)
+        return fallback >= 0 ? fallback : richStops.length - 1
+      }
+      const cur = richStops[prev]
+      const justCompleted = cur != null && prevMap[cur.point.id] === false && cur.point.done === true
+      if (justCompleted) {
+        const preferBuyers = cur.meta.kind === 'BUYER' || cur.meta.kind === 'ORDER_HUB'
+        const jumpIdx = findNextActionableStop(richStops, prev, preferBuyers)
+        if (jumpIdx >= 0) return jumpIdx
+      }
+      return prev
     })
-  }, [richStops])
+  }, [richStops, mode, focusOrderId])
 
   const safeIndex = richStops.length > 0 ? Math.min(activeIndex, richStops.length - 1) : 0
   const currentStop = richStops[safeIndex] ?? null
   const tripFinished = mode === 'trip' && (trip?.status === 'DELIVERED' || trip?.status === 'CANCELLED')
+  const routeFinished = tripFinished || ordersFinished
 
-  const vehiclePos: LatLng | null = tripFinished
+  const vehiclePos: LatLng | null = routeFinished
     ? null
     : demoPos ??
       (isFakeActiveForCurrent && fakeCoords ? { lat: fakeCoords.latitude, lng: fakeCoords.longitude } : null) ??
@@ -317,9 +504,9 @@ export default function ShipperCampaignMapScreen() {
     () =>
       richStops.map((s, idx) => ({
         ...s.point,
-        active: !tripFinished && idx === safeIndex,
+        active: !routeFinished && idx === safeIndex,
       })),
-    [richStops, safeIndex, tripFinished],
+    [richStops, safeIndex, routeFinished],
   )
 
   const mapState = useMemo(
@@ -327,22 +514,14 @@ export default function ShipperCampaignMapScreen() {
       stops: mapPoints,
       shipper: vehiclePos,
       heading: demoHeading,
-      activeIndex: tripFinished ? Math.max(0, mapPoints.length - 1) : safeIndex,
+      activeIndex: routeFinished ? Math.max(0, mapPoints.length - 1) : safeIndex,
       mode,
-      demoRoute: tripFinished ? null : demoRoute,
-      follow: follow && !!vehiclePos && !tripFinished,
+      demoRoute: routeFinished ? null : demoRoute,
+      follow: follow && !!vehiclePos && !routeFinished,
       recenter,
     }),
-    [mapPoints, vehiclePos, demoHeading, safeIndex, mode, demoRoute, follow, recenter, tripFinished],
+    [mapPoints, vehiclePos, demoHeading, safeIndex, mode, demoRoute, follow, recenter, routeFinished],
   )
-
-  const isStopLockedAt = (idx: number) => {
-    const target = richStops[idx]
-    if (!target || target.meta.kind !== 'TRIP_HUB') return false
-    const tr = target.meta.trip
-    if (tr.status !== 'IN_TRANSIT') return true
-    return tr.stops.slice(0, target.meta.index).some((prev) => !prev.arrivedAt || !prev.confirmed)
-  }
 
   const onMapEvent = (e: CampaignMapEvent) => {
     if (e.type === 'userMoved') setFollow(false)
@@ -362,6 +541,10 @@ export default function ShipperCampaignMapScreen() {
     mode === 'trip'
       ? (hubTrips.mine.isPending || hubTrips.open.isPending) && !trip
       : mine.isPending && richStops.length === 0
+  const hasLoadError =
+    mode === 'trip'
+      ? !trip && (hubTrips.mine.isError || hubTrips.open.isError)
+      : richStops.length === 0 && mine.isError
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace('/shipper/campaign-orders' as any))
   const onError = (e: unknown) => {
@@ -396,12 +579,16 @@ export default function ShipperCampaignMapScreen() {
     }
   }
 
+  const buyerCount = batchOrders.length
+  const doneBuyerCount = donePreOrders.length
   const headerTitle =
     mode === 'trip'
       ? trip
         ? `Xe ${trip.tripNo} · ${richStops.length} điểm`
         : 'Bản đồ chuyến xe'
-      : `Lộ trình giao · ${richStops.length} điểm`
+      : buyerCount > 0
+        ? `Đợt giao · ${doneBuyerCount}/${buyerCount} đơn`
+        : `Lộ trình giao · ${richStops.length} điểm`
 
   return (
     <View className="flex-1 bg-paper">
@@ -409,6 +596,21 @@ export default function ShipperCampaignMapScreen() {
         <View className="absolute inset-0">
           {isLoading ? (
             <Skeleton className="flex-1" />
+          ) : hasLoadError ? (
+            <View className="flex-1 items-center justify-center p-6">
+              <ErrorState
+                title="Không tải được lộ trình"
+                description="Kiểm tra kết nối mạng rồi thử tải lại."
+                onRetry={() => {
+                  if (mode === 'trip') {
+                    void hubTrips.mine.refetch()
+                    void hubTrips.open.refetch()
+                  } else {
+                    void mine.refetch()
+                  }
+                }}
+              />
+            </View>
           ) : mapError ? (
             <View className="flex-1 items-center justify-center gap-2 p-8">
               <AppText weight="bold" className="text-center text-base">
@@ -421,8 +623,12 @@ export default function ShipperCampaignMapScreen() {
           ) : richStops.length === 0 ? (
             <View className="flex-1 items-center justify-center p-6">
               <EmptyState
-                title="Chưa có điểm nào có toạ độ"
-                description="Hiện chưa có chặng nào khả dụng để hiển thị trên bản đồ."
+                title={mode === 'orders' && batchOrders.length === 0 ? 'Không còn đơn cần giao' : 'Chưa có điểm nào có toạ độ'}
+                description={
+                  mode === 'orders' && batchOrders.length === 0
+                    ? 'Tất cả đơn trong đợt đã được trả hoặc xử lý xong.'
+                    : 'Hiện chưa có chặng nào khả dụng để hiển thị trên bản đồ.'
+                }
                 action={<Button title="Quay lại" onPress={onBack} />}
               />
             </View>
@@ -493,31 +699,60 @@ export default function ShipperCampaignMapScreen() {
                 )}
                 <Button title="Quay về danh sách chuyến" icon={CheckCircle2} lines={1} onPress={onBack} className="min-h-[44px]" />
               </View>
+            ) : ordersFinished ? (
+              <View className="gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3">
+                <AppText weight="extrabold" className="text-sm text-emerald-900">
+                  🎉 Đã hoàn tất đợt giao {doneBuyerCount}/{buyerCount} đơn!
+                </AppText>
+                <AppText className="text-xs leading-relaxed text-emerald-800">
+                  {(() => {
+                    const delivered = donePreOrders.filter((o) => o.status === 'DELIVERED').length
+                    const failed = donePreOrders.filter((o) => o.status === 'FAILED').length
+                    const needHubReturn = donePreOrders.filter(
+                      (o) => o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt,
+                    ).length
+                    return `${delivered} giao thành công${failed > 0 ? ` · ${failed} giao thất bại` : ''}.${
+                      needHubReturn > 0
+                        ? ` Có ${needHubReturn} đơn hàng hỏng cần mang hoàn về Hub để giải phóng ký quỹ COD.`
+                        : ' Cước giao đã được ghi nhận vào ví của bạn.'
+                    }`
+                  })()}
+                </AppText>
+                <Button title="Quay về Đơn chiến dịch" icon={CheckCircle2} lines={1} onPress={onBack} className="min-h-[44px]" />
+              </View>
             ) : (() => {
+              const isWaitingBuyer = currentStop.meta.kind === 'BUYER' && currentStop.meta.isWaitingPickup
               const distMeters = vehiclePos ? haversineMeters(vehiclePos, currentStop.point) : null
-              const arrived = distMeters != null && distMeters <= 60
-              const nextStop = safeIndex < richStops.length - 1 ? richStops[safeIndex + 1] : null
+              const arrived = !currentStop.point.done && !isWaitingBuyer && distMeters != null && distMeters <= 60
+              const nextStopIdx = findNextActionableStop(
+                richStops,
+                safeIndex,
+                currentStop.meta.kind === 'BUYER' || currentStop.meta.kind === 'ORDER_HUB',
+              )
+              const nextStop = nextStopIdx >= 0 ? richStops[nextStopIdx] : null
               return (
                 <View className={cn('gap-2 rounded-2xl px-3 py-2.5', arrived ? 'bg-sky-50 border border-sky-200' : 'bg-leaf-50')}>
                   <View className="flex-row items-center gap-2">
                     <View className={cn('h-2.5 w-2.5 rounded-full', arrived ? 'bg-sky-600' : 'bg-leaf-600')} />
                     <AppText weight="bold" className={cn('flex-1 text-sm', arrived ? 'text-sky-900' : 'text-leaf-800')}>
-                      {arrived
-                        ? `📍 Đã tới gần ${currentStop.point.label} — Xác nhận bên dưới`
-                        : currentStop.point.done
-                          ? `Đã hoàn thành chặng: ${currentStop.point.label}`
-                          : currentStop.point.kind === 'SITE'
-                            ? `Đang tới điểm tập kết: ${currentStop.point.label}`
-                            : currentStop.point.kind === 'HUB'
-                              ? mode === 'trip'
-                                ? `Đang chở hàng tới ${currentStop.point.label}`
-                                : `Đến ${currentStop.point.label} lấy đơn hàng`
-                              : `Đang giao tới khách: ${currentStop.point.label}`}
+                      {currentStop.point.done
+                        ? `Đã hoàn thành chặng: ${currentStop.point.label}`
+                        : isWaitingBuyer
+                          ? `Chờ lấy hàng tại Hub trước khi giao: ${currentStop.point.label}`
+                          : arrived
+                            ? `📍 Đã tới gần ${currentStop.point.label} — Xác nhận bên dưới`
+                            : currentStop.point.kind === 'SITE'
+                              ? `Đang tới điểm tập kết: ${currentStop.point.label}`
+                              : currentStop.point.kind === 'HUB'
+                                ? mode === 'trip'
+                                  ? `Đang chở hàng tới ${currentStop.point.label}`
+                                  : `Đến ${currentStop.point.label} lấy đơn hàng`
+                                : `Đang giao tới khách: ${currentStop.point.label}`}
                     </AppText>
-                    {arrived && nextStop && currentStop.point.done && !isStopLockedAt(safeIndex + 1) && (
+                    {currentStop.point.done && nextStop && (
                       <Pressable
                         onPress={() => {
-                          setActiveIndex(safeIndex + 1)
+                          setActiveIndex(nextStopIdx)
                           setRecenter((n) => n + 1)
                         }}
                         className="rounded-xl bg-sky-600 px-2.5 py-1.5 active:opacity-80"
@@ -533,8 +768,10 @@ export default function ShipperCampaignMapScreen() {
             })()}
 
             {(() => {
-              if (!vehiclePos || tripFinished) return null
-              const distKm = Math.round((haversineMeters(vehiclePos, currentStop.point) / 1000) * 10) / 10
+              if (!vehiclePos || routeFinished || currentStop.point.done) return null
+              const distMeters = haversineMeters(vehiclePos, currentStop.point)
+              if (distMeters <= 60) return null
+              const distKm = Math.round(((distMeters * 1.25) / 1000) * 10) / 10
               const etaMin = Math.max(1, Math.round((distKm / 25) * 60))
               const etaText = formatEta(distKm, etaMin)
               if (!etaText) return null
@@ -550,7 +787,7 @@ export default function ShipperCampaignMapScreen() {
                 onPress={() => setActiveIndex(Math.max(0, safeIndex - 1))}
                 disabled={safeIndex === 0}
                 className={cn(
-                  'flex-row items-center gap-1 rounded-xl border border-line px-2.5 py-1.5',
+                  'min-h-[38px] flex-row items-center gap-1 rounded-xl border border-line-strong bg-white px-3 py-1.5 active:bg-paper',
                   safeIndex === 0 && 'opacity-40',
                 )}
               >
@@ -573,7 +810,7 @@ export default function ShipperCampaignMapScreen() {
                 onPress={() => setActiveIndex(Math.min(richStops.length - 1, safeIndex + 1))}
                 disabled={safeIndex >= richStops.length - 1 || isStopLockedAt(safeIndex + 1)}
                 className={cn(
-                  'flex-row items-center gap-1 rounded-xl border border-line px-2.5 py-1.5',
+                  'min-h-[38px] flex-row items-center gap-1 rounded-xl border border-line-strong bg-white px-3 py-1.5 active:bg-paper',
                   (safeIndex >= richStops.length - 1 || isStopLockedAt(safeIndex + 1)) && 'opacity-40',
                 )}
               >
@@ -585,32 +822,33 @@ export default function ShipperCampaignMapScreen() {
             </View>
 
             {/* Thông tin chặng đang chọn */}
-            <View className="gap-1.5 rounded-2xl border border-line bg-paper p-3">
-              <View className="flex-row items-start justify-between gap-2">
-                <View className="flex-1 gap-0.5">
-                  <View className="flex-row items-center gap-1.5">
-                    {currentStop.point.kind === 'HUB' ? (
-                      <Warehouse size={15} color={colors.leaf700} />
-                    ) : (
-                      <MapPin size={15} color={currentStop.point.kind === 'SITE' ? '#d97706' : colors.sale} />
-                    )}
-                    <AppText weight="extrabold" className="flex-1 text-base leading-snug">
-                      {currentStop.point.label}
-                    </AppText>
-                  </View>
-                  {!!currentStop.subtitle && (
-                    <AppText className="text-xs text-ink-muted">{currentStop.subtitle}</AppText>
+            <View className="gap-2 rounded-2xl border border-line bg-paper p-3">
+              <View className="gap-0.5">
+                <View className="flex-row items-center gap-1.5">
+                  {currentStop.point.kind === 'HUB' ? (
+                    <Warehouse size={15} color={colors.leaf700} />
+                  ) : (
+                    <MapPin size={15} color={currentStop.point.kind === 'SITE' ? '#d97706' : colors.sale} />
                   )}
+                  <AppText weight="extrabold" className="flex-1 text-base leading-snug">
+                    {currentStop.point.label}
+                  </AppText>
                 </View>
+                {!!currentStop.subtitle && (
+                  <AppText className="text-xs text-ink-muted">{currentStop.subtitle}</AppText>
+                )}
+              </View>
 
-                <View className="flex-row gap-1.5">
+              {(!!currentStop.phone || !!currentStop.navUrl) && (
+                <View className="flex-row gap-2">
                   {!!currentStop.phone && (
                     <Pressable
                       onPress={() => void Linking.openURL(`tel:${currentStop.phone}`)}
-                      className="flex-row items-center gap-1 rounded-xl border border-line bg-white px-2.5 py-1.5"
+                      accessibilityRole="button"
+                      className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 px-3 active:bg-leaf-100"
                     >
-                      <Phone size={13} color={colors.ink} />
-                      <AppText weight="bold" className="text-xs">
+                      <Phone size={15} color={colors.leaf700} />
+                      <AppText weight="bold" numberOfLines={1} className="text-sm text-leaf-700">
                         Gọi
                       </AppText>
                     </Pressable>
@@ -618,21 +856,22 @@ export default function ShipperCampaignMapScreen() {
                   {!!currentStop.navUrl && (
                     <Pressable
                       onPress={() => void Linking.openURL(currentStop.navUrl!)}
-                      className="flex-row items-center gap-1 rounded-xl bg-leaf-700 px-2.5 py-1.5"
+                      accessibilityRole="button"
+                      className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-leaf-700 px-3 active:opacity-85"
                     >
-                      <Navigation size={13} color={colors.white} />
-                      <AppText weight="bold" className="text-xs text-white">
+                      <Navigation size={15} color={colors.white} />
+                      <AppText weight="bold" numberOfLines={1} className="text-sm text-white">
                         Chỉ đường
                       </AppText>
                     </Pressable>
                   )}
                 </View>
-              </View>
+              )}
             </View>
 
             {missingStopLabels.length > 0 && (
               <Notice tone="amber">
-                Các điểm thiếu toạ độ nên không hiện pin trên bản đồ: {missingStopLabels.join(', ')}. Vui lòng mở lại thẻ chuyến nếu cần thao tác.
+                Các điểm thiếu toạ độ nên không hiện pin trên bản đồ: {missingStopLabels.join(', ')}. Vui lòng mở lại {mode === 'orders' ? 'thẻ đơn' : 'thẻ chuyến'} nếu cần thao tác.
               </Notice>
             )}
 
@@ -725,49 +964,166 @@ export default function ShipperCampaignMapScreen() {
               />
             )}
 
-            {currentStop.meta.kind === 'ORDER_HUB' && (
-              <HubPickupGroup
-                key={currentStop.point.id}
-                hub={currentStop.meta.hub}
-                ticks={ticks}
-                onTick={(id, crates) => setTicks((x) => ({ ...x, [id]: crates }))}
-              />
-            )}
-
-            {currentStop.meta.kind === 'BUYER' && (
-              <View key={currentStop.point.id} className="gap-2">
-                <View className="flex-row items-center justify-between rounded-xl bg-leaf-50 px-3 py-2">
-                  <AppText className="text-xs text-ink-muted">
-                    {currentStop.meta.order.crateQuantity} thùng × {currentStop.meta.order.crateKg} kg
+            {currentStop.meta.kind === 'ORDER_HUB' && (() => {
+              const nextBuyerIdx = findNextActionableStop(richStops, safeIndex, true)
+              return currentStop.meta.waitingCount === 0 ? (
+                <View key={currentStop.point.id} className="gap-2 rounded-2xl border border-leaf-200 bg-leaf-50 p-3">
+                  <AppText weight="bold" className="text-xs text-leaf-800">
+                    ✓ Đã kiểm và lấy đủ hàng tại {currentStop.point.label}.
                   </AppText>
-                  <AppText weight="extrabold" className="text-sm text-leaf-800">
-                    Thu hộ: {formatVnd(currentStop.meta.order.remainingAmount)}
-                  </AppText>
+                  {nextBuyerIdx >= 0 && (
+                    <Button
+                      title="Sang điểm giao khách tiếp theo →"
+                      icon={CheckCircle2}
+                      onPress={() => {
+                        setActiveIndex(nextBuyerIdx)
+                        setRecenter((n) => n + 1)
+                      }}
+                    />
+                  )}
                 </View>
-                <DeliveringActions
-                  key={currentStop.meta.order.preOrderId}
-                  o={currentStop.meta.order}
-                  busy={
-                    (deliver.isPending && deliver.variables?.id === currentStop.meta.order.preOrderId) ||
-                    (fail.isPending && fail.variables?.id === currentStop.meta.order.preOrderId)
-                  }
-                  onDeliver={(pod) =>
-                    deliver.mutate(
-                      { id: currentStop.meta.kind === 'BUYER' ? currentStop.meta.order.preOrderId : 0, pod },
-                      { onSuccess: () => showToast('Đã giao xong đơn.'), onError },
-                    )
-                  }
-                  onFail={(reason) =>
-                    fail.mutate(
-                      { id: currentStop.meta.kind === 'BUYER' ? currentStop.meta.order.preOrderId : 0, reason },
-                      { onSuccess: () => showToast('Đã báo giao thất bại.'), onError },
-                    )
-                  }
+              ) : (
+                <HubPickupGroup
+                  key={currentStop.point.id}
+                  hub={currentStop.meta.hub}
+                  ticks={ticks}
+                  compact
+                  actionCoords={actionCoords}
+                  distanceMeters={vehiclePos ? Math.round(haversineMeters(vehiclePos, currentStop.point)) : null}
+                  onGeofenceError={onError}
+                  onPickedUp={(pickedOrders) => {
+                    const latestStops = richStopsRef.current
+                    const firstId = pickedOrders[0]?.preOrderId
+                    const targetIdx = firstId
+                      ? latestStops.findIndex((s) => s.meta.kind === 'BUYER' && s.meta.order.preOrderId === firstId)
+                      : -1
+                    const jumpIdx = targetIdx >= 0 ? targetIdx : findNextActionableStop(latestStops, safeIndex, true)
+                    if (jumpIdx >= 0) {
+                      setActiveIndex(jumpIdx)
+                      setRecenter((n) => n + 1)
+                    }
+                  }}
+                  onTick={(id, crates) => setTicks((x) => ({ ...x, [id]: crates }))}
                 />
-              </View>
-            )}
+              )
+            })()}
 
-            {!tripFinished && (
+            {currentStop.meta.kind === 'BUYER' && (() => {
+              const { order: o, isWaitingPickup } = currentStop.meta
+              const distMeters = vehiclePos ? Math.round(haversineMeters(vehiclePos, currentStop.point)) : null
+              const isDoneOrder = o.status === 'DELIVERED' || o.status === 'FAILED'
+              const nextPendingIdx = findNextActionableStop(richStops, safeIndex, true)
+              return (
+                <View key={currentStop.point.id} className="gap-2">
+                  <View className="flex-row items-center justify-between gap-2 rounded-xl bg-leaf-50 px-3 py-2">
+                    <AppText className="flex-1 text-xs text-ink-muted">
+                      {formatCrateBreakdown(o)} ({o.totalKg} kg)
+                    </AppText>
+                    <AppText weight="extrabold" className="text-sm text-leaf-800">
+                      Thu hộ: {formatVnd(o.remainingAmount)}
+                    </AppText>
+                  </View>
+
+                  {isDoneOrder ? (
+                    <View
+                      className={cn(
+                        'gap-2 rounded-2xl border p-3',
+                        o.status === 'DELIVERED' ? 'border-emerald-200 bg-emerald-50' : 'border-rose-200 bg-rose-50',
+                      )}
+                    >
+                      <View className="flex-row items-center gap-2">
+                        {o.status === 'DELIVERED' ? (
+                          <CheckCircle2 size={16} color="#047857" />
+                        ) : (
+                          <XCircle size={16} color={colors.sale} />
+                        )}
+                        <AppText weight="bold" className={cn('flex-1 text-xs', o.status === 'DELIVERED' ? 'text-emerald-900' : 'text-rose-800')}>
+                          {o.status === 'DELIVERED'
+                            ? `Đã giao thành công · thu ${formatVnd(o.remainingAmount)}`
+                            : `Giao thất bại${o.failReason ? `: ${o.failReason}` : ''}`}
+                        </AppText>
+                      </View>
+                      {nextPendingIdx >= 0 && (
+                        <Button
+                          title="Chuyển sang điểm giao tiếp theo →"
+                          onPress={() => {
+                            setActiveIndex(nextPendingIdx)
+                            setRecenter((n) => n + 1)
+                          }}
+                        />
+                      )}
+                    </View>
+                  ) : isWaitingPickup ? (
+                    <View className="gap-2">
+                      <Notice tone="amber">
+                        Đơn này chưa được lấy khỏi Hub. Vui lòng tới điểm Hub kiểm đủ thùng trước khi giao cho khách.
+                      </Notice>
+                      {richStops[0]?.meta.kind === 'ORDER_HUB' && (
+                        <Button
+                          title="Về điểm Hub lấy hàng"
+                          variant="outline"
+                          icon={Warehouse}
+                          onPress={() => {
+                            setActiveIndex(0)
+                            setRecenter((n) => n + 1)
+                          }}
+                        />
+                      )}
+                    </View>
+                  ) : (
+                    <>
+                      {distMeters != null && (
+                        <AppText className="text-[11px] font-semibold text-ink-muted">
+                          Hiện cách {o.recipientName || 'khách'} ~{distMeters}m (yêu cầu ≤ 500m để xác nhận)
+                        </AppText>
+                      )}
+                      <DeliveringActions
+                        key={o.preOrderId}
+                        o={o}
+                        busy={
+                          (deliver.isPending && deliver.variables?.id === o.preOrderId) ||
+                          (fail.isPending && fail.variables?.id === o.preOrderId)
+                        }
+                        onDeliver={(pod) =>
+                          deliver.mutate(
+                            {
+                              id: o.preOrderId,
+                              pod,
+                              latitude: actionCoords?.latitude,
+                              longitude: actionCoords?.longitude,
+                            },
+                            { onSuccess: () => showToast('Đã giao xong đơn.'), onError },
+                          )
+                        }
+                        onFail={({ reason, podImageUrl, damagedReturn }) =>
+                          fail.mutate(
+                            {
+                              id: o.preOrderId,
+                              reason,
+                              podImageUrl,
+                              damagedReturn,
+                              latitude: actionCoords?.latitude,
+                              longitude: actionCoords?.longitude,
+                            },
+                            {
+                              onSuccess: () =>
+                                showToast(
+                                  damagedReturn
+                                    ? 'Đã báo hàng hỏng. Vui lòng hoàn hàng về Hub để giải phóng ký quỹ COD.'
+                                    : 'Đã báo giao thất bại.',
+                                ),
+                              onError,
+                            },
+                          )
+                        }
+                      />
+                    </>
+                  )}
+                </View>
+              )
+            })()}
+
+            {!routeFinished && (
               <>
                 {/* Chú thích màu đường giống 3 luồng cũ */}
                 <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1">
@@ -781,7 +1137,12 @@ export default function ShipperCampaignMapScreen() {
                   activeIndex={safeIndex}
                   currentPos={vehiclePos}
                   tripId={mode === 'trip' ? tripId : undefined}
+                  preOrderTargets={mode === 'orders' ? preOrderTargets : undefined}
                   isStopLocked={(_, idx) => isStopLockedAt(idx)}
+                  isFakeGpsLocked={(_, idx) => {
+                    const st = richStops[idx]
+                    return Boolean(st && st.meta.kind === 'BUYER' && st.meta.isWaitingPickup)
+                  }}
                   onSelectStop={(idx) => {
                     if (isStopLockedAt(idx)) return
                     setActiveIndex(idx)
@@ -824,12 +1185,15 @@ export default function ShipperCampaignMapScreen() {
                     variant="outline"
                     icon={AlertTriangle}
                     disabled={loadBoxes.isPending}
-                    onPress={() => setShortageOpen(true)}
+                    onPress={() => {
+                      setCheckingCrates(false)
+                      setTimeout(() => setShortageOpen(true), 220)
+                    }}
                   />
                 )}
                 <Button
                   title={left === 0 ? 'Đủ hàng · chụp ảnh để chạy' : `Còn ${left} thùng, đóng lại`}
-                  variant={left === 0 ? 'primary' : 'ghost'}
+                  variant={left === 0 ? 'primary' : 'outline'}
                   disabled={loadBoxes.isPending}
                   onPress={() => setCheckingCrates(false)}
                 />
@@ -853,14 +1217,20 @@ export default function ShipperCampaignMapScreen() {
           onSubmit={(note, photoUrl) => {
             if (!photoUrl) return
             reportShortage.mutate(
-              { id: trip.tripId, note, photoUrl },
+              {
+                id: trip.tripId,
+                note,
+                photoUrl,
+                latitude: actionCoords?.latitude,
+                longitude: actionCoords?.longitude,
+              },
               {
                 onSuccess: () => {
                   setShortageOpen(false)
                   setCheckingCrates(false)
                   showToast('Đã gửi báo thiếu hàng tại điểm tập kết cho Admin.')
                 },
-                onError: (e) => showToast(getErrorMessage(e, 'Không gửi được báo thiếu hàng.')),
+                onError,
               },
             )
           }}
@@ -906,6 +1276,25 @@ export default function ShipperCampaignMapScreen() {
           onBack()
         }}
         onCancel={() => setCompletedInfo(null)}
+      />
+
+      <ConfirmDialog
+        visible={ordersCompletedInfo != null}
+        title={ordersCompletedInfo ? `Hoàn tất đợt giao (${ordersCompletedInfo.total} đơn)!` : ''}
+        message={
+          ordersCompletedInfo
+            ? `${ordersCompletedInfo.delivered} đơn giao thành công${
+                ordersCompletedInfo.failed > 0 ? `, ${ordersCompletedInfo.failed} đơn thất bại` : ''
+              }. Bạn đã có thể nhận đơn khác ngay!`
+            : ''
+        }
+        confirmLabel="Về Đơn chiến dịch"
+        cancelLabel="Ở lại xem"
+        onConfirm={() => {
+          setOrdersCompletedInfo(null)
+          onBack()
+        }}
+        onCancel={() => setOrdersCompletedInfo(null)}
       />
     </View>
   )
@@ -968,9 +1357,10 @@ function SiteStopActions({
               title="Không nhận"
               variant="outline"
               lines={1}
+              disabled={pendingAct !== null}
               loading={pendingAct === 'decline'}
               onPress={() => onTripAct('decline', 'Đã bỏ qua chuyến này.')}
-              className="min-h-[46px] border-line bg-white px-3 active:bg-paper"
+              className="min-h-[46px] border-line-strong bg-white px-3 active:bg-paper"
               textClassName="text-sm text-ink-muted"
             />
           </View>
@@ -979,7 +1369,7 @@ function SiteStopActions({
               title={busyReason ? 'Đang bận' : 'Nhận chuyến'}
               icon={CheckCircle2}
               lines={1}
-              disabled={Boolean(busyReason)}
+              disabled={Boolean(busyReason) || pendingAct !== null}
               loading={pendingAct === 'accept'}
               onPress={() => onTripAct('accept', 'Đã nhận chuyến.')}
               className="min-h-[46px] px-3"

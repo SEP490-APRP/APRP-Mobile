@@ -17,24 +17,29 @@ export type FakeGpsScope =
 export const useBroadcastState = create<{
   state: BroadcastState
   hubTripState: BroadcastState
+  preOrderState: BroadcastState
   fakeScope: FakeGpsScope
   fakeGpsActive: boolean
   fakeTripId: number | null
   fakeCoords: { latitude: number; longitude: number } | null
   set: (s: BroadcastState) => void
   setHubTripState: (s: BroadcastState) => void
+  setPreOrderState: (s: BroadcastState) => void
   setFakeGpsActive: (active: boolean, tripId?: number | null) => void
   setFakeCoords: (coords: { latitude: number; longitude: number } | null) => void
+  setFakePosition: (scope: FakeGpsScope, coords: { latitude: number; longitude: number } | null) => void
   clearFakeGps: () => void
 }>((set) => ({
   state: 'off',
   hubTripState: 'off',
+  preOrderState: 'off',
   fakeScope: null,
   fakeGpsActive: false,
   fakeTripId: null,
   fakeCoords: null,
   set: (state) => set({ state }),
   setHubTripState: (hubTripState) => set({ hubTripState }),
+  setPreOrderState: (preOrderState) => set({ preOrderState }),
   setFakeGpsActive: (fakeGpsActive, tripId) =>
     set(() => {
       if (!fakeGpsActive) {
@@ -49,6 +54,18 @@ export const useBroadcastState = create<{
       return { fakeScope: { kind: 'order' }, fakeGpsActive: true, fakeTripId: null }
     }),
   setFakeCoords: (fakeCoords) => set({ fakeCoords }),
+  setFakePosition: (fakeScope, fakeCoords) =>
+    set(() => {
+      if (!fakeScope) {
+        return { fakeScope: null, fakeGpsActive: false, fakeTripId: null, fakeCoords: null }
+      }
+      return {
+        fakeScope,
+        fakeGpsActive: true,
+        fakeTripId: fakeScope.kind === 'trip' ? fakeScope.id : null,
+        fakeCoords,
+      }
+    }),
   clearFakeGps: () => set({ fakeScope: null, fakeGpsActive: false, fakeTripId: null, fakeCoords: null }),
 }))
 

@@ -61,7 +61,18 @@ export function ShipperTrackingView({
   const lastPos = useRef<LatLng | null>(null)
   const prevPhaseRef = useRef<string | null>(null)
 
-  const { shop, dest } = resolveEndpoints(data, initial)
+  // Ở chế độ hoàn hàng (RETURN), đầu lấy là Khách (initial.shop / data.destination) và đầu trả là Vườn (initial.dest / data.shop).
+  const endpointData =
+    mode === 'RETURN'
+      ? {
+          ...data,
+          shopLatitude: initial?.shop?.lat ?? data?.destinationLatitude,
+          shopLongitude: initial?.shop?.lng ?? data?.destinationLongitude,
+          destinationLatitude: initial?.dest?.lat ?? data?.shopLatitude,
+          destinationLongitude: initial?.dest?.lng ?? data?.shopLongitude,
+        }
+      : data
+  const { shop, dest } = resolveEndpoints(endpointData, initial)
   const pos = shipperPosition(data)
   const basePhase = effectivePhase(data, pos, shop, dest)
   const phase =
@@ -72,7 +83,8 @@ export function ShipperTrackingView({
         : overrideOrderStatus === 'RETURNING_TO_SHOP'
           ? 'RETURN_TO_SHOP'
           : basePhase
-  const visible = !!pos && isShipperVisible(role, phase, data?.trackingActive, overrideOrderStatus ?? data?.orderStatus)
+  const effectiveTrackingActive = mode === 'RETURN' && role === 'SHIPPER' ? true : data?.trackingActive
+  const visible = !!pos && isShipperVisible(role, phase, effectiveTrackingActive, overrideOrderStatus ?? data?.orderStatus)
   const routes = routesForRole(role)
 
   useEffect(() => {

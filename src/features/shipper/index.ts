@@ -15,6 +15,7 @@ export {
   isExecutingHubTrip,
   isHubTripTooEarly,
 } from './hooks/useBroadcastHubTripLocation'
+export { useBroadcastPreOrderLocation } from './hooks/useBroadcastPreOrderLocation'
 export { useCurrentPosition, type GpsState } from './hooks/useCurrentPosition'
 export {
   shipperKeys,

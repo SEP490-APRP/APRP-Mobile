@@ -77,7 +77,10 @@ export default function ShipperHome() {
   )
   const activeHubTrip = (hubTripsQuery.data ?? []).find((t) => t.status !== 'DELIVERED' && t.status !== 'CANCELLED' && isExecutingHubTrip(t))
   const activeCampaignOrders = (campaignOrdersQuery.data ?? []).filter(
-    (o) => o.status === 'READY' || o.status === 'SHIPPING',
+    (o) =>
+      o.status === 'READY' ||
+      o.status === 'SHIPPING' ||
+      (o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt),
   )
   const busy = current != null || activeReturn != null || activeHubTrip != null || activeCampaignOrders.length > 0
   const orders = useMemo(() => sortReadyOrders(ready.data?.content ?? [], gps.position), [ready.data, gps.position])
@@ -158,10 +161,21 @@ export default function ShipperHome() {
     })
   }
 
-  const refreshing = ready.isRefetching || active.isRefetching || status.isRefetching || returnsQuery.isRefetching
+  const refreshing =
+    ready.isRefetching ||
+    active.isRefetching ||
+    status.isRefetching ||
+    returnsQuery.isRefetching ||
+    myReturnsQuery.isRefetching ||
+    hubTripsQuery.isRefetching ||
+    campaignOrdersQuery.isRefetching
   const refresh = async () => {
     void status.refetch()
     void active.refetch()
+    void myReturnsQuery.refetch()
+    void hubTripsQuery.refetch()
+    void campaignOrdersQuery.refetch()
+    void wallet.refetch()
     await gps.refresh()
     if (online) {
       void ready.refetch()
@@ -271,15 +285,16 @@ export default function ShipperHome() {
       </Pressable>
     ) : null
 
+  const activeListQuery = orderType === 'RETURNS' ? returnsQuery : ready
   let empty
-  if (status.isPending || (online && ready.isPending)) {
+  if (status.isPending || (online && activeListQuery.isPending)) {
     empty = (
       <View className="gap-3">
         <Skeleton className="h-60 rounded-panel" />
         <Skeleton className="h-60 rounded-panel" />
       </View>
     )
-  } else if (status.isError || (online && ready.isError)) {
+  } else if (status.isError || (online && activeListQuery.isError)) {
     empty = <ErrorState onRetry={refresh} />
   } else if (!online) {
     empty = (
@@ -307,8 +322,12 @@ export default function ShipperHome() {
     empty = (
       <EmptyState
         icon={<RefreshCw size={28} color={colors.leaf600} />}
-        title="Chưa có đơn nào sẵn sàng"
-        description="Có đơn mới gần bạn, app sẽ báo ngay. Kéo xuống để tải lại."
+        title={orderType === 'RETURNS' ? 'Chưa có đơn hoàn trả nào' : 'Chưa có đơn nào sẵn sàng'}
+        description={
+          orderType === 'RETURNS'
+            ? 'Khi có đơn hoàn trả chờ lấy gần bạn, hệ thống sẽ hiển thị tại đây.'
+            : 'Có đơn mới gần bạn, app sẽ báo ngay. Kéo xuống để tải lại.'
+        }
       />
     )
   }
@@ -460,7 +479,7 @@ export default function ShipperHome() {
                     icon={busy ? undefined : ChevronRight}
                     disabled={busy}
                     onPress={() => setPicked(item as OrderResponse)}
-                    className={cn('min-h-[48px] px-3', busy && 'opacity-50')}
+                    className="min-h-[48px] px-3"
                     textClassName="text-sm"
                   />
                 }

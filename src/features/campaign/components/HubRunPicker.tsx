@@ -33,7 +33,7 @@ const MODES: { id: SuggestMode; label: string }[] = [
 ]
 
 /** Đơn tại hub: tài xế chọn hub, tick nhiều đơn hoặc bấm gợi ý, rồi nhận cả chuyến một lần */
-export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
+export function HubRunPicker({ orders, onAccepted }: { orders: PreOrderResponse[]; onAccepted?: () => void }) {
   const capacity = useShipperCapacity()
   const { acceptBatch } = useShipperPreOrderAction()
   const activeOrders = useActiveOrders()
@@ -99,7 +99,8 @@ export function HubRunPicker({ orders }: { orders: PreOrderResponse[] }) {
       {
         onSuccess: () => {
           reset()
-          showToast('Đã nhận đơn. Tới hub lấy đủ thùng rồi giao.')
+          showToast('Đã nhận đơn. Mở bản đồ lộ trình hoặc tới hub lấy đủ thùng để giao.')
+          onAccepted?.()
         },
         onError: (e) => showToast(getErrorMessage(e, 'Chưa nhận được chuyến.')),
       },

@@ -133,9 +133,15 @@ export const shipperHubTripService = {
   async arriveSite(id: number, latitude?: number, longitude?: number): Promise<HubTrip> {
     return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/arrive-site`, { latitude, longitude }))
   },
-  /** Báo thiếu hàng tại điểm tập kết (chụp ảnh + ghi chú) để Admin xử lý */
-  async reportShortage(id: number, note: string, photoUrl: string): Promise<HubTrip> {
-    return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/report-shortage`, { note, photoUrl }))
+  /** Báo thiếu hàng tại điểm tập kết (chụp ảnh + ghi chú + toạ độ geofence) để Admin xử lý */
+  async reportShortage(
+    id: number,
+    note: string,
+    photoUrl: string,
+    latitude?: number,
+    longitude?: number,
+  ): Promise<HubTrip> {
+    return unwrap(await axiosInstance.put(`/shipper/hub-trips/${id}/report-shortage`, { note, photoUrl, latitude, longitude }))
   },
   /** Đã lấy hàng tại điểm tập kết, bắt đầu chở ra hub */
   async start(id: number, photoUrl: string, latitude?: number, longitude?: number): Promise<HubTrip> {
@@ -169,30 +175,54 @@ export const shipperPreOrderService = {
     return unwrap(await axiosInstance.put(`/shipper/pre-orders/${id}/accept`))
   },
   /** Đã kiểm đủ thùng tại hub, bắt đầu giao */
-  async pickup(id: number, crates: number[]): Promise<PreOrderResponse> {
-    return unwrap(await axiosInstance.put(`/shipper/pre-orders/${id}/pickup`, { crates }))
+  async pickup(id: number, crates: number[], coords?: { latitude: number; longitude: number } | null): Promise<PreOrderResponse> {
+    return unwrap(
+      await axiosInstance.put(`/shipper/pre-orders/${id}/pickup`, {
+        crates,
+        ...(coords ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
+      }),
+    )
   },
   /** Bỏ nhận đơn chưa lấy khỏi hub */
   async release(id: number): Promise<PreOrderResponse> {
     return unwrap(await axiosInstance.put(`/shipper/pre-orders/${id}/release`))
   },
   /** Báo hàng không hợp lệ / hư hỏng ngay lúc nhận tại hub */
-  async rejectAtHub(id: number, reason: string, photoUrl?: string): Promise<PreOrderResponse> {
-    return unwrap(await axiosInstance.put(`/shipper/pre-orders/${id}/reject-at-hub`, { reason, photoUrl }))
+  async rejectAtHub(
+    id: number,
+    reason: string,
+    photoUrl?: string,
+    coords?: { latitude: number; longitude: number } | null,
+  ): Promise<PreOrderResponse> {
+    return unwrap(
+      await axiosInstance.put(`/shipper/pre-orders/${id}/reject-at-hub`, {
+        reason,
+        photoUrl,
+        ...(coords ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
+      }),
+    )
   },
-  async deliver(id: number, podImageUrl?: string): Promise<PreOrderResponse> {
-    return unwrap(await axiosInstance.put(`/shipper/pre-orders/${id}/deliver`, { podImageUrl }))
+  async deliver(id: number, podImageUrl?: string, coords?: { latitude: number; longitude: number } | null): Promise<PreOrderResponse> {
+    return unwrap(
+      await axiosInstance.put(`/shipper/pre-orders/${id}/deliver`, {
+        podImageUrl,
+        ...(coords ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
+      }),
+    )
   },
   async fail(
     id: number,
     reason: string,
-    options?: { podImageUrl?: string; damagedReturn?: boolean },
+    options?: { latitude?: number; longitude?: number; podImageUrl?: string; damagedReturn?: boolean } | null,
   ): Promise<PreOrderResponse> {
     return unwrap(
       await axiosInstance.put(`/shipper/pre-orders/${id}/fail`, {
         reason,
         podImageUrl: options?.podImageUrl,
         damagedReturn: options?.damagedReturn,
+        ...(options?.latitude != null && options?.longitude != null
+          ? { latitude: options.latitude, longitude: options.longitude }
+          : {}),
       }),
     )
   },

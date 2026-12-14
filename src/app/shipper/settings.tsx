@@ -11,18 +11,21 @@ import {
   Volume2,
 } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Alert, Pressable, ScrollView, Switch, View } from 'react-native'
+import { Pressable, ScrollView, Switch, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText } from '@/components/ui'
+import { AppText, ConfirmDialog } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
+import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 
 const SHIPPER_SETTINGS_KEY = 'capnong_shipper_settings'
 
 export default function ShipperSettingsScreen() {
+  const showToast = useUiStore((s) => s.showToast)
   const [vibration, setVibration] = useState(true)
   const [sound, setSound] = useState(true)
   const [newOrderNotif, setNewOrderNotif] = useState(true)
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   useEffect(() => {
     AsyncStorage.getItem(SHIPPER_SETTINGS_KEY).then((raw) => {
@@ -42,25 +45,7 @@ export default function ShipperSettingsScreen() {
     await AsyncStorage.setItem(SHIPPER_SETTINGS_KEY, JSON.stringify(updated))
   }
 
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      'Yêu cầu hủy tài khoản tài xế',
-      'Bạn có chắc chắn muốn gửi yêu cầu hủy tài khoản? Bạn cần tất toán hết số dư ví COD và hoàn tất các đơn đang giao trước khi tài khoản được khóa vĩnh viễn.',
-      [
-        { text: 'Hủy', style: 'cancel' },
-        {
-          text: 'Gửi yêu cầu',
-          style: 'destructive',
-          onPress: () => {
-            Alert.alert(
-              'Đã gửi yêu cầu',
-              'Ban quản trị sàn CapNong đã tiếp nhận yêu cầu đóng tài khoản và sẽ liên hệ hỗ trợ bạn trong 24h làm việc.',
-            )
-          },
-        },
-      ],
-    )
-  }
+  const handleDeleteAccount = () => setDeleteOpen(true)
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
@@ -216,6 +201,19 @@ export default function ShipperSettingsScreen() {
           </AppText>
         </Pressable>
       </ScrollView>
+
+      <ConfirmDialog
+        visible={deleteOpen}
+        title="Yêu cầu hủy tài khoản tài xế"
+        message="Bạn cần tất toán hết số dư ví COD và hoàn tất các đơn đang giao trước khi tài khoản được khóa vĩnh viễn. Gửi yêu cầu cho quản trị viên?"
+        confirmLabel="Gửi yêu cầu"
+        destructive
+        onConfirm={() => {
+          setDeleteOpen(false)
+          showToast('Đã gửi yêu cầu đóng tài khoản. CapNong sẽ liên hệ hỗ trợ trong 24h làm việc.')
+        }}
+        onCancel={() => setDeleteOpen(false)}
+      />
     </SafeAreaView>
   )
 }
