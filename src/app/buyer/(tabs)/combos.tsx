@@ -1,11 +1,9 @@
-import { Image } from 'expo-image'
 import { router } from 'expo-router'
-import { ArrowRight, ArrowUpDown, Check, CheckCircle2, Gift, RotateCcw, SlidersHorizontal, X } from 'lucide-react-native'
+import { ArrowRight, ArrowUpDown, Check, CheckCircle2, Gift, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react-native'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FlatList, Pressable, RefreshControl, View } from 'react-native'
+import { FlatList, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, BottomSheet, Button, EmptyState, ErrorState, PaginationBar } from '@/components/ui'
-import { BackButton } from '@/features/auth/components'
 import { useAddProductToCart } from '@/features/cart'
 import {
   COMBO_KINDS,
@@ -21,8 +19,6 @@ import {
 } from '@/features/combo'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
-
-const banner = require('../../../assets/images/combo-hero-banner.jpg')
 
 const PERKS = [
   'Tiết kiệm 30% – 60% so với mua lẻ',
@@ -41,18 +37,29 @@ export default function CombosScreen() {
   const [kind, setKind] = useState<ComboFilterKind>('ALL')
   const [price, setPrice] = useState<ComboPrice>('all')
   const [sort, setSort] = useState<ComboSort>('featured')
+  const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
   const [filterSheet, setFilterSheet] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
-  const list = useMemo(() => filterCombos(cards.data ?? [], { kind, price, sort }), [cards.data, kind, price, sort])
+  const list = useMemo(() => {
+    const base = filterCombos(cards.data ?? [], { kind, price, sort })
+    const q = query.trim().toLowerCase()
+    if (!q) return base
+    return base.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.shopName ?? '').toLowerCase().includes(q) ||
+        (c.description ?? '').toLowerCase().includes(q),
+    )
+  }, [cards.data, kind, price, sort, query])
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages - 1)
   const pagedList = useMemo(() => list.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE), [list, safePage])
 
   useEffect(() => {
     setPage(0)
-  }, [kind, price, sort])
+  }, [kind, price, sort, query])
 
   useEffect(() => {
     if (!didMount.current) {
@@ -64,9 +71,9 @@ export default function CombosScreen() {
     })
     return () => cancelAnimationFrame(id)
   }, [safePage])
-  const filtered = kind !== 'ALL' || price !== 'all' || sort !== 'featured'
+  const filtered = kind !== 'ALL' || price !== 'all' || sort !== 'featured' || query.trim().length > 0
   const activePriceLabel = price !== 'all' ? COMBO_PRICES.find((p) => p.id === price)?.label : undefined
-  const activeSortLabel = COMBO_SORTS.find((s) => s.id === sort)?.label ?? 'Nổi bật'
+  const activeFilterCount = (price !== 'all' ? 1 : 0) + (kind !== 'ALL' ? 1 : 0)
 
   const refresh = async () => {
     setRefreshing(true)
@@ -78,33 +85,11 @@ export default function CombosScreen() {
     setKind('ALL')
     setPrice('all')
     setSort('featured')
+    setQuery('')
   }
 
   const header = (
     <View className="gap-4 pb-4">
-      <View className="overflow-hidden rounded-panel">
-        <Image
-          source={banner}
-          contentFit="cover"
-          accessibilityLabel="Hộp quà nông sản và các gói combo"
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-        />
-        <View className="items-center gap-2 bg-black/60 px-5 py-7">
-          <View className="flex-row items-center gap-1.5 rounded-full bg-white/15 px-3 py-1">
-            <Gift size={13} color={colors.sun300} />
-            <AppText weight="bold" className="text-xs text-sun-300">
-              Mua theo gói, tiết kiệm 30% – 60%
-            </AppText>
-          </View>
-          <AppText weight="extrabold" className="text-center text-2xl text-white">
-            Combo & Túi mù nông sản
-          </AppText>
-          <AppText className="text-center text-xs leading-relaxed text-white/85">
-            Tiết kiệm chi phí đi chợ, đón giỏ quà bất ngờ từ nông trại và giải cứu nông sản cùng CapNong.
-          </AppText>
-        </View>
-      </View>
-
       {/* Segmented control: Loại gói */}
       <View className="flex-row rounded-2xl border border-line bg-white p-1">
         {COMBO_KINDS.map((it) => {
@@ -128,7 +113,7 @@ export default function CombosScreen() {
         })}
       </View>
 
-      {/* Thanh công cụ gọn: số lượng + chip gỡ nhanh + nút Bộ lọc & Sắp xếp */}
+      {/* Thanh công cụ gọn: số lượng + chip gỡ nhanh */}
       <View className="flex-row flex-wrap items-center gap-2">
         <AppText className="mr-auto text-sm text-ink-muted">
           <AppText weight="bold" className="text-sm text-ink">
@@ -150,26 +135,6 @@ export default function CombosScreen() {
             <X size={13} color={colors.leaf800} />
           </Pressable>
         )}
-
-        <Pressable
-          onPress={() => setFilterSheet(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Lọc giá và sắp xếp"
-          className={cn(
-            'h-9 flex-row items-center gap-1.5 rounded-xl border px-3',
-            price !== 'all' || sort !== 'featured'
-              ? 'border-leaf-700 bg-leaf-50'
-              : 'border-line bg-white active:bg-paper',
-          )}
-        >
-          <ArrowUpDown size={14} color={price !== 'all' || sort !== 'featured' ? colors.leaf700 : colors.inkMuted} />
-          <AppText
-            weight="semibold"
-            className={cn('text-xs', price !== 'all' || sort !== 'featured' ? 'text-leaf-800' : 'text-ink')}
-          >
-            {sort !== 'featured' ? activeSortLabel : 'Lọc & Sắp xếp'}
-          </AppText>
-        </Pressable>
       </View>
     </View>
   )
@@ -213,11 +178,75 @@ export default function CombosScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
-      <View className="flex-row items-center gap-2 border-b border-line bg-paper px-3 pb-2">
-        <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/buyer'))} />
-        <AppText accessibilityRole="header" weight="extrabold" className="flex-1 text-base">
-          Combo & Túi mù
-        </AppText>
+      {/* Thanh tìm kiếm, lọc và sắp xếp giống trang Nông sản */}
+      <View className="gap-3 border-b border-line bg-paper px-4 pb-3 pt-2">
+        <View className="flex-row gap-2">
+          <View className="h-11 flex-1 flex-row items-center rounded-xl border border-line bg-white pl-3">
+            <Search size={16} color={colors.inkSubtle} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Tìm theo tên, nhà vườn…"
+              placeholderTextColor={colors.inkSubtle}
+              accessibilityLabel="Tìm combo và túi mù"
+              returnKeyType="search"
+              className="h-full flex-1 px-2 text-sm text-ink"
+              style={{ fontFamily: 'BeVietnamPro_400Regular' }}
+            />
+            {!!query && (
+              <Pressable
+                onPress={() => setQuery('')}
+                accessibilityRole="button"
+                accessibilityLabel="Xóa từ khóa"
+                className="h-11 w-8 items-center justify-center"
+              >
+                <X size={16} color={colors.inkSubtle} />
+              </Pressable>
+            )}
+          </View>
+          <Pressable
+            onPress={() => setFilterSheet(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Mở bộ lọc${activeFilterCount ? `, ${activeFilterCount} đang bật` : ''}`}
+            className="h-11 flex-row items-center gap-1.5 rounded-xl border border-leaf-700 bg-white px-3 active:bg-leaf-50"
+          >
+            <SlidersHorizontal size={16} color={colors.leaf700} />
+            {activeFilterCount > 0 && (
+              <View className="h-5 min-w-[20px] items-center justify-center rounded-full bg-leaf-700 px-1">
+                <AppText weight="bold" className="text-xs text-white">
+                  {activeFilterCount}
+                </AppText>
+              </View>
+            )}
+          </Pressable>
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          accessibilityLabel="Sắp xếp"
+          contentContainerClassName="items-center gap-2"
+        >
+          <ArrowUpDown size={15} color={colors.leaf600} />
+          {COMBO_SORTS.map((s) => {
+            const active = sort === s.id
+            return (
+              <Pressable
+                key={s.id}
+                onPress={() => setSort(s.id)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                className={cn(
+                  'h-9 justify-center rounded-full border px-3.5',
+                  active ? 'border-leaf-700 bg-leaf-700' : 'border-line bg-white',
+                )}
+              >
+                <AppText weight="bold" className={cn('text-xs', active ? 'text-white' : 'text-ink-muted')}>
+                  {s.label}
+                </AppText>
+              </Pressable>
+            )
+          })}
+        </ScrollView>
       </View>
       <FlatList
         ref={listRef}

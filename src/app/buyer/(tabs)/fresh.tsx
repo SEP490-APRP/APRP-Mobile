@@ -1,11 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { ArrowUpDown, Camera, Leaf, MapPin, RotateCcw, Search, SlidersHorizontal, Sparkles, Truck, X } from 'lucide-react-native'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { FlatList, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ImageSearchModal } from '@/components/common/ImageSearchModal'
 import { AppText, Button, EmptyState, ErrorState, PaginationBar } from '@/components/ui'
 import { useAddProductToCart, useCartQuantities } from '@/features/cart'
+import { CategoryWebArtwork } from '@/features/home'
 import {
   applyFilters,
   CATEGORIES,
@@ -24,7 +25,14 @@ import {
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
 
-const bannerImage = require('../../../../assets/images/fresh-banner.jpg')
+const CATEGORY_TABS = [
+  { id: 'Tất cả', short: 'Tất cả' },
+  { id: 'Rau ăn lá', short: 'Rau lá' },
+  { id: 'Củ quả', short: 'Củ quả' },
+  { id: 'Trái cây', short: 'Trái cây' },
+  { id: 'Hữu cơ', short: 'Hữu cơ' },
+  { id: 'Đà Lạt', short: 'Đà Lạt' },
+] as const
 
 const HIGHLIGHTS = [
   { icon: Leaf, title: 'AI thẩm định độ tươi', text: 'Minh bạch điểm độ tươi trên từng lô hàng.' },
@@ -120,25 +128,53 @@ export default function FreshScreen() {
   ].filter((c) => !!c)
 
   const listHeader = (
-    <View className="gap-4 pb-4">
-      <View className="relative overflow-hidden rounded-panel">
-        <Image
-          source={bannerImage}
-          resizeMode="cover"
-          accessibilityLabel="Bà con nông dân thu hoạch nông sản tươi"
-          style={[StyleSheet.absoluteFill, { borderRadius: 24 }]}
-        />
-        <View className="items-center gap-2 rounded-panel bg-black/55 px-5 py-8">
-          <AppText weight="bold" className="text-xs text-sun-300">
-            Trang chủ › {categoryLabel}
-          </AppText>
-          <AppText weight="extrabold" className="text-center text-2xl text-white">
-            {filters.category === DEFAULT_FILTERS.category ? 'Tất cả sản phẩm' : categoryLabel}
-          </AppText>
-          <AppText className="text-center text-xs leading-relaxed text-white/85">
-            Thu hoạch trong ngày từ các nông hộ và hợp tác xã liên kết, giữ trọn độ tươi giòn.
+    <View className="gap-3.5 pb-4">
+      {/* Thanh tiêu đề & dải danh mục đồng bộ tông màu CapNong FE (leaf-100, leaf-700, sun-300) */}
+      <View className="gap-3 rounded-2xl border border-leaf-200 bg-leaf-100 p-3.5">
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row items-center gap-1.5 rounded-full bg-leaf-700 px-3.5 py-1.5">
+            <Leaf size={13} color={colors.sun300} />
+            <AppText weight="extrabold" className="text-[11px] uppercase tracking-wider text-white">
+              Chợ nông sản tươi
+            </AppText>
+          </View>
+          <AppText weight="semibold" className="text-xs text-ink-muted">
+            {filters.category === DEFAULT_FILTERS.category ? 'Tất cả' : categoryLabel}
           </AppText>
         </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8 }}
+        >
+          {CATEGORY_TABS.map(({ id, short }, idx) => {
+            const active = filters.category === id
+            return (
+              <Pressable
+                key={id}
+                onPress={() => setFilters((f) => ({ ...f, category: id }))}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                className={cn(
+                  'w-[70px] items-center gap-1 rounded-2xl border py-2',
+                  active ? 'border-leaf-700 bg-white' : 'border-transparent bg-white/75',
+                )}
+              >
+                <View pointerEvents="none">
+                  <CategoryWebArtwork name={id} active={active} index={idx} size="sm" />
+                </View>
+                <AppText
+                  weight={active ? 'extrabold' : 'bold'}
+                  numberOfLines={1}
+                  className={cn('text-[11px]', active ? 'text-leaf-700' : 'text-ink')}
+                >
+                  {short}
+                </AppText>
+              </Pressable>
+            )
+          })}
+        </ScrollView>
       </View>
 
       <View className="flex-row flex-wrap items-center gap-2">

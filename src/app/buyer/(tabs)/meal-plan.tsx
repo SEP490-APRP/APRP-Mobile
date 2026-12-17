@@ -6,7 +6,6 @@ import {
   Bot,
   Calendar,
   CheckCircle2,
-  ChevronLeft,
   Circle,
   DollarSign,
   Flame,
@@ -459,7 +458,7 @@ export default function MealPlanScreen() {
   const handleAddToCart = async () => {
     if (!plan || addToCartMutation.isPending || isAddingMissingToCart) return
     if (cartSyncState.status === 'ALREADY_ADDED') {
-      router.push('/buyer/(tabs)/cart')
+      router.push('/buyer/cart')
       return
     }
     if (cartSyncState.status === 'NO_PURCHASABLE_ITEMS') {
@@ -584,16 +583,10 @@ export default function MealPlanScreen() {
   const currentDay = plan?.planDays?.[selectedDayIdx] ?? plan?.planDays?.[0]
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-base" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-surface-base" edges={['top']}>
       {/* Header */}
       <View className="flex-row items-center justify-between border-b border-line bg-white px-4 py-3">
-        <Pressable
-          onPress={() => router.back()}
-          className="size-10 items-center justify-center rounded-full bg-paper"
-        >
-          <ChevronLeft size={22} color={colors.ink} />
-        </Pressable>
-        <AppText weight="bold" className="text-base text-ink">
+        <AppText weight="extrabold" className="text-lg text-ink">
           Thực Đơn Dinh Dưỡng AI
         </AppText>
         <View className="flex-row items-center gap-2">
@@ -769,7 +762,7 @@ export default function MealPlanScreen() {
                       title="Đã thêm · Xem giỏ"
                       icon={CheckCircle2}
                       variant="outline"
-                      onPress={() => router.push('/buyer/(tabs)/cart')}
+                      onPress={() => router.push('/buyer/cart')}
                       className="flex-1"
                     />
                   ) : (
