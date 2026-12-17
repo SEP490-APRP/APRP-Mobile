@@ -5,9 +5,10 @@ export type ChatbotRole = 'buyer' | 'shop' | 'shipper'
 
 const TAB_ROUTES = new Set<string>([
   '/buyer',
+  '/buyer/campaigns',
   '/buyer/fresh',
-  '/buyer/cart',
-  '/buyer/orders',
+  '/buyer/combos',
+  '/buyer/meal-plan',
   '/buyer/account',
   '/shop',
   '/shop/orders',

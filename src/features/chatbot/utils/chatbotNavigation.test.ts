@@ -134,8 +134,12 @@ describe('resolveChatbotRouteByKey', () => {
 
 describe('isTabRoute', () => {
   it('phân biệt tab với màn mở chồng', () => {
-    expect(isTabRoute('/buyer/cart')).toBe(true)
+    expect(isTabRoute('/buyer/campaigns')).toBe(true)
+    expect(isTabRoute('/buyer/combos')).toBe(true)
+    expect(isTabRoute('/buyer/meal-plan')).toBe(true)
     expect(isTabRoute('/shop/orders')).toBe(true)
+    expect(isTabRoute('/buyer/cart')).toBe(false)
+    expect(isTabRoute('/buyer/orders')).toBe(false)
     expect(isTabRoute('/buyer/checkout')).toBe(false)
     expect(isTabRoute({ pathname: '/buyer/order/[id]', params: { id: '1' } })).toBe(false)
   })
