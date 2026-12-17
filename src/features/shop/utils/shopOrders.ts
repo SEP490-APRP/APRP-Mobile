@@ -91,19 +91,19 @@ export function stageHint(o: Pick<OrderResponse, 'status' | 'paymentMethod' | 'f
   switch (shopOrderStage(o.status)) {
     case 'confirm':
       if (!isPrepaid(o)) {
-        return 'Đơn thu tiền khi giao (COD). Xác nhận để bắt đầu chuẩn bị hàng.'
+        return 'Đơn thu COD · Xác nhận để bắt đầu chuẩn bị hàng.'
       }
       return o.paymentMethod?.toUpperCase() === 'WALLET'
-        ? 'Khách đã thanh toán qua Ví CapNong. Bạn chỉ cần xác nhận và chuẩn bị hàng.'
-        : 'Khách đã thanh toán qua VietQR. Bạn chỉ cần xác nhận và chuẩn bị hàng.'
+        ? 'Đã trả qua Ví CapNong · Xác nhận để chuẩn bị hàng.'
+        : 'Đã trả VietQR · Xác nhận để chuẩn bị hàng.'
     case 'pack':
-      return 'Đóng thùng xong thì bấm "Đóng gói" để xác nhận chuẩn bị và bàn giao cho shipper.'
+      return 'Đóng thùng xong thì bấm "Đóng gói" để xác nhận chuẩn bị và bàn giao cho tài xế.'
     case 'waiting_shipper':
-      return 'Đã đóng thùng xong. Đơn đang chờ shipper nhận giao.'
+      return 'Đã đóng thùng xong. Đơn đang chờ tài xế nhận giao.'
     case 'shipping':
       return o.status === 'PICKED_UP'
-        ? 'Shipper đã lấy hàng và đang giao tới người nhận.'
-        : 'Shipper đã nhận đơn và đang tới vườn lấy hàng.'
+        ? 'Tài xế đã lấy hàng và đang giao tới người nhận.'
+        : 'Tài xế đã nhận đơn và đang tới vườn lấy hàng.'
     case 'returning':
       return o.failReason
         ? `Đơn giao thất bại (${failReasonLabel(o.failReason)}). Tài xế đang mang hàng hoàn về vườn.`
@@ -135,9 +135,8 @@ export function matchShopOrder(o: OrderResponse, keyword: string): boolean {
   )
 }
 
-/** Cam kết trước khi xác nhận đơn (ô tích bắt buộc bản web). */
-export const WEIGHT_PLEDGE =
-  'Tôi cam kết thu hoạch cân đủ trọng lượng và đóng gói tươi sạch đúng tiêu chuẩn, vì nông sản tươi dễ hao hụt.'
+/** Cam kết trước khi xác nhận đơn (ô tích bắt buộc). */
+export const WEIGHT_PLEDGE = 'Cam kết cân đủ ký & đóng gói tươi sạch.'
 
 /** Checklist đóng gói chuẩn CapNong (màn Chuẩn bị đơn bản web). */
 export const PACKING_CHECKLIST = [

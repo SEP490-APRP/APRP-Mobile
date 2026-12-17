@@ -1,6 +1,6 @@
 import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
-import { Gift, ImagePlus, Info, Plus, RefreshCw, Save, Sparkles, TriangleAlert } from 'lucide-react-native'
+import { ChevronDown, ChevronUp, Gift, ImagePlus, Info, Plus, RefreshCw, Save, Sparkles, TriangleAlert } from 'lucide-react-native'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
@@ -27,6 +27,7 @@ import {
   digitsOnly,
   emptyBundleForm,
   formatComboRegionLabel,
+  formatDigits,
   ImageSourceSheet,
   isBundleKind,
   marketValue,
@@ -44,6 +45,7 @@ import {
   type BundleFormErrors,
   type BundleFormValues,
   type BundleItem,
+  type BundleKind,
 } from '@/features/shop'
 import type { ProductResponse } from '@/services/product.types'
 import { useUiStore } from '@/stores'
@@ -59,10 +61,17 @@ import { cn } from '@/utils/helpers'
  */
 export default function ShopBundleEditor() {
   const params = useLocalSearchParams<{ kind?: string; id?: string }>()
-  const kind = isBundleKind(params.kind) ? params.kind : 'COMBO'
   const id = Number(params.id) || 0
+  const initialKind: BundleKind = isBundleKind(params.kind) ? params.kind : 'COMBO'
+  const [kind, setKind] = useState<BundleKind>(initialKind)
   const isCombo = kind === 'COMBO'
   const label = BUNDLE_LABEL[kind]
+
+  useEffect(() => {
+    if (id === 0 && isBundleKind(params.kind)) {
+      setKind(params.kind)
+    }
+  }, [id, params.kind])
 
   const products = useMyShopProducts()
   const detail = useBundleDetail(kind, id)
@@ -79,6 +88,7 @@ export default function ShopBundleEditor() {
   const [aiNote, setAiNote] = useState(false)
   const [imageSheet, setImageSheet] = useState(false)
   const [picker, setPicker] = useState(false)
+  const [showMeta, setShowMeta] = useState(id > 0)
   const [loaded, setLoaded] = useState(id === 0)
 
   const selling = useMemo(
@@ -94,6 +104,16 @@ export default function ShopBundleEditor() {
     setImageUrl(detail.data.imageUrl)
     setLoaded(true)
   }, [loaded, detail.data, products.data])
+
+  const switchKind = (next: BundleKind) => {
+    if (next === kind || id > 0) return
+    setKind(next)
+    setErrors({})
+    setValues((v) => ({
+      ...v,
+      mealType: next === 'COMBO' ? v.mealType || 'DINNER' : '',
+    }))
+  }
 
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/shop/products'))
 
@@ -213,6 +233,13 @@ export default function ShopBundleEditor() {
   const market = marketValue(items)
   const saving = bundleSaving(price, market)
   const preview = image?.uri ?? imageUrl
+  const metaSummary = [
+    MEAL_TYPE_OPTIONS.find((o) => o.value === values.mealType)?.label,
+    values.type || undefined,
+    formatComboRegionLabel(values.region) || undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
@@ -223,6 +250,35 @@ export default function ShopBundleEditor() {
           contentContainerStyle={{ paddingBottom: 120 }}
           keyboardShouldPersistTaps="handled"
         >
+          {id === 0 && (
+            <View className="flex-row rounded-2xl border border-line bg-white p-1">
+              {(
+                [
+                  { id: 'COMBO', label: 'Combo món ăn' },
+                  { id: 'MYSTERY_BOX', label: 'Túi mù' },
+                ] as const
+              ).map((t) => {
+                const active = kind === t.id
+                return (
+                  <Pressable
+                    key={t.id}
+                    onPress={() => switchKind(t.id)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    className={cn(
+                      'flex-1 items-center justify-center rounded-xl py-2.5',
+                      active ? 'bg-leaf-700 shadow-xs' : 'bg-transparent',
+                    )}
+                  >
+                    <AppText weight="bold" className={cn('text-sm', active ? 'text-white' : 'text-ink-muted')}>
+                      {t.label}
+                    </AppText>
+                  </Pressable>
+                )
+              })}
+            </View>
+          )}
+
           {/* Ảnh đại diện */}
           <Pressable
             onPress={() => setImageSheet(true)}
@@ -247,10 +303,10 @@ export default function ShopBundleEditor() {
               <View className="flex-1 items-center justify-center gap-1.5 px-6">
                 {isCombo ? <ImagePlus size={26} color={colors.leaf700} /> : <Gift size={26} color={colors.leaf700} />}
                 <AppText weight="bold" className="text-base text-leaf-800">
-                  Thêm ảnh {label}
+                  Thêm ảnh {label} (nên có)
                 </AppText>
                 <AppText className="text-center text-sm text-ink-muted">
-                  {isCombo ? 'Chụp cả set nguyên liệu bày sẵn' : 'Chụp túi đã đóng gói, chưa lộ món bên trong'}
+                  {isCombo ? 'Chụp cả set nguyên liệu bày sẵn để khách dễ chọn' : 'Chụp túi đã đóng gói, chưa lộ món bên trong'}
                 </AppText>
               </View>
             )}
@@ -265,65 +321,6 @@ export default function ShopBundleEditor() {
             error={errors.name}
           />
 
-          <View className="flex-row gap-3">
-            <TextField
-              label="Giá bán (đ) *"
-              value={values.price}
-              onChangeText={(v) => change({ price: digitsOnly(v) })}
-              keyboardType="number-pad"
-              error={errors.price}
-              className="flex-1"
-            />
-            <TextField
-              label="Số gói phát hành *"
-              value={values.totalQuantity}
-              onChangeText={(v) => change({ totalQuantity: digitsOnly(v).slice(0, 5) })}
-              keyboardType="number-pad"
-              error={errors.totalQuantity}
-              className="flex-1"
-            />
-          </View>
-
-          {isCombo ? (
-            <>
-              <ChoiceChips
-                label="Dành cho bữa"
-                options={MEAL_TYPE_OPTIONS}
-                value={values.mealType}
-                onChange={(mealType) => change({ mealType })}
-              />
-              {/* Xếp dọc: hai ô nửa bề ngang làm cụt chữ trên máy nhỏ */}
-              <ChoiceChips
-                label="Thể loại combo"
-                options={
-                  values.type && !COMBO_TYPE_OPTIONS.some((opt) => opt.value === values.type)
-                    ? [{ value: values.type, label: values.type }, ...COMBO_TYPE_OPTIONS]
-                    : COMBO_TYPE_OPTIONS
-                }
-                value={values.type}
-                onChange={(type) => change({ type })}
-              />
-              <ChoiceChips
-                label="Vùng miền xuất xứ"
-                options={
-                  values.region && !COMBO_REGION_OPTIONS.some((opt) => opt.value === values.region)
-                    ? [{ value: values.region, label: formatComboRegionLabel(values.region) }, ...COMBO_REGION_OPTIONS]
-                    : COMBO_REGION_OPTIONS
-                }
-                value={values.region}
-                onChange={(region) => change({ region })}
-              />
-            </>
-          ) : (
-            <TextField
-              label="Khẩu phần, trọng lượng"
-              value={values.note}
-              onChangeText={(note) => change({ note })}
-              placeholder="Khoảng 5kg, đủ cho gia đình 3–4 người"
-              maxLength={200}
-            />
-          )}
-
           <BundleItemsEditor
             label={isCombo ? 'Nguyên liệu trong combo' : 'Nông sản có thể có trong túi'}
             items={items}
@@ -336,6 +333,27 @@ export default function ShopBundleEditor() {
             }
             onRemove={(pid) => editItems((prev) => prev.filter((it) => it.productId !== pid))}
           />
+
+          <View className="flex-row gap-3">
+            <TextField
+              label="Giá bán (đ) *"
+              value={formatDigits(values.price)}
+              onChangeText={(v) => change({ price: digitsOnly(v) })}
+              keyboardType="number-pad"
+              placeholder={isCombo ? 'VD: 149.000' : 'VD: 79.000'}
+              error={errors.price}
+              className="flex-1"
+            />
+            <TextField
+              label="Số gói phát hành *"
+              value={formatDigits(values.totalQuantity)}
+              onChangeText={(v) => change({ totalQuantity: digitsOnly(v).slice(0, 5) })}
+              keyboardType="number-pad"
+              placeholder={isCombo ? 'VD: 20' : 'VD: 10'}
+              error={errors.totalQuantity}
+              className="flex-1"
+            />
+          </View>
 
           {market > 0 && (
             <View
@@ -354,13 +372,85 @@ export default function ShopBundleEditor() {
                   weight="semibold"
                   className={cn('text-sm', saving.overpriced ? 'text-amber-800' : 'text-leaf-800')}
                 >
-                  {saving.overpriced
-                    ? `Giá ${label} đang cao hơn mua lẻ, khách sẽ khó chọn.`
-                    : saving.percent > 0
-                      ? `Khách tiết kiệm ${saving.percent}% so với mua lẻ.`
-                      : 'Giá bằng mua lẻ.'}
+                  {price <= 0
+                    ? 'Nhập giá bán thấp hơn giá mua lẻ để thu hút khách.'
+                    : saving.overpriced
+                      ? `Giá ${label} đang cao hơn mua lẻ, khách sẽ khó chọn.`
+                      : saving.percent > 0
+                        ? `Khách tiết kiệm ${saving.percent}% so với mua lẻ.`
+                        : 'Giá bằng mua lẻ.'}
                 </AppText>
               </View>
+            </View>
+          )}
+
+          {isCombo ? (
+            <View className="rounded-card border border-line bg-white">
+              <Pressable
+                onPress={() => setShowMeta((v) => !v)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showMeta }}
+                className="flex-row items-center justify-between gap-2 px-4 py-3.5"
+              >
+                <View className="min-w-0 flex-1">
+                  <AppText weight="bold" className="text-sm text-ink">
+                    Phân loại món ăn (tuỳ chọn)
+                  </AppText>
+                  <AppText numberOfLines={1} className="mt-0.5 text-xs text-ink-muted">
+                    {metaSummary || 'Bữa ăn, thể loại món, vùng miền xuất xứ'}
+                  </AppText>
+                </View>
+                {showMeta ? <ChevronUp size={18} color={colors.inkMuted} /> : <ChevronDown size={18} color={colors.inkMuted} />}
+              </Pressable>
+              {showMeta && (
+                <View className="gap-4 border-t border-line px-4 pb-4 pt-3.5">
+                  <ChoiceChips
+                    label="Dành cho bữa"
+                    options={MEAL_TYPE_OPTIONS}
+                    value={values.mealType}
+                    onChange={(mealType) => change({ mealType })}
+                  />
+                  {/* Xếp dọc: hai ô nửa bề ngang làm cụt chữ trên máy nhỏ */}
+                  <ChoiceChips
+                    label="Thể loại combo"
+                    options={
+                      values.type && !COMBO_TYPE_OPTIONS.some((opt) => opt.value === values.type)
+                        ? [{ value: values.type, label: values.type }, ...COMBO_TYPE_OPTIONS]
+                        : COMBO_TYPE_OPTIONS
+                    }
+                    value={values.type}
+                    onChange={(type) => change({ type })}
+                  />
+                  <ChoiceChips
+                    label="Vùng miền xuất xứ"
+                    options={
+                      values.region && !COMBO_REGION_OPTIONS.some((opt) => opt.value === values.region)
+                        ? [{ value: values.region, label: formatComboRegionLabel(values.region) }, ...COMBO_REGION_OPTIONS]
+                        : COMBO_REGION_OPTIONS
+                    }
+                    value={values.region}
+                    onChange={(region) => change({ region })}
+                  />
+                </View>
+              )}
+            </View>
+          ) : (
+            <View className="gap-1.5">
+              <AppText weight="semibold" className="text-sm text-ink">
+                Khẩu phần, trọng lượng
+              </AppText>
+              <TextInput
+                value={values.note}
+                onChangeText={(note) => change({ note })}
+                placeholder="VD: Khoảng 5kg, rau củ quả tươi thu hoạch trong ngày"
+                placeholderTextColor={colors.inkSubtle}
+                accessibilityLabel="Khẩu phần, trọng lượng"
+                multiline
+                maxLength={200}
+                textAlignVertical="top"
+                className="min-h-[72px] rounded-card border border-line-strong bg-white px-3.5 py-2.5 text-base text-ink"
+                style={{ fontFamily: fontFamily.regular }}
+              />
             </View>
           )}
 

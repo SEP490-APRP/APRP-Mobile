@@ -1,5 +1,5 @@
-import { AlertTriangle, CalendarClock, Pencil, Trash2 } from 'lucide-react-native'
-import { Pressable, Text, View } from 'react-native'
+import { AlertTriangle, CalendarClock, Eye, EyeOff, Pencil, Trash2 } from 'lucide-react-native'
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { AppText } from '@/components/ui'
 import { money, ProduceImage } from '@/features/product'
 import { colors } from '@/theme/colors'
@@ -21,18 +21,25 @@ function expiryText(date?: string): { text: string; urgent: boolean } | undefine
   return { text: `Hết hạn sau ${d} ngày`, urgent: d <= 3 }
 }
 
-/** Thẻ tin đăng trên tab Sản phẩm: ảnh, loại, giá, tồn kho, hạn dùng, lý do bị từ chối, nút Sửa/Xoá. */
+/** Thẻ tin đăng trên tab Sản phẩm: ảnh, loại, giá, tồn kho, hạn dùng, lý do bị từ chối, nút Sửa/Tạm ẩn/Xoá. */
 export function ShopListingCard({
   item,
   onEdit,
+  onToggleActive,
+  toggling,
   onDelete,
 }: {
   item: ShopListing
   onEdit: () => void
+  onToggleActive?: () => void
+  toggling?: boolean
   onDelete: () => void
 }) {
   const expiry = expiryText(item.expiryDate)
   const [chipBg, chipText] = KIND_CHIP[item.kind].split(' ')
+  const lowStock = item.stock > 0 && item.stock <= 5
+  const canQuickToggle = item.statusKey === 'ACTIVE' || item.statusKey === 'INACTIVE'
+  const isActive = item.statusKey === 'ACTIVE'
   return (
     <View className="rounded-panel border border-line bg-white p-3">
       <Pressable
@@ -83,12 +90,17 @@ export function ShopListingCard({
       </Pressable>
 
       <View className="mt-2.5 flex-row flex-wrap items-center gap-x-3 gap-y-1">
-        <AppText className={cn('text-xs', item.stock === 0 ? 'text-sale' : 'text-ink-muted')}>
+        <AppText
+          weight={lowStock || item.stock === 0 ? 'semibold' : 'regular'}
+          className={cn('text-xs', item.stock === 0 ? 'text-sale' : lowStock ? 'text-amber-700' : 'text-ink-muted')}
+        >
           {item.stock === 0
             ? 'Hết hàng'
-            : item.sold != null
-              ? `Đã bán ${item.sold}/${item.sold + item.stock}`
-              : `Còn ${item.stock} ${item.unit}`}
+            : lowStock
+              ? `Sắp hết · còn ${item.stock} ${item.unit}`
+              : item.sold != null
+                ? `Đã bán ${item.sold}/${item.sold + item.stock}`
+                : `Còn ${item.stock} ${item.unit}`}
         </AppText>
         {expiry && (
           <View className="flex-row items-center gap-1">
@@ -119,11 +131,37 @@ export function ShopListingCard({
             {item.kind === 'SINGLE' ? 'Sửa & ảnh' : 'Sửa'}
           </AppText>
         </Pressable>
+        {canQuickToggle && onToggleActive && (
+          <Pressable
+            onPress={onToggleActive}
+            disabled={toggling}
+            accessibilityRole="button"
+            accessibilityLabel={isActive ? `Tạm ẩn ${item.name}` : `Mở lại ${item.name}`}
+            className={cn(
+              'h-10 flex-row items-center justify-center gap-1 rounded-xl border px-3',
+              isActive
+                ? 'border-amber-200 bg-amber-50 active:bg-amber-100'
+                : 'border-leaf-200 bg-leaf-50 active:bg-leaf-100',
+              toggling && 'opacity-50',
+            )}
+          >
+            {toggling ? (
+              <ActivityIndicator size="small" color={isActive ? '#b45309' : colors.leaf700} />
+            ) : isActive ? (
+              <EyeOff size={15} color="#b45309" />
+            ) : (
+              <Eye size={15} color={colors.leaf700} />
+            )}
+            <AppText weight="bold" className={cn('text-xs', isActive ? 'text-amber-800' : 'text-leaf-700')}>
+              {isActive ? 'Tạm ẩn' : 'Mở lại'}
+            </AppText>
+          </Pressable>
+        )}
         <Pressable
           onPress={onDelete}
           accessibilityRole="button"
           accessibilityLabel={`Xoá ${item.name}`}
-          className="h-10 w-12 items-center justify-center rounded-xl border border-line active:bg-rose-50"
+          className="h-10 w-11 items-center justify-center rounded-xl border border-line active:bg-rose-50"
         >
           <Trash2 size={16} color={colors.sale} />
         </Pressable>

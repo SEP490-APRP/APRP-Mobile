@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Clock,
   Headphones,
+  HelpCircle,
   Landmark,
   LogOut,
   MessageSquare,
@@ -22,6 +23,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react-native'
+import { useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, Switch, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button } from '@/components/ui'
@@ -29,6 +31,7 @@ import { useLogout } from '@/features/auth'
 import { money } from '@/features/product'
 import { useMyProfile } from '@/features/profile'
 import {
+  ShopGuideModal,
   useShopDisputes,
   useShopOrders,
   useShopReviewReport,
@@ -53,6 +56,7 @@ interface MenuItem {
 export default function ShopAccountTab() {
   const { user } = useAuth()
   const showToast = useUiStore((s) => s.showToast)
+  const [guideOpen, setGuideOpen] = useState(false)
   const logout = useLogout()
   const profile = useMyProfile()
   const toggleShopActive = useToggleMyShopActive()
@@ -119,7 +123,7 @@ export default function ShopAccountTab() {
       iconColor: '#ea580c',
       label: 'Chiến dịch giải cứu',
       desc: 'Lời kêu gọi, góp lô hàng, đề xuất chiến dịch',
-      href: '/shop/campaigns',
+      onPress: () => router.navigate('/shop/campaigns'),
     },
     {
       icon: AlertTriangle,
@@ -181,6 +185,14 @@ export default function ShopAccountTab() {
           pathname: '/shop/chat/[id]' as any,
           params: { id: '1', partnerName: 'Trung tâm hỗ trợ CapNong', partnerRole: 'ADMIN' },
         }),
+    },
+    {
+      icon: HelpCircle,
+      iconBg: 'bg-leaf-50',
+      iconColor: '#326318',
+      label: 'Hướng dẫn dùng app',
+      desc: 'Xem lại cẩm nang đăng bán, đóng gói và quản lý gian hàng',
+      onPress: () => setGuideOpen(true),
     },
   ]
 
@@ -443,6 +455,8 @@ export default function ShopAccountTab() {
           onPress={() => logout.mutate()}
         />
       </ScrollView>
+
+      <ShopGuideModal visible={guideOpen} onClose={() => setGuideOpen(false)} />
     </SafeAreaView>
   )
 }

@@ -1,4 +1,5 @@
 export { ListingRow, ListingStatusChip, ShopOrderRow, StatTile } from './components/ShopWidgets'
+export { ShopGuideModal, shopGuideStorageKey } from './components/ShopGuideModal'
 export {
   createProductWithImages,
   shopKeys,
@@ -12,6 +13,7 @@ export {
   useCreateShopProduct,
   useSaveBundle,
   useDeleteListing,
+  useToggleListingStatus,
   useProductImageAction,
   useShopProductImages,
   useSuggestDescription,

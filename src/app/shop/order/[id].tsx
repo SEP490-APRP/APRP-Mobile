@@ -279,13 +279,13 @@ export default function ShopOrderDetail() {
               icon={Boxes}
               disabled={!allPacked}
               loading={busy && action.variables?.action === 'ready'}
-              onPress={() => run('ready', `Đơn #${orderId} đã sẵn sàng. Shipper có thể nhận đơn.`)}
+              onPress={() => run('ready', `Đơn #${orderId} đã sẵn sàng. Tài xế có thể nhận đơn.`)}
               className="min-h-[48px] flex-[1.6]"
             />
           )}
           {(stage === 'shipping' || o.status === 'RETURNING_TO_SHOP') && (
             <Button
-              title={o.status === 'RETURNING_TO_SHOP' ? 'Theo dõi tài xế trả hàng' : 'Theo dõi shipper trên bản đồ'}
+              title={o.status === 'RETURNING_TO_SHOP' ? 'Theo dõi tài xế trả hàng' : 'Theo dõi tài xế trên bản đồ'}
               icon={Navigation}
               onPress={() => router.push({ pathname: '/shop/tracking/[id]', params: { id: String(orderId) } })}
               className="min-h-[48px] flex-1"

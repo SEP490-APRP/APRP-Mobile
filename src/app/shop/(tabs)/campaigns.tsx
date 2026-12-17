@@ -1,11 +1,11 @@
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { ClipboardList, Lightbulb, Megaphone, ShieldCheck, Sprout, XCircle, type LucideIcon } from 'lucide-react-native'
 import { useEffect, useMemo, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useQueryClient } from '@tanstack/react-query'
 import { AppText, BottomSheet, Button, EmptyState, Skeleton } from '@/components/ui'
-import { BackButton } from '@/features/auth/components'
+import { NotificationBellButton } from '@/features/notification'
 import {
   CallCard,
   invitesFromNotifications,
@@ -33,11 +33,14 @@ import { cn } from '@/utils/helpers'
 
 type View_ = 'calls' | 'mine' | 'propose'
 
-/** Kênh Nhà Vườn › Chiến dịch giải cứu (pages/farmer/Campaigns.tsx): lời kêu gọi, lô của tôi, đề xuất chiến dịch */
-export default function ShopCampaignsScreen() {
+const isView = (v: unknown): v is View_ => v === 'calls' || v === 'mine' || v === 'propose'
+
+/** Tab chính Nhà Vườn › Chiến dịch giải cứu: lời kêu gọi, lô của tôi, đề xuất chiến dịch */
+export default function ShopCampaignsTab() {
+  const params = useLocalSearchParams<{ tab?: string }>()
   const qc = useQueryClient()
   const showToast = useUiStore((s) => s.showToast)
-  const [view, setView] = useState<View_>('calls')
+  const [view, setView] = useState<View_>(isView(params.tab) ? params.tab : 'calls')
   const [registering, setRegistering] = useState<CampaignResponse | null>(null)
   const [policyModal, setPolicyModal] = useState<'view' | { acceptFor: CampaignResponse } | null>(null)
   const [policyAccepted, setPolicyAccepted] = useState(false)
@@ -49,6 +52,10 @@ export default function ShopCampaignsScreen() {
   const [declined, setDeclined] = useState<Set<number>>(new Set())
   const [invitePopup, setInvitePopup] = useState(false)
   const [popupShown, setPopupShown] = useState(false)
+
+  useEffect(() => {
+    if (isView(params.tab)) setView(params.tab)
+  }, [params.tab])
 
   useEffect(() => {
     void readDeclinedInvites().then(setDeclined)
@@ -100,21 +107,27 @@ export default function ShopCampaignsScreen() {
   }
 
   const tabs: { id: View_; icon: LucideIcon; title: string; desc: string; n: number | null; alert: number }[] = [
-    { id: 'calls', icon: Megaphone, title: 'Đang kêu gọi', desc: 'Chiến dịch đang cần hàng', n: calls.data?.length ?? 0, alert: adminInvites.length },
-    { id: 'mine', icon: ClipboardList, title: 'Lô của tôi', desc: 'Duyệt, cân hàng, chi trả', n: mine.data?.length ?? 0, alert: 0 },
-    { id: 'propose', icon: Lightbulb, title: 'Đề xuất', desc: 'Tự đề xuất, rủ shop', n: null, alert: pendingProposalInvites.length },
+    { id: 'calls', icon: Megaphone, title: 'Đang kêu gọi', desc: 'Cần góp hàng', n: calls.data?.length ?? 0, alert: adminInvites.length },
+    { id: 'mine', icon: ClipboardList, title: 'Lô của tôi', desc: 'Duyệt & cân', n: mine.data?.length ?? 0, alert: 0 },
+    { id: 'propose', icon: Lightbulb, title: 'Đề xuất', desc: 'Mở & rủ vườn', n: null, alert: pendingProposalInvites.length },
   ]
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
-      <View className="flex-row items-center gap-2 px-4 py-2">
-        <BackButton />
-        <AppText weight="extrabold" className="flex-1 text-lg">
-          Chiến dịch giải cứu
-        </AppText>
+      <View className="flex-row items-center justify-between border-b border-line bg-paper px-4 pb-3 pt-3">
+        <View className="min-w-0 flex-1 pr-2">
+          <AppText accessibilityRole="header" weight="extrabold" className="text-xl text-ink">
+            Chiến dịch giải cứu
+          </AppText>
+          <AppText className="text-xs text-ink-muted">
+            Góp lô nông sản · Theo dõi thu mua · Đề xuất mới
+          </AppText>
+        </View>
+        <NotificationBellButton role="shop" variant="default" size={18} />
       </View>
+
       <ScrollView
-        contentContainerClassName="gap-4 px-4 pb-12"
+        contentContainerClassName="gap-4 px-4 pb-12 pt-3"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.leaf700} colors={[colors.leaf700]} />}
       >
         <View className="flex-row gap-2">
@@ -126,7 +139,7 @@ export default function ShopCampaignsScreen() {
                 onPress={() => setView(id)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
-                className={cn('flex-1 gap-1.5 rounded-2xl border-2 p-3', on ? 'border-leaf-700 bg-leaf-50' : 'border-line bg-white')}
+                className={cn('flex-1 gap-1.5 rounded-2xl border-2 p-2.5', on ? 'border-leaf-700 bg-leaf-50' : 'border-line bg-white')}
               >
                 <View className="flex-row items-center justify-between">
                   <View className={cn('h-8 w-8 items-center justify-center rounded-xl', on ? 'bg-leaf-700' : 'bg-leaf-50')}>
@@ -134,7 +147,7 @@ export default function ShopCampaignsScreen() {
                   </View>
                   {alert > 0 ? (
                     <View className="min-w-5 rounded-full bg-orange-600 px-1.5">
-                      <AppText weight="extrabold" className="text-center text-[11px] text-white">
+                      <AppText weight="extrabold" className="text-center text-xs text-white">
                         {alert}
                       </AppText>
                     </View>
@@ -144,10 +157,12 @@ export default function ShopCampaignsScreen() {
                     </AppText>
                   ) : null}
                 </View>
-                <AppText weight="extrabold" className="text-[13px]">
+                <AppText weight="extrabold" numberOfLines={1} className="text-[13px] text-ink">
                   {title}
                 </AppText>
-                <AppText className="text-[11px] leading-snug text-ink-subtle">{desc}</AppText>
+                <AppText numberOfLines={1} className="text-xs leading-snug text-ink-subtle">
+                  {desc}
+                </AppText>
               </Pressable>
             )
           })}
@@ -303,19 +318,19 @@ function AdminInviteSheet({
         {!!inv.message && <Notice tone="leaf">“{inv.message}”</Notice>}
         <View className="flex-row gap-2 rounded-2xl bg-paper p-3">
           <View className="flex-1">
-            <AppText className="text-[11px] text-ink-subtle">Giá thu mua</AppText>
+            <AppText className="text-xs text-ink-subtle">Giá thu mua</AppText>
             <AppText weight="extrabold" className="text-sm">
               {formatVnd(c.rescuePricePerKg)}/kg
             </AppText>
           </View>
           <View className="flex-1">
-            <AppText className="text-[11px] text-ink-subtle">Còn cần gom</AppText>
+            <AppText className="text-xs text-ink-subtle">Còn cần gom</AppText>
             <AppText weight="extrabold" className="text-sm">
               {formatKg(remaining)}
             </AppText>
           </View>
           <View className="flex-1">
-            <AppText className="text-[11px] text-ink-subtle">Hạn góp hàng</AppText>
+            <AppText className="text-xs text-ink-subtle">Hạn góp hàng</AppText>
             <AppText weight="extrabold" className="text-sm">
               {fmtDate(c.farmCutoffAt ?? c.cutoffAt)}
             </AppText>

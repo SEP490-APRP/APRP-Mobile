@@ -97,9 +97,9 @@ export function StageHint({ order }: { order: Pick<OrderResponse, 'status' | 'pa
             ? { box: 'bg-sky-50 border-sky-200', text: 'text-sky-800', Icon: Navigation, color: '#0369a1' }
             : { box: 'bg-amber-50 border-amber-200', text: 'text-amber-800', Icon: Boxes, color: '#b45309' }
   return (
-    <View className={cn('flex-row gap-2 rounded-xl border p-3', tone.box)}>
+    <View className={cn('flex-row items-center gap-2 rounded-xl border px-3 py-2', tone.box)}>
       <tone.Icon size={16} color={tone.color} />
-      <AppText className={cn('flex-1 text-xs leading-relaxed', tone.text)}>{text}</AppText>
+      <AppText className={cn('flex-1 text-xs leading-snug', tone.text)}>{text}</AppText>
     </View>
   )
 }
@@ -108,9 +108,9 @@ export function StageHint({ order }: { order: Pick<OrderResponse, 'status' | 'pa
 export function WeightPledge({ checked, onToggle }: { checked: boolean; onToggle: () => void }) {
   return (
     <View className="flex-row items-center">
-      <Checkbox checked={checked} onChange={onToggle} label="Cam kết cân đủ trọng lượng" />
+      <Checkbox checked={checked} onChange={onToggle} label="Cam kết cân đủ ký và đóng gói tươi sạch" />
       <Pressable onPress={onToggle} accessible={false} className="flex-1">
-        <AppText className="text-xs leading-relaxed text-ink-muted">{WEIGHT_PLEDGE}</AppText>
+        <AppText weight="medium" className="text-xs leading-snug text-ink">{WEIGHT_PLEDGE}</AppText>
       </Pressable>
     </View>
   )
@@ -141,6 +141,9 @@ export function ShopOrderCard({
   const stage = shopOrderStage(order.status)
   const items = order.items ?? []
   const more = items.length - MAX_ITEMS
+  const goodsTotal = items.reduce((sum, it) => sum + itemSubtotal(it), 0)
+  const totalAmount = Number(order.totalAmount || 0)
+  const shippingFee = Number(order.shippingFee ?? 0)
 
   return (
     <View className="overflow-hidden rounded-panel border border-line bg-white">
@@ -150,7 +153,7 @@ export function ShopOrderCard({
         accessibilityLabel={`Đơn #${id}`}
         className="active:opacity-80"
       >
-        <View className="gap-1.5 border-b border-line bg-white px-4 py-3">
+        <View className="gap-1.5 border-b border-line bg-white px-4 py-2.5">
           <View className="flex-row items-center gap-2">
             <AppText weight="extrabold" className="text-sm">
               #{id}
@@ -187,19 +190,27 @@ export function ShopOrderCard({
         </View>
       </Pressable>
 
-      <View className="gap-3 border-t border-line px-4 py-3">
-        <View className="flex-row items-center justify-between">
+      <View className="gap-2.5 border-t border-line px-4 py-2.5">
+        <View className="flex-row items-center justify-between gap-2">
           <Pressable onPress={onOpen} accessibilityRole="link" hitSlop={8} className="flex-row items-center gap-1">
             <AppText weight="semibold" className="text-sm text-leaf-700">
               Chi tiết
             </AppText>
             <ChevronRight size={16} color={colors.leaf700} />
           </Pressable>
-          <View className="flex-row items-baseline gap-1">
-            <AppText className="text-xs text-ink-muted">Tổng</AppText>
-            <AppText weight="extrabold" className="text-base text-leaf-700">
-              {money(Number(order.totalAmount || 0))}
-            </AppText>
+          <View className="items-end">
+            <View className="flex-row items-baseline gap-1">
+              <AppText className="text-xs text-ink-muted">Khách trả</AppText>
+              <AppText weight="extrabold" className="text-base text-leaf-700">
+                {money(totalAmount)}
+              </AppText>
+            </View>
+            {(shippingFee > 0 || (goodsTotal > 0 && totalAmount > goodsTotal)) && (
+              <AppText className="text-xs text-ink-muted">
+                Tiền hàng {money(goodsTotal)}
+                {shippingFee > 0 ? ` · Phí giao ${money(shippingFee)}` : ' · Đã gồm phí giao'}
+              </AppText>
+            )}
           </View>
         </View>
 
@@ -233,7 +244,7 @@ export function ShopOrderCard({
             )}
             {(stage === 'shipping' || stage === 'returning') && (
               <Button
-                title={stage === 'returning' ? 'Theo dõi tài xế' : 'Theo dõi shipper'}
+                title={stage === 'returning' ? 'Theo dõi tài xế hoàn hàng' : 'Theo dõi tài xế'}
                 icon={Navigation}
                 onPress={onTrack}
                 className="min-h-[44px] flex-1"

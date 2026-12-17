@@ -55,14 +55,14 @@ export const COMBO_TYPE_OPTIONS = [
 
 export const COMBO_REGION_OPTIONS = [
   { value: 'MIEN_BAC', label: 'Miền Bắc' },
-  { value: 'MIEN_TRUNG', label: 'Miền Trung (gồm Đà Lạt)' },
+  { value: 'MIEN_TRUNG', label: 'Miền Trung ' },
   { value: 'MIEN_NAM', label: 'Miền Nam' },
   { value: 'MIEN_TAY', label: 'Miền Tây' },
 ] as const
 
 export function normalizeComboRegion(raw?: string | null): string {
   const trimmed = (raw ?? '').trim()
-  if (!trimmed) return 'MIEN_TRUNG'
+  if (!trimmed) return ''
   if (trimmed.toUpperCase() === 'DA_LAT') return 'MIEN_TRUNG'
   return trimmed
 }
@@ -97,22 +97,22 @@ export function emptyBundleForm(kind: BundleKind): BundleFormValues {
   return kind === 'COMBO'
     ? {
         name: '',
-        price: '149000',
-        totalQuantity: '20',
+        price: '',
+        totalQuantity: '',
         mealType: 'DINNER',
         type: '',
-        region: 'MIEN_TRUNG',
+        region: '',
         note: '',
         description: '',
       }
     : {
         name: '',
-        price: '79000',
-        totalQuantity: '10',
+        price: '',
+        totalQuantity: '',
         mealType: '',
         type: '',
         region: '',
-        note: 'Khoảng 5kg, rau củ quả tươi thu hoạch trong ngày',
+        note: '',
         description: '',
       }
 }
