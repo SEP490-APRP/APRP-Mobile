@@ -24,6 +24,7 @@ import {
   ProductGrid,
   productShopId,
   QuantityStepper,
+  resolveProductPrices,
   toStorefrontProduct,
   useProductDetail,
 } from '@/features/product'
@@ -35,9 +36,9 @@ import {
   useReactToReview,
   useShopReviews,
 } from '@/features/review'
-import { useUser } from '@/features/user'
+import { usePublicShop } from '@/features/user'
 import { useCreateReferralLink } from '@/features/referral'
-import { useAuth } from '@/stores'
+import { useAuth, useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { absoluteUrl, cn } from '@/utils/helpers'
 
@@ -74,7 +75,8 @@ export default function ProductDetailScreen() {
   const reviews = reviewsQuery.data ?? []
   const shopId = product ? productShopId(product) : undefined
   const shopReviews = useShopReviews(shopId).data ?? []
-  const shopOwner = useUser(shopId).data ?? null
+  const shopOwner = usePublicShop(shopId).data ?? null
+  const isShopPaused = Boolean(shopOwner && (shopOwner.status !== 'ACTIVE' || shopOwner.shopActive === false))
   const react = useReactToReview()
   const reactingId = react.isPending ? react.variables.reviewId : null
 
@@ -82,6 +84,7 @@ export default function ProductDetailScreen() {
   const { addProduct, pendingId } = useAddProductToCart()
   const createLink = useCreateReferralLink()
   const { user, isAuthenticated } = useAuth()
+  const showToast = useUiStore((s) => s.showToast)
   const [quantity, setQuantity] = useState(1)
   const [tab, setTab] = useState<Tab>('Mô tả')
   const [expanded, setExpanded] = useState(false)
@@ -137,9 +140,12 @@ export default function ProductDetailScreen() {
   const farmName = product.shopName || product.shop?.shopName || (shopId ? `Nông trại #${shopId}` : 'Nông trại đối tác')
   const stock = product.stockKg ?? product.stockQuantity ?? 0
   const outOfStock = stock <= 0
-  const basePrice = product.pricePerKg ?? product.sellingPrice ?? 0
-  const hasDiscount = product.salePrice != null && product.salePrice > 0
-  const price = hasDiscount ? product.salePrice! : basePrice
+  const {
+    basePrice,
+    price,
+    hasDiscount,
+    discountPercent: resolvedDiscountPercent,
+  } = resolveProductPrices(product)
   const unit = product.unit || 'kg'
   const rating = averageRating(reviews)
   const shopRating = averageRating(shopReviews)
@@ -264,10 +270,10 @@ export default function ProductDetailScreen() {
               <AppText weight="medium" className="text-base text-ink-subtle line-through">
                 {vnd(basePrice)}/{unit}
               </AppText>
-              {!!product.discountPercent && (
+              {resolvedDiscountPercent > 0 && (
                 <View className="rounded-full bg-red-500 px-2 py-0.5">
                   <AppText weight="bold" className="text-xs text-white">
-                    -{product.discountPercent}%
+                    -{resolvedDiscountPercent}%
                   </AppText>
                 </View>
               )}
@@ -366,9 +372,18 @@ export default function ProductDetailScreen() {
             <Store size={26} color={colors.leaf700} />
           </View>
           <View className="flex-1">
-            <AppText weight="extrabold" numberOfLines={1} className="text-base">
-              {shopOwner?.shopName || farmName}
-            </AppText>
+            <View className="flex-row items-center gap-2">
+              <AppText weight="extrabold" numberOfLines={1} className="shrink text-base">
+                {shopOwner?.shopName || farmName}
+              </AppText>
+              {isShopPaused && (
+                <View className="rounded-full bg-amber-100 px-2 py-0.5">
+                  <AppText weight="bold" className="text-[11px] text-amber-800">
+                    Tạm nghỉ
+                  </AppText>
+                </View>
+              )}
+            </View>
             <AppText numberOfLines={1} className="text-xs text-ink-muted">
               {shopReviews.length > 0
                 ? `${shopRating.toFixed(1)}★ · ${shopReviews.length} đánh giá`
@@ -492,20 +507,32 @@ export default function ProductDetailScreen() {
           min={minOrder}
           max={Math.max(minOrder, Math.floor(stock) - inCart)}
           unit={unit}
-          disabled={outOfStock}
+          disabled={outOfStock || isShopPaused}
           onChange={setQuantity}
         />
         <Button
-          title={adding ? 'Đang thêm...' : outOfStock ? 'Hết hàng' : 'Thêm vào giỏ'}
+          title={
+            adding
+              ? 'Đang thêm...'
+              : isShopPaused
+                ? 'Shop tạm nghỉ'
+                : outOfStock
+                  ? 'Hết hàng'
+                  : 'Thêm vào giỏ'
+          }
           icon={ShoppingCart}
           loading={adding}
-          disabled={outOfStock}
-          onPress={() =>
+          disabled={outOfStock || isShopPaused}
+          onPress={() => {
+            if (isShopPaused) {
+              showToast('Cửa hàng hiện đang tạm nghỉ bán, chưa thể thêm sản phẩm vào giỏ.')
+              return
+            }
             addProduct(product.id, {
               quantity,
               successMessage: `Đã thêm ${quantity} ${unit} ${product.productName} vào giỏ hàng`,
             })
-          }
+          }}
           className="flex-1"
         />
       </View>

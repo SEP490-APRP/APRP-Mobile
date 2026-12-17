@@ -61,10 +61,24 @@ export function ShopListingCard({
               {item.category} · #{item.id}
             </AppText>
           </View>
-          <AppText weight="extrabold" className="text-base text-leaf-700">
-            {money(item.price)}
-            <Text className="text-xs text-ink-muted">/{item.unit}</Text>
-          </AppText>
+          <View className="flex-row flex-wrap items-baseline gap-2">
+            <AppText weight="extrabold" className="text-base text-leaf-700">
+              {money(item.price)}
+              <Text className="text-xs text-ink-muted">/{item.unit}</Text>
+            </AppText>
+            {item.originalPrice != null && item.originalPrice > item.price && (
+              <>
+                <AppText className="text-xs text-ink-subtle line-through">{money(item.originalPrice)}</AppText>
+                {!!item.discountPercent && item.discountPercent > 0 && (
+                  <View className="rounded-md bg-rose-50 px-1.5 py-0.5">
+                    <AppText weight="bold" className="text-[11px] text-sale">
+                      -{item.discountPercent}%
+                    </AppText>
+                  </View>
+                )}
+              </>
+            )}
+          </View>
         </View>
       </Pressable>
 

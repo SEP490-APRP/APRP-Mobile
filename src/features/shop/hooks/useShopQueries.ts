@@ -43,7 +43,9 @@ export function useShopOrders(params: FetchOrdersParams = { page: 0, size: 50 })
   return useQuery({
     queryKey: shopKeys.orders(params),
     queryFn: () => orderService.fetchShopOrders(params),
-    refetchInterval: 20_000,
+    staleTime: 20_000,
+    refetchInterval: 45_000,
+    refetchIntervalInBackground: false,
   })
 }
 
@@ -79,7 +81,9 @@ export function useShopOrderFeed(tab: ShopOrderTab) {
     initialPageParam: 0,
     queryFn: ({ pageParam }) => orderService.fetchShopOrders({ page: pageParam, size: FEED_SIZE, statuses }),
     getNextPageParam: (last, _all, page) => (last.last || !last.content?.length ? undefined : page + 1),
-    refetchInterval: 20_000,
+    staleTime: 20_000,
+    refetchInterval: 45_000,
+    refetchIntervalInBackground: false,
   })
 }
 

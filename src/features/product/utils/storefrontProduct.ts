@@ -19,18 +19,32 @@ export type Product = {
   unit: string
 }
 
+export function resolveProductPrices(p: Pick<ProductResponse, 'pricePerKg' | 'sellingPrice' | 'price' | 'salePrice' | 'discountPercent'>) {
+  const original = p.pricePerKg ?? p.sellingPrice ?? p.price ?? 0
+  const rawDiscount = p.discountPercent ?? 0
+  const salePrice =
+    p.salePrice != null && p.salePrice > 0
+      ? p.salePrice
+      : rawDiscount > 0
+        ? Math.round(original * (1 - rawDiscount / 100))
+        : original
+  const hasDiscount = original > salePrice
+  const computedDiscount = hasDiscount && original > 0
+    ? Math.round((1 - salePrice / original) * 100)
+    : 0
+  return {
+    basePrice: original,
+    price: salePrice,
+    hasDiscount,
+    discountPercent: rawDiscount > 0 ? rawDiscount : computedDiscount,
+  }
+}
+
 /**
  * Đổi ProductResponse của API sang Product mà ProductCard hiển thị.
  */
 export function toStorefrontProduct(p: ProductResponse): Product {
-  const original = p.sellingPrice ?? p.price ?? 0
-  const discount = p.discountPercent ?? 0
-  const price =
-    p.salePrice != null && p.salePrice > 0
-      ? p.salePrice
-      : discount > 0
-        ? Math.round(original * (1 - discount / 100))
-        : original
+  const { basePrice: original, price } = resolveProductPrices(p)
   const category =
     typeof p.category === 'object' && p.category
       ? p.category.name

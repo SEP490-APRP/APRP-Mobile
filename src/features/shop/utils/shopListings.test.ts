@@ -25,7 +25,7 @@ const products = [
     rejectReason: 'Ảnh mờ',
     category: 'Trái cây',
   },
-  { id: 3, productName: 'Dâu tây', unit: 'hộp', price: 90000, stock: 8, status: 'PENDING' },
+  { id: 3, productName: 'Dâu tây', unit: 'hộp', price: 90000, discountPercent: 20, stock: 8, status: 'PENDING' },
 ] as ProductResponse[]
 const combos = [
   { comboId: 9, comboName: 'Combo canh chua', price: 79000, totalQuantity: 10, soldQuantity: 4, status: 'ACTIVE' },
@@ -39,6 +39,7 @@ describe('shopListings', () => {
     expect(list.map((l) => l.key)).toEqual(['p1', 'p2', 'p3', 'combo-9', 'mystery-4'])
     expect(list[0]).toMatchObject({ kind: 'SINGLE', price: 18000, stock: 30, category: 'Rau củ' })
     expect(list[1]).toMatchObject({ category: 'Trái cây', rejectReason: 'Ảnh mờ', statusKey: 'REJECTED' })
+    expect(list[2]).toMatchObject({ price: 72000, originalPrice: 90000, discountPercent: 20 })
     expect(list[3]).toMatchObject({ kind: 'COMBO', stock: 6, sold: 4 })
     expect(list[4]).toMatchObject({ kind: 'MYSTERY_BOX', statusKey: 'INACTIVE' })
   })

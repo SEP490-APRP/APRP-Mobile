@@ -76,19 +76,28 @@ export function shopOrderStage(status?: string | null): ShopOrderStage {
 /** Shop huỷ được khi chưa giao cho shipper. */
 export const shopCanCancel = (status?: string | null) => ['confirm', 'pack'].includes(shopOrderStage(status))
 
-/** Khách đã trả trước (PayOS) thì shop không thu tiền khi giao. */
+/** Khách đã trả trước (PayOS / chuyển khoản / ví CapNong) thì shop không thu tiền khi giao. */
 export const isPrepaid = (o: Pick<OrderResponse, 'status' | 'paymentMethod'>) =>
-  o.status === 'PAID' || ['PAYOS', 'TRANSFER'].includes(o.paymentMethod?.toUpperCase() ?? '')
+  o.status === 'PAID' || ['PAYOS', 'TRANSFER', 'WALLET'].includes(o.paymentMethod?.toUpperCase() ?? '')
+
+/** Nhãn hiển thị phương thức thanh toán cho đơn của shop. */
+export function prepaidLabel(o: Pick<OrderResponse, 'status' | 'paymentMethod'>): string {
+  if (!isPrepaid(o)) return 'Thu COD'
+  return o.paymentMethod?.toUpperCase() === 'WALLET' ? 'Đã trả bằng Ví' : 'Đã trả VietQR'
+}
 
 /** Lời nhắc theo bước, lấy từ các khối thông báo trong thẻ đơn bản web. */
 export function stageHint(o: Pick<OrderResponse, 'status' | 'paymentMethod' | 'failReason'>): string {
   switch (shopOrderStage(o.status)) {
     case 'confirm':
-      return isPrepaid(o)
-        ? 'Khách đã thanh toán qua VietQR. Bạn chỉ cần xác nhận và chuẩn bị hàng.'
-        : 'Đơn thu tiền khi giao (COD). Xác nhận để bắt đầu chuẩn bị hàng.'
+      if (!isPrepaid(o)) {
+        return 'Đơn thu tiền khi giao (COD). Xác nhận để bắt đầu chuẩn bị hàng.'
+      }
+      return o.paymentMethod?.toUpperCase() === 'WALLET'
+        ? 'Khách đã thanh toán qua Ví CapNong. Bạn chỉ cần xác nhận và chuẩn bị hàng.'
+        : 'Khách đã thanh toán qua VietQR. Bạn chỉ cần xác nhận và chuẩn bị hàng.'
     case 'pack':
-      return 'Đóng thùng xong thì bấm "Sẵn sàng giao" để shipper thấy đơn và tới lấy.'
+      return 'Đóng thùng xong thì bấm "Đóng gói" để xác nhận chuẩn bị và bàn giao cho shipper.'
     case 'waiting_shipper':
       return 'Đã đóng thùng xong. Đơn đang chờ shipper nhận giao.'
     case 'shipping':

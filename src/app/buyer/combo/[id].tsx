@@ -8,7 +8,8 @@ import { BackButton } from '@/features/auth/components'
 import { useAddProductToCart } from '@/features/cart'
 import { ComboImage, discountLabel, soldPercent, useComboDetail, type ComboKind } from '@/features/combo'
 import { useCreateReferralLink } from '@/features/referral'
-import { useAuth } from '@/stores'
+import { usePublicShop } from '@/features/user'
+import { useAuth, useUiStore } from '@/stores'
 import { money, QuantityStepper } from '@/features/product'
 import { colors } from '@/theme/colors'
 import { absoluteUrl, cn } from '@/utils/helpers'
@@ -27,7 +28,10 @@ export default function ComboDetailScreen() {
   const detail = useComboDetail(kind, id)
   const { addProduct, pendingId } = useAddProductToCart()
   const { isAuthenticated, user } = useAuth()
+  const showToast = useUiStore((s) => s.showToast)
   const createLink = useCreateReferralLink()
+  const shopOwner = usePublicShop(detail.data?.card.shopId).data ?? null
+  const isShopPaused = Boolean(shopOwner && (shopOwner.status !== 'ACTIVE' || shopOwner.shopActive === false))
   const [qty, setQty] = useState(1)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -188,9 +192,18 @@ export default function ComboDetailScreen() {
               <Store size={18} color={colors.leaf700} />
             </View>
             <View className="flex-1">
-              <AppText weight="bold" className="text-sm">
-                {c.shopName || 'Nhà vườn'}
-              </AppText>
+              <View className="flex-row items-center gap-2">
+                <AppText weight="bold" className="text-sm">
+                  {c.shopName || 'Nhà vườn'}
+                </AppText>
+                {isShopPaused && (
+                  <View className="rounded-full bg-amber-100 px-2 py-0.5">
+                    <AppText weight="bold" className="text-[11px] text-amber-800">
+                      Tạm nghỉ
+                    </AppText>
+                  </View>
+                )}
+              </View>
               <AppText className="text-xs text-ink-muted">Xem cửa hàng</AppText>
             </View>
           </Pressable>
@@ -243,19 +256,23 @@ export default function ComboDetailScreen() {
       </ScrollView>
 
       <View className="flex-row items-center gap-3 border-t border-line bg-white px-4 pt-3">
-        <QuantityStepper value={qty} min={1} max={maxQty} unit={mystery ? 'túi' : 'gói'} disabled={soldOut} onChange={setQty} />
+        <QuantityStepper value={qty} min={1} max={maxQty} unit={mystery ? 'túi' : 'gói'} disabled={soldOut || isShopPaused} onChange={setQty} />
         <Button
-          title={soldOut ? 'Tạm hết hàng' : 'Thêm vào giỏ'}
+          title={isShopPaused ? 'Shop tạm nghỉ' : soldOut ? 'Tạm hết hàng' : 'Thêm vào giỏ'}
           icon={ShoppingBasket}
-          disabled={soldOut}
+          disabled={soldOut || isShopPaused}
           loading={pendingId === c.id}
-          onPress={() =>
+          onPress={() => {
+            if (isShopPaused) {
+              showToast('Cửa hàng hiện đang tạm nghỉ bán, chưa thể thêm vào giỏ.')
+              return
+            }
             addProduct(c.id, {
               itemType: c.kind,
               quantity: qty,
               successMessage: mystery ? 'Đã thêm túi mù vào giỏ!' : 'Đã thêm combo vào giỏ!',
             })
-          }
+          }}
           className="flex-1"
         />
       </View>

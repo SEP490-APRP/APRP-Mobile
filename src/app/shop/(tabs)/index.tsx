@@ -84,7 +84,7 @@ export default function ShopDashboard() {
 
   const wallet = walletQuery.data
   const availableBalance = Math.max(0, Number(wallet?.availableBalance ?? wallet?.balance ?? 0))
-  const avgRating = reviewReport.data?.averageRating ?? 4.8
+  const avgRating = reviewReport.data?.averageRating ?? 0
   const pendingDisputes = disputesQuery.data?.totalElements ?? 0
 
   // Tổng số tin nhắn chưa đọc
@@ -175,10 +175,18 @@ export default function ShopDashboard() {
 
   // Doanh thu thực tế theo kỳ lọc
   const displayRevenue = useMemo(() => {
-    const allRevenue = wallet?.totalRevenueAllTime ?? wallet?.balance ?? 0
-    if (period === 'all') return allRevenue
-
+    const allRevenue = Number(wallet?.totalRevenueAllTime ?? 0)
     const orderList = orders.data?.content ?? []
+    const isRevenueOrder = (status?: string | null) => status === 'COMPLETED' || status === 'DELIVERED'
+
+    if (period === 'all') {
+      const ordersRev = orderList.reduce(
+        (sum, order) => (isRevenueOrder(order.status) ? sum + Number(order.totalAmount || 0) : sum),
+        0,
+      )
+      return Math.max(allRevenue, ordersRev)
+    }
+
     const now = new Date()
     const cutoff = new Date(now)
     if (period === 'week') {
@@ -194,15 +202,13 @@ export default function ShopDashboard() {
     let periodRev = 0
     orderList.forEach((order) => {
       const dateStr = (order as any).createdAt || (order as any).orderDate
-      if (dateStr && new Date(dateStr) >= cutoff) {
-        if (order.status === 'COMPLETED' || order.status === 'DELIVERED') {
-          periodRev += Number(order.totalAmount || 0)
-        }
+      if (dateStr && new Date(dateStr) >= cutoff && isRevenueOrder(order.status)) {
+        periodRev += Number(order.totalAmount || 0)
       }
     })
 
-    return periodRev > 0 ? periodRev : allRevenue
-  }, [wallet?.totalRevenueAllTime, wallet?.balance, period, orders.data?.content])
+    return periodRev
+  }, [wallet?.totalRevenueAllTime, period, orders.data?.content])
 
   const rows =
     tab === 'PRODUCT'
@@ -447,10 +453,10 @@ export default function ShopDashboard() {
                     Đánh giá shop
                   </AppText>
                   <AppText weight="extrabold" numberOfLines={1} className="mt-1 text-base text-ink">
-                    {avgRating.toFixed(1)} ⭐
+                    {avgRating > 0 ? avgRating.toFixed(1) : '–'} ⭐
                   </AppText>
                   <AppText className="mt-0.5 text-[9px] text-amber-700 font-bold">
-                    {avgRating >= 4.5 ? 'Rất tích cực' : avgRating >= 3.5 ? 'Tích cực' : 'Cần cải thiện'}
+                    {avgRating >= 4.5 ? 'Rất tích cực' : avgRating >= 3.5 ? 'Tích cực' : avgRating > 0 ? 'Cần cải thiện' : 'Chưa có đánh giá'}
                   </AppText>
                 </View>
 

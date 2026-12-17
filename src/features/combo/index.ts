@@ -5,6 +5,7 @@ export {
   comboKeys,
   useComboCards,
   useComboDetail,
+  useShopCombos,
   useShopMysteryBoxes,
   type ComboDetail,
 } from './hooks/useComboQueries'

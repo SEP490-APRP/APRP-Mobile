@@ -26,6 +26,7 @@ import {
   itemName,
   itemSubtotal,
   orderTime,
+  prepaidLabel,
   shopCanCancel,
   shopOrderStage,
   stageHint,
@@ -45,7 +46,7 @@ export function PaymentChip({ order }: { order: Pick<OrderResponse, 'status' | '
     >
       {prepaid ? <QrCode size={12} color={colors.leaf700} /> : <Banknote size={12} color={colors.soil600} />}
       <AppText weight="bold" className={cn('text-xs', prepaid ? 'text-leaf-700' : 'text-soil-700')}>
-        {prepaid ? 'Đã trả VietQR' : 'Thu COD'}
+        {prepaidLabel(order)}
       </AppText>
     </View>
   )

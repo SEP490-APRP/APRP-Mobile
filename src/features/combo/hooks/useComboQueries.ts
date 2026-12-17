@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { comboService } from '@/services/combo.service'
 import { mysteryBoxService } from '@/services/mysteryBox.service'
-import { buildComboCards, comboToCard, mysteryToCard, type ComboCard, type ComboKind } from '../utils/comboCards'
+import { buildComboCards, comboToCard, isMeaningfulComboName, mysteryToCard, type ComboCard, type ComboKind } from '../utils/comboCards'
 
 export const comboKeys = {
   all: ['combos'] as const,
@@ -45,6 +45,18 @@ export function useShopMysteryBoxes(shopId: number) {
         .filter((b) => (b.shopId ?? b.shopOwnerId) === shopId)
         .map(mysteryToCard)
         .filter((c) => c.id > 0),
+  })
+}
+
+/** Combo nông sản của một shop, cho trang cửa hàng. */
+export function useShopCombos(shopId: number) {
+  return useQuery({
+    queryKey: comboKeys.combos(),
+    queryFn: async () => (await comboService.getCombos()).content ?? [],
+    select: (combos) =>
+      combos
+        .map(comboToCard)
+        .filter((c) => c.shopId === shopId && c.id > 0 && isMeaningfulComboName(c.name)),
   })
 }
 
