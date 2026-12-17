@@ -1,6 +1,6 @@
 import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
-import { MapPin, MessageCircle, Package, Star, Store, Ticket } from 'lucide-react-native'
+import { MapPin, MessageCircle, Package, Share2, Sparkles, Star, Store, Ticket } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -12,6 +12,7 @@ import { MysteryBoxTile, useShopCombos, useShopMysteryBoxes } from '@/features/c
 import { applyFilters, DEFAULT_FILTERS, ProductGrid, SORT_OPTIONS, useShopProducts, type SortId } from '@/features/product'
 import { averageRating, ReviewCard, StarRow, useReactToReview, useShopReviews } from '@/features/review'
 import { usePublicShop } from '@/features/user'
+import { useAffiliateShare } from '@/features/referral'
 import { useReceiveVoucher, useShopVouchers, VoucherCard } from '@/features/voucher'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
@@ -42,6 +43,7 @@ export default function ShopScreen() {
   const cart = useCartQuantities()
   const { addProduct, pendingId } = useAddProductToCart()
   const startChat = useStartConversation()
+  const { shareTarget, copyTargetLink, isSharing } = useAffiliateShare()
   const [sort, setSort] = useState<SortId>('featured')
   const [showAllReviews, setShowAllReviews] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -72,6 +74,14 @@ export default function ShopScreen() {
 
   const voucherList = vouchers.data?.vouchers ?? []
   const shownReviews = showAllReviews ? reviews : reviews.slice(0, REVIEW_PREVIEW)
+  const shareShop = () =>
+    shareTarget({
+      targetType: 'SHOP',
+      targetId: shopId,
+      title: shopName,
+      fallbackPath: `/cua-hang/${shopId}`,
+      shareMessage: (url) => `🌿 Giới thiệu nhà vườn ${shopName} nông sản tươi sạch trên CapNong: ${url}`,
+    })
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
@@ -80,6 +90,16 @@ export default function ShopScreen() {
         <AppText weight="extrabold" numberOfLines={1} className="flex-1 text-base">
           {shopName}
         </AppText>
+        <Pressable
+          onPress={() => void shareShop()}
+          disabled={isSharing}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Chia sẻ nhà vườn"
+          className="h-10 w-10 items-center justify-center rounded-full active:bg-leaf-50 disabled:opacity-50"
+        >
+          <Share2 size={20} color={colors.leaf700} />
+        </Pressable>
         <Pressable
           onPress={() => startChat.mutate(shopId, { onError: (err) => showToast(getErrorMessage(err, 'Không thể mở tin nhắn. Vui lòng thử lại.')) })}
           disabled={startChat.isPending}
@@ -164,6 +184,41 @@ export default function ShopScreen() {
               Nhắn tin cho Shop
             </AppText>
           </Pressable>
+        </View>
+
+        {/* Affiliate callout banner */}
+        <View className="flex-row items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
+          <View className="flex-1 pr-1">
+            <View className="flex-row items-center gap-1.5">
+              <Sparkles size={14} color="#d97706" />
+              <AppText weight="bold" className="text-xs text-amber-800">
+                Chia sẻ nhà vườn kiếm hoa hồng
+              </AppText>
+            </View>
+            <AppText className="mt-0.5 text-[11px] text-amber-700">
+              Nhận hoa hồng khi bạn bè mua nông sản từ nhà vườn này qua link của bạn
+            </AppText>
+          </View>
+          <View className="flex-row gap-1.5">
+            <Pressable
+              onPress={() => void copyTargetLink('SHOP', shopId, `/cua-hang/${shopId}`)}
+              disabled={isSharing}
+              className="rounded-xl border border-amber-400 bg-white px-2.5 py-1.5 active:opacity-80 disabled:opacity-50"
+            >
+              <AppText weight="bold" className="text-xs text-amber-800">
+                Chép link
+              </AppText>
+            </Pressable>
+            <Pressable
+              onPress={() => void shareShop()}
+              disabled={isSharing}
+              className="rounded-xl bg-amber-600 px-3 py-1.5 active:opacity-80 disabled:opacity-50"
+            >
+              <AppText weight="bold" className="text-xs text-white">
+                {isSharing ? '...' : 'Chia sẻ'}
+              </AppText>
+            </Pressable>
+          </View>
         </View>
 
         {/* Voucher của shop */}
