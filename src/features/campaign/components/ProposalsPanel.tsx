@@ -29,7 +29,7 @@ const MIN_LEAD_DAYS = 3
 const RADII = [5, 10, 20, 30, 50]
 
 const STATUS: Record<CampaignProposal['status'], { label: string; tone: 'leaf' | 'amber' | 'rose' | 'gray' }> = {
-  DRAFT: { label: 'Nháp · đang rủ shop', tone: 'leaf' },
+  DRAFT: { label: 'Nháp', tone: 'leaf' },
   SUBMITTED: { label: 'Đã gửi · chờ CapNong duyệt', tone: 'amber' },
   NEEDS_CHANGES: { label: 'Cần bổ sung', tone: 'amber' },
   APPROVED: { label: 'Đã duyệt thành chiến dịch', tone: 'leaf' },
@@ -552,111 +552,111 @@ function ProposalFormSheet({
           {save.error ? <Notice tone="rose">{getErrorMessage(save.error, 'Chưa lưu được đề xuất.')}</Notice> : null}
         </View>
       ) : (
-      <View className="gap-4">
-        <Notice tone="leaf">
-          Có thể lưu nháp khi chưa đủ thông tin. Muốn gửi duyệt cần đủ ảnh, câu chuyện, ngày thu hoạch (từ {fmtDate(minHarvest)}), giá mong muốn và
-          điểm tập kết.
-        </Notice>
-        <View className="gap-1.5">
-          <AppText weight="semibold" className="text-sm">
-            Danh mục
-          </AppText>
-          <View className="flex-row flex-wrap gap-2">
-            {(categories.data ?? []).map((cat) => {
-              const id = String(cat.categoryId)
-              const on = f.categoryId === id
-              return (
+        <View className="gap-4">
+          <Notice tone="leaf">
+            Có thể lưu nháp khi chưa đủ thông tin. Muốn gửi duyệt cần đủ ảnh, câu chuyện, ngày thu hoạch (từ {fmtDate(minHarvest)}), giá mong muốn và
+            điểm tập kết.
+          </Notice>
+          <View className="gap-1.5">
+            <AppText weight="semibold" className="text-sm">
+              Danh mục
+            </AppText>
+            <View className="flex-row flex-wrap gap-2">
+              {(categories.data ?? []).map((cat) => {
+                const id = String(cat.categoryId)
+                const on = f.categoryId === id
+                return (
+                  <Pressable
+                    key={id}
+                    onPress={() => set('categoryId')(id)}
+                    className={cn('rounded-full border px-3 py-1.5', on ? 'border-leaf-700 bg-leaf-50' : 'border-line')}
+                  >
+                    <AppText weight="semibold" className={cn('text-xs', on ? 'text-leaf-700' : 'text-ink')}>
+                      {cat.name}
+                    </AppText>
+                  </Pressable>
+                )
+              })}
+            </View>
+            {!!errorOf('categoryId') && <AppText className="text-xs text-sale">{errorOf('categoryId')}</AppText>}
+          </View>
+          <TextField label="Nông sản cần giải cứu" value={f.productName} onChangeText={set('productName')} placeholder="vd Thanh long ruột đỏ" error={errorOf('productName')} />
+          <TextField
+            label="Câu chuyện (vì sao cần giải cứu)"
+            value={f.story}
+            onChangeText={set('story')}
+            multiline
+            placeholder="Thương lái bỏ, giá rớt còn 3.000đ/kg, vườn sắp chín rộ…"
+            error={errorOf('story')}
+          />
+          <View className="gap-1.5">
+            <AppText weight="semibold" className="text-sm">
+              Ảnh vườn / nông sản (1 – 5 ảnh)
+            </AppText>
+            <PhotoPicker urls={photos} onChange={setPhotos} folder="campaigns" error={errorOf('photoUrls')} />
+          </View>
+          <NumberField label="Vườn bạn dư khoảng" suffix="kg" value={f.estimatedKg} onChange={set('estimatedKg')} />
+          <View className="gap-1.5">
+            <AppText weight="semibold" className="text-sm">
+              Độ bền sau khi kết thúc chiến dịch
+            </AppText>
+            <View className="flex-row gap-2">
+              {SHELF_LIFE.map((s) => (
                 <Pressable
-                  key={id}
-                  onPress={() => set('categoryId')(id)}
-                  className={cn('rounded-full border px-3 py-1.5', on ? 'border-leaf-700 bg-leaf-50' : 'border-line')}
+                  key={s.id}
+                  onPress={() => set('shelf')(s.id)}
+                  className={cn('flex-1 items-center rounded-2xl border py-2.5', f.shelf === s.id ? 'border-leaf-700 bg-leaf-50' : 'border-line')}
                 >
-                  <AppText weight="semibold" className={cn('text-xs', on ? 'text-leaf-700' : 'text-ink')}>
-                    {cat.name}
+                  <AppText weight="bold" className="text-xs">
+                    {s.label}
                   </AppText>
                 </Pressable>
-              )
-            })}
+              ))}
+            </View>
+            <AppText className="text-[11px] text-ink-subtle">Hàng còn tươi tới khoảng {fmtDate(addDays(f.closeDate, shelfMax))}</AppText>
           </View>
-          {!!errorOf('categoryId') && <AppText className="text-xs text-sale">{errorOf('categoryId')}</AppText>}
-        </View>
-        <TextField label="Nông sản cần giải cứu" value={f.productName} onChangeText={set('productName')} placeholder="vd Thanh long ruột đỏ" error={errorOf('productName')} />
-        <TextField
-          label="Câu chuyện (vì sao cần giải cứu)"
-          value={f.story}
-          onChangeText={set('story')}
-          multiline
-          placeholder="Thương lái bỏ, giá rớt còn 3.000đ/kg, vườn sắp chín rộ…"
-          error={errorOf('story')}
-        />
-        <View className="gap-1.5">
-          <AppText weight="semibold" className="text-sm">
-            Ảnh vườn / nông sản (1 – 5 ảnh)
-          </AppText>
-          <PhotoPicker urls={photos} onChange={setPhotos} folder="campaigns" error={errorOf('photoUrls')} />
-        </View>
-        <NumberField label="Vườn bạn dư khoảng" suffix="kg" value={f.estimatedKg} onChange={set('estimatedKg')} />
-        <View className="gap-1.5">
-          <AppText weight="semibold" className="text-sm">
-            Độ bền sau khi kết thúc chiến dịch
-          </AppText>
-          <View className="flex-row gap-2">
-            {SHELF_LIFE.map((s) => (
-              <Pressable
-                key={s.id}
-                onPress={() => set('shelf')(s.id)}
-                className={cn('flex-1 items-center rounded-2xl border py-2.5', f.shelf === s.id ? 'border-leaf-700 bg-leaf-50' : 'border-line')}
-              >
-                <AppText weight="bold" className="text-xs">
-                  {s.label}
-                </AppText>
-              </Pressable>
-            ))}
-          </View>
-          <AppText className="text-[11px] text-ink-subtle">Hàng còn tươi tới khoảng {fmtDate(addDays(f.closeDate, shelfMax))}</AppText>
-        </View>
-        <DateField label="Thu hoạch từ ngày" value={f.harvestFrom} onChange={set('harvestFrom')} min={minHarvest} error={errorOf('harvestFrom')} />
-        <DateField label="Thu hoạch đến ngày" value={f.harvestTo} onChange={set('harvestTo')} min={f.harvestFrom} error={errorOf('harvestTo')} />
-        <DateField
-          label="Đề xuất ngày mở chiến dịch"
-          value={f.openDate}
-          onChange={set('openDate')}
-          min={addDays(f.harvestTo, 1)}
-          hint="Ngày bắt đầu nhận đặt trước, sau ngày thu hoạch xong"
-          error={errorOf('proposedOpenDate')}
-        />
-        <DateField
-          label="Đề xuất ngày kết thúc chiến dịch"
-          value={f.closeDate}
-          onChange={set('closeDate')}
-          min={addDays(f.openDate, 1)}
-          error={errorOf('proposedCloseDate')}
-        />
-        <NumberField label="Giá mong muốn" suffix="đ/kg" value={f.desired} onChange={set('desired')} error={errorOf('desiredPricePerKg')} />
-        <NumberField label="Giá thương lái đang trả" suffix="đ/kg" value={f.market} onChange={set('market')} />
-        <TextField label="Tên điểm tập kết dự kiến" value={f.siteName} onChangeText={set('siteName')} placeholder="vd Sân HTX Hàm Thuận Nam" error={errorOf('siteName')} />
-        <TextField label="Địa chỉ điểm tập kết" value={f.siteAddress} onChangeText={set('siteAddress')} multiline />
-        <View className="gap-1.5">
-          <Button
-            title={f.lat != null ? 'Ghim lại theo vị trí hiện tại' : 'Ghim vị trí hiện tại làm điểm tập kết'}
-            variant="outline"
-            icon={LocateFixed}
-            loading={locating}
-            onPress={() => void locate()}
+          <DateField label="Thu hoạch từ ngày" value={f.harvestFrom} onChange={set('harvestFrom')} min={minHarvest} error={errorOf('harvestFrom')} />
+          <DateField label="Thu hoạch đến ngày" value={f.harvestTo} onChange={set('harvestTo')} min={f.harvestFrom} error={errorOf('harvestTo')} />
+          <DateField
+            label="Đề xuất ngày mở chiến dịch"
+            value={f.openDate}
+            onChange={set('openDate')}
+            min={addDays(f.harvestTo, 1)}
+            hint="Ngày bắt đầu nhận đặt trước, sau ngày thu hoạch xong"
+            error={errorOf('proposedOpenDate')}
           />
-          <AppText className="text-[11px] text-ink-subtle">
-            {f.lat != null ? `Đã ghim: ${f.lat.toFixed(5)}, ${f.lng?.toFixed(5)}` : 'Đứng tại điểm tập kết rồi bấm ghim để shop lân cận tìm thấy.'}
-          </AppText>
-          {!!errorOf('site') && <AppText className="text-xs text-sale">{errorOf('site')}</AppText>}
-        </View>
-        {save.isError && Object.keys(serverErrors).length === 0 && <Notice tone="rose">{getErrorMessage(save.error, 'Chưa lưu được đề xuất.')}</Notice>}
-        {tried && missing > 0 && Object.keys(serverErrors).length === 0 && (
-          <View className="gap-2 rounded-2xl bg-amber-50 p-3">
-            <AppText className="text-xs text-amber-800">Còn {missing} ô cần bổ sung (đánh dấu đỏ ở trên). Đủ thông tin mới gửi duyệt được.</AppText>
-            <Button title="Vẫn lưu nháp" variant="outline" loading={save.isPending} onPress={() => void doSave()} />
+          <DateField
+            label="Đề xuất ngày kết thúc chiến dịch"
+            value={f.closeDate}
+            onChange={set('closeDate')}
+            min={addDays(f.openDate, 1)}
+            error={errorOf('proposedCloseDate')}
+          />
+          <NumberField label="Giá mong muốn" suffix="đ/kg" value={f.desired} onChange={set('desired')} error={errorOf('desiredPricePerKg')} />
+          <NumberField label="Giá thương lái đang trả" suffix="đ/kg" value={f.market} onChange={set('market')} />
+          <TextField label="Tên điểm tập kết dự kiến" value={f.siteName} onChangeText={set('siteName')} placeholder="vd Sân HTX Hàm Thuận Nam" error={errorOf('siteName')} />
+          <TextField label="Địa chỉ điểm tập kết" value={f.siteAddress} onChangeText={set('siteAddress')} multiline />
+          <View className="gap-1.5">
+            <Button
+              title={f.lat != null ? 'Ghim lại theo vị trí hiện tại' : 'Ghim vị trí hiện tại làm điểm tập kết'}
+              variant="outline"
+              icon={LocateFixed}
+              loading={locating}
+              onPress={() => void locate()}
+            />
+            <AppText className="text-[11px] text-ink-subtle">
+              {f.lat != null ? `Đã ghim: ${f.lat.toFixed(5)}, ${f.lng?.toFixed(5)}` : 'Đứng tại điểm tập kết rồi bấm ghim để shop lân cận tìm thấy.'}
+            </AppText>
+            {!!errorOf('site') && <AppText className="text-xs text-sale">{errorOf('site')}</AppText>}
           </View>
-        )}
-      </View>
+          {save.isError && Object.keys(serverErrors).length === 0 && <Notice tone="rose">{getErrorMessage(save.error, 'Chưa lưu được đề xuất.')}</Notice>}
+          {tried && missing > 0 && Object.keys(serverErrors).length === 0 && (
+            <View className="gap-2 rounded-2xl bg-amber-50 p-3">
+              <AppText className="text-xs text-amber-800">Còn {missing} ô cần bổ sung (đánh dấu đỏ ở trên). Đủ thông tin mới gửi duyệt được.</AppText>
+              <Button title="Vẫn lưu nháp" variant="outline" loading={save.isPending} onPress={() => void doSave()} />
+            </View>
+          )}
+        </View>
       )}
     </BottomSheet>
   )

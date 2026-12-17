@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, PaginationBar, Skeleton } from '@/components/ui'
+import { BackButton } from '@/features/auth/components'
 import { useMyPreOrders } from '@/features/campaign'
 import { NotificationBellButton } from '@/features/notification'
 import {
@@ -107,8 +108,9 @@ export default function OrdersTab() {
 
   const header = (
     <View className="gap-3 border-b border-line bg-paper pb-3 pt-2">
-      <View className="flex-row items-center justify-between px-4">
-        <AppText accessibilityRole="header" weight="extrabold" className="text-2xl">
+      <View className="flex-row items-center gap-2 px-3">
+        <BackButton />
+        <AppText accessibilityRole="header" weight="extrabold" className="flex-1 text-xl">
           Đơn hàng của tôi
         </AppText>
         <NotificationBellButton role="buyer" variant="default" size={18} />
@@ -170,7 +172,7 @@ export default function OrdersTab() {
   )
 
   return (
-    <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+    <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
       {header}
       {ordersQuery.isPending ? (
         <View className="gap-4 p-4">

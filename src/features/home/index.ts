@@ -1,4 +1,5 @@
 export { CombosTeaser } from './components/CombosTeaser'
+export { CategoryWebArtwork, HomeCatalogSection } from './components/HomeCatalogSection'
 export { HomeCategories } from './components/HomeCategories'
 export { HomeHero } from './components/HomeHero'
 export { TodayRescue } from './components/TodayRescue'

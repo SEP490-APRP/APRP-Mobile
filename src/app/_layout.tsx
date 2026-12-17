@@ -1,14 +1,16 @@
 import '../../global.css'
 
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import * as Notifications from 'expo-notifications'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { CapNongLoading } from '@/components/ui'
+import { CapNongOnboarding } from '@/components/ui/CapNongOnboarding'
+import { CapNongSplashIntro } from '@/components/ui/CapNongSplashIntro'
 import { queryClient, setupReactQueryForMobile } from '@/lib/queryClient'
 import { useAuth, useServerConfigStore } from '@/stores'
 import { appFonts } from '@/theme/fonts'
@@ -26,6 +28,21 @@ export default function RootLayout() {
   const serverHydrated = useServerConfigStore((s) => s.hasHydrated)
   const fontsReady = fontsLoaded || !!fontError
   const appHydrated = hasHydrated && serverHydrated
+  const [introDone, setIntroDone] = useState(false)
+  const [onboardingLoaded, setOnboardingLoaded] = useState(false)
+  const [onboardingSeen, setOnboardingSeen] = useState(true)
+
+  useEffect(() => {
+    AsyncStorage.getItem('capnong.onboarding.seen')
+      .then((val) => setOnboardingSeen(val === '1'))
+      .catch(() => setOnboardingSeen(false))
+      .finally(() => setOnboardingLoaded(true))
+  }, [])
+
+  const finishOnboarding = () => {
+    setOnboardingSeen(true)
+    AsyncStorage.setItem('capnong.onboarding.seen', '1').catch(() => {})
+  }
 
   // Lắng nghe WebSocket thông báo thời gian thực để kích hoạt banner native
   useNotificationListener()
@@ -80,10 +97,8 @@ export default function RootLayout() {
     }
   }, [user?.role])
 
-  // Giữ splash tới khi có font; sau đó hiện CapNongLoading (như PageLoading bản web)
-  // cho tới khi đọc xong phiên từ SecureStore, tránh nháy màn đăng nhập.
+  // Giữ splash tới khi có font; sau đó hiện intro chuyển động logo CapNong trước khi vào Đăng nhập / Trang chủ.
   if (!fontsReady) return null
-  if (!appHydrated) return <CapNongLoading message="Đang tải nông sản tươi ngon..." />
 
   const role = isAuthenticated ? user?.role : undefined
 
@@ -91,7 +106,8 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false }}>
+        {appHydrated ? (
+          <Stack screenOptions={{ headerShown: false }}>
           {/* Màn hình Deep Link tiếp thị mở cho cả khách vãng lai và người dùng đã đăng nhập */}
           <Stack.Screen name="ref/[code]" />
 
@@ -109,6 +125,13 @@ export default function RootLayout() {
             <Stack.Screen name="shipper" />
           </Stack.Protected>
         </Stack>
+        ) : null}
+        {appHydrated && onboardingLoaded && !isAuthenticated && !onboardingSeen && (
+          <CapNongOnboarding onDone={finishOnboarding} />
+        )}
+        {!introDone && (
+          <CapNongSplashIntro ready={appHydrated && onboardingLoaded} onFinish={() => setIntroDone(true)} />
+        )}
       </SafeAreaProvider>
     </QueryClientProvider>
   )

@@ -1,15 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
-import { Camera, MessageSquare, Search, Sparkles, UtensilsCrossed } from 'lucide-react-native'
+import { Camera, MessageSquare, Search, ShoppingCart } from 'lucide-react-native'
 import { useCallback, useState } from 'react'
 import { Image, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText } from '@/components/ui'
 import { blogKeys } from '@/features/blog'
-import { useAddProductToCart, useCartQuantities } from '@/features/cart'
-import { CampaignsTeaser } from '@/features/campaign'
+import { useAddProductToCart, useCartCount, useCartQuantities } from '@/features/cart'
+import { HomeCampaignBanner } from '@/features/campaign'
 import { chatKeys, useChatUnreadCount } from '@/features/chat'
-import { CombosTeaser, HomeCategories, HomeHero, StoriesTeaser, TodayRescue } from '@/features/home'
+import { HomeCatalogSection, HomeHero, StoriesTeaser } from '@/features/home'
 import { notificationKeys, NotificationBellButton } from '@/features/notification'
 import { useStorefrontProducts } from '@/features/product'
 import { useAuth } from '@/stores'
@@ -25,6 +25,7 @@ export default function BuyerHome() {
   const { user } = useAuth()
   const products = useStorefrontProducts()
   const cart = useCartQuantities()
+  const cartCount = useCartCount()
   const { addProduct, pendingId } = useAddProductToCart()
   const queryClient = useQueryClient()
   const [refreshing, setRefreshing] = useState(false)
@@ -46,7 +47,7 @@ export default function BuyerHome() {
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
-      {/* Đầu trang: lời chào và ô tìm kiếm dẫn sang trang Nông sản */}
+      {/* Đầu trang: luôn hiển thị lời chào, thông báo, tin nhắn và ô tìm kiếm */}
       <View className="gap-3 border-b border-line bg-paper px-5 pb-3 pt-2">
         <View className="flex-row items-center gap-3">
           <Image source={logoIcon} style={{ width: 36, height: 36 }} resizeMode="contain" />
@@ -57,8 +58,24 @@ export default function BuyerHome() {
             </AppText>
           </View>
 
-          {/* Icon Thông báo & Chat */}
+          {/* Icon Giỏ hàng, Thông báo & Chat */}
           <View className="flex-row items-center gap-2">
+            <Pressable
+              onPress={() => router.push('/buyer/cart')}
+              accessibilityRole="button"
+              accessibilityLabel="Giỏ hàng"
+              className="relative h-10 w-10 items-center justify-center rounded-xl border border-line bg-white active:bg-leaf-50"
+            >
+              <ShoppingCart size={18} color={colors.ink} />
+              {cartCount > 0 && (
+                <View className="absolute -right-1 -top-1 h-4 min-w-[16px] items-center justify-center rounded-full bg-sale px-1">
+                  <AppText weight="extrabold" className="text-[9px] text-white">
+                    {cartCount > 99 ? '99+' : cartCount}
+                  </AppText>
+                </View>
+              )}
+            </Pressable>
+
             <NotificationBellButton role="buyer" variant="default" size={18} />
 
             <Pressable
@@ -100,7 +117,7 @@ export default function BuyerHome() {
       </View>
 
       <ScrollView
-        contentContainerClassName="gap-8 px-5 pb-10 pt-4"
+        contentContainerClassName="pb-10"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -111,43 +128,27 @@ export default function BuyerHome() {
         }
       >
         <HomeHero onShop={() => openFresh()} />
-        <CampaignsTeaser />
-        {/* Banner Thực đơn AI */}
-        <Pressable
-          onPress={() => router.push('/buyer/meal-plan' as any)}
-          accessibilityRole="button"
-          accessibilityLabel="Lập thực đơn AI"
-          className="flex-row items-center justify-between rounded-2xl border border-leaf-200 bg-leaf-50 p-4 active:bg-leaf-100"
-        >
-          <View className="flex-1 pr-3">
-            <View className="flex-row items-center gap-1.5">
-              <Sparkles size={16} color={colors.leaf700} />
-              <AppText weight="bold" className="text-sm text-leaf-800">
-                Thực Đơn Dinh Dưỡng AI
-              </AppText>
-            </View>
-            <AppText className="mt-1 text-xs text-leaf-900 leading-relaxed">
-              Tự động gợi ý thực đơn 7 ngày từ nông sản giải cứu, tiết kiệm chi phí và chuẩn calo.
-            </AppText>
-          </View>
-          <View className="h-10 w-10 items-center justify-center rounded-xl bg-leaf-700">
-            <UtensilsCrossed size={18} color="#ffffff" />
-          </View>
-        </Pressable>
-        <View className="gap-4">
-          <HomeCategories onPick={openFresh} onSeeAll={() => openFresh()} />
+        <View className="mt-5 gap-7 px-5">
+          <HomeCampaignBanner />
+          <HomeCatalogSection
+            products={products.data ?? []}
+            status={products.isPending ? 'loading' : products.isError ? 'error' : 'success'}
+            onRetry={() => void products.refetch()}
+            onAdd={addProduct}
+            onAddCombo={(c) =>
+              addProduct(c.id, {
+                itemType: c.kind,
+                successMessage: c.kind === 'MYSTERY_BOX' ? 'Đã thêm túi mù vào giỏ!' : 'Đã thêm combo vào giỏ!',
+              })
+            }
+            cart={cart}
+            addingId={pendingId != null ? String(pendingId) : undefined}
+            pendingComboId={pendingId}
+            onSeeAll={openFresh}
+            onSeeAllCombos={() => router.navigate('/buyer/combos')}
+          />
+          <StoriesTeaser />
         </View>
-        <TodayRescue
-          products={products.data ?? []}
-          status={products.isPending ? 'loading' : products.isError ? 'error' : 'success'}
-          onRetry={() => void products.refetch()}
-          onAdd={addProduct}
-          cart={cart}
-          addingId={pendingId != null ? String(pendingId) : undefined}
-          onSeeAll={() => openFresh()}
-        />
-        <CombosTeaser />
-        <StoriesTeaser />
       </ScrollView>
     </SafeAreaView>
   )
