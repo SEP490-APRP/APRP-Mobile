@@ -4,7 +4,7 @@ import { comboService } from '@/services/combo.service'
 import { mysteryBoxService } from '@/services/mysteryBox.service'
 import * as orderService from '@/services/order.service'
 import { productService } from '@/services/product.service'
-import type { AiDescriptionSuggestionRequest, ProductCreationRequest } from '@/services/product.types'
+import type { AiDescriptionSuggestionRequest, ProductCreationRequest, ProductResponse } from '@/services/product.types'
 import { uploadService } from '@/services/upload.service'
 import type { UploadFile } from '@/types/upload.types'
 import { productKeys } from '@/features/product/hooks/useProductQueries'
@@ -13,6 +13,8 @@ import { getErrorMessage } from '@/utils/errors'
 import {
   imageUploadMessage,
   orderImagesWithPrimary,
+  productToForm,
+  toProductRequest,
 } from '../utils/productForm'
 import {
   bundleDetailFromBox,
@@ -43,7 +45,9 @@ export function useShopOrders(params: FetchOrdersParams = { page: 0, size: 50 })
   return useQuery({
     queryKey: shopKeys.orders(params),
     queryFn: () => orderService.fetchShopOrders(params),
-    refetchInterval: 20_000,
+    staleTime: 20_000,
+    refetchInterval: 45_000,
+    refetchIntervalInBackground: false,
   })
 }
 
@@ -79,7 +83,9 @@ export function useShopOrderFeed(tab: ShopOrderTab) {
     initialPageParam: 0,
     queryFn: ({ pageParam }) => orderService.fetchShopOrders({ page: pageParam, size: FEED_SIZE, statuses }),
     getNextPageParam: (last, _all, page) => (last.last || !last.content?.length ? undefined : page + 1),
-    refetchInterval: 20_000,
+    staleTime: 20_000,
+    refetchInterval: 45_000,
+    refetchIntervalInBackground: false,
   })
 }
 
@@ -290,6 +296,41 @@ export function useDeleteListing() {
       if (kind === 'COMBO') await comboService.deleteCombo(id)
       else if (kind === 'MYSTERY_BOX') await mysteryBoxService.deleteMysteryBox(id)
       else await productService.deleteProduct(id)
+    },
+    onSuccess: () => void invalidate(),
+  })
+}
+
+/** Tạm ẩn / mở bán lại nhanh một tin đăng (nông sản, combo hoặc túi mù). */
+export function useToggleListingStatus() {
+  const invalidate = useInvalidateListings()
+  return useMutation({
+    mutationFn: async ({
+      kind,
+      id,
+      nextActive,
+      product,
+    }: {
+      kind: ListingKind
+      id: number
+      nextActive: boolean
+      product?: ProductResponse
+    }) => {
+      if (kind === 'COMBO') {
+        await comboService.updateStatus(id, nextActive ? 'ACTIVE' : 'INACTIVE')
+        return { submittedForReview: false }
+      }
+      if (kind === 'MYSTERY_BOX') {
+        await mysteryBoxService.toggleStatus(id, nextActive)
+        return { submittedForReview: false }
+      }
+      if (!nextActive) {
+        await productService.deleteProduct(id)
+        return { submittedForReview: false }
+      }
+      if (!product) throw new Error('Không tìm thấy thông tin nông sản để mở lại.')
+      await productService.updateProduct(id, { ...toProductRequest(productToForm(product)), status: 'PENDING' })
+      return { submittedForReview: true }
     },
     onSuccess: () => void invalidate(),
   })

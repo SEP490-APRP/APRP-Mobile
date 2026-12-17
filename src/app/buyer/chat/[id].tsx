@@ -19,7 +19,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -30,7 +29,7 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText } from '@/components/ui'
+import { AppText, ConfirmDialog } from '@/components/ui'
 import { BackButton } from '@/features/auth/components/BackButton'
 import {
   useChatMessages,
@@ -43,7 +42,7 @@ import { productService } from '@/services/product.service'
 import type { ProductResponse } from '@/services/product.types'
 import { soundService } from '@/services/sound.service'
 import { uploadService } from '@/services/upload.service'
-import { useAuth } from '@/stores'
+import { useAuth, useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import type { ChatMessage } from '@/types/chat'
 import { cn } from '@/utils/helpers'
@@ -97,6 +96,7 @@ export default function BuyerChatDetailScreen() {
   }>()
 
   const { user } = useAuth()
+  const showToast = useUiStore((s) => s.showToast)
   const currentUserId = Number(user?.id ?? 0)
   const otherUserId = Number(params.receiverId || 0)
 
@@ -113,6 +113,7 @@ export default function BuyerChatDetailScreen() {
   const [actionMenuOpen, setActionMenuOpen] = useState(false)
   const [isUploadingMedia, setIsUploadingMedia] = useState(false)
   const [previewImage, setPreviewImage] = useState<string | null>(null)
+  const [confirmDeleteMsg, setConfirmDeleteMsg] = useState<ChatMessage | null>(null)
   const [activeActionMsg, setActiveActionMsg] = useState<ChatMessage | null>(null)
   const [playingAudioUrl, setPlayingAudioUrl] = useState<string | null>(null)
   const activePlayerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null)
@@ -274,42 +275,33 @@ export default function BuyerChatDetailScreen() {
     try {
       Vibration.vibrate(40)
     } catch {}
+    setConfirmDeleteMsg(msg)
+  }
 
-    Alert.alert(
-      'Thu hồi tin nhắn',
-      'Bạn có chắc chắn muốn thu hồi tin nhắn này? Tin nhắn sẽ được xóa ở cả hai phía hội thoại.',
-      [
-        { text: 'Hủy', style: 'cancel' },
-        {
-          text: 'Thu hồi',
-          style: 'destructive',
-          onPress: () => {
-            const rawId = String(msg.id)
-            const isTemp = rawId.startsWith('temp_')
+  const handleConfirmDelete = () => {
+    const msg = confirmDeleteMsg
+    if (!msg) return
+    setConfirmDeleteMsg(null)
 
-            // Xóa ngay lập tức trên UI (optimistic)
-            setLocalMessages((prev) => prev.filter((m) => String(m.id) !== rawId))
+    const rawId = String(msg.id)
+    const isTemp = rawId.startsWith('temp_')
 
-            if (!isTemp) {
-              const numId = typeof msg.id === 'number' ? msg.id : Number(rawId.replace(/\D/g, ''))
-              if (numId) {
-                deleteMessageMutation.mutate(
-                  { messageId: numId, conversationId },
-                  {
-                    onError: (err: any) => {
-                      Alert.alert(
-                        'Lỗi',
-                        err?.response?.data?.message || 'Không thể thu hồi tin nhắn. Vui lòng thử lại.',
-                      )
-                    },
-                  },
-                )
-              }
-            }
+    // Xóa ngay lập tức trên UI (optimistic)
+    setLocalMessages((prev) => prev.filter((m) => String(m.id) !== rawId))
+
+    if (!isTemp) {
+      const numId = typeof msg.id === 'number' ? msg.id : Number(rawId.replace(/\D/g, ''))
+      if (numId) {
+        deleteMessageMutation.mutate(
+          { messageId: numId, conversationId },
+          {
+            onError: (err: any) => {
+              showToast(err?.response?.data?.message || 'Không thể thu hồi tin nhắn. Vui lòng thử lại.')
+            },
           },
-        },
-      ],
-    )
+        )
+      }
+    }
   }
 
   // Cuộn xuống cuối khi có tin nhắn mới
@@ -359,7 +351,7 @@ export default function BuyerChatDetailScreen() {
       if (type === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync()
         if (perm.status !== 'granted') {
-          Alert.alert('Quyền máy ảnh', 'CapNong cần quyền mở máy ảnh để chụp hình hoặc quay video.')
+          showToast('CapNong cần quyền mở máy ảnh để chụp hình hoặc quay video.')
           return
         }
         result = await ImagePicker.launchCameraAsync({
@@ -369,7 +361,7 @@ export default function BuyerChatDetailScreen() {
       } else {
         const perm = await ImagePicker.requestMediaLibraryPermissionsAsync()
         if (perm.status !== 'granted') {
-          Alert.alert('Quyền thư viện', 'CapNong cần quyền truy cập bộ sưu tập để gửi ảnh hoặc video.')
+          showToast('CapNong cần quyền truy cập bộ sưu tập để gửi ảnh hoặc video.')
           return
         }
         result = await ImagePicker.launchImageLibraryAsync({
@@ -436,7 +428,7 @@ export default function BuyerChatDetailScreen() {
       }
     } catch (err: any) {
       console.warn('Media upload error:', err)
-      Alert.alert('Lỗi gửi file', 'Không thể gửi tập tin media. Vui lòng thử lại.')
+      showToast('Không thể gửi tập tin media. Vui lòng thử lại.')
     } finally {
       setIsUploadingMedia(false)
     }
@@ -929,6 +921,17 @@ export default function BuyerChatDetailScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      <ConfirmDialog
+        visible={!!confirmDeleteMsg}
+        title="Thu hồi tin nhắn"
+        message="Bạn có chắc chắn muốn thu hồi tin nhắn này? Tin nhắn sẽ được xóa ở cả hai phía hội thoại."
+        confirmLabel="Thu hồi"
+        cancelLabel="Hủy"
+        destructive
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirmDeleteMsg(null)}
+      />
     </SafeAreaView>
   )
 }

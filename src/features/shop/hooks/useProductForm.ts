@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useCategories } from '@/features/product/hooks/useProductQueries'
 import { useUiStore } from '@/stores'
 import { getErrorMessage } from '@/utils/errors'
@@ -10,7 +10,14 @@ export function useProductForm(initial: ProductFormValues) {
   const [values, setValues] = useState(initial)
   const [errors, setErrors] = useState<ProductFormErrors>({})
   const [aiNote, setAiNote] = useState(false)
-  const categories = useCategories().data ?? []
+  const rawCategories = useCategories().data ?? []
+  const categories = useMemo(
+    () =>
+      rawCategories.filter(
+        (c) => !/combo|túi\s*mù|tui\s*mu/i.test(c.name) || c.categoryId === values.categoryId,
+      ),
+    [rawCategories, values.categoryId],
+  )
   const suggest = useSuggestDescription()
   const showToast = useUiStore((s) => s.showToast)
 
@@ -37,7 +44,7 @@ export function useProductForm(initial: ProductFormValues) {
       setErrors((e) => ({ ...e, name: 'Nhập tên nông sản trước để AI viết mô tả' }))
       return
     }
-    const category = categories.find((c) => c.categoryId === values.categoryId)
+    const category = rawCategories.find((c) => c.categoryId === values.categoryId)
     suggest.mutate(
       { productName: name, categoryId: values.categoryId, categoryName: category?.name ?? 'Nông sản' },
       {

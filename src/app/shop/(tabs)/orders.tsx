@@ -13,6 +13,7 @@ import {
   ShopOrderCard,
   useShopOrderAction,
   useShopOrderFeed,
+  useShopOrders,
   visibleShopOrders,
   type ShopOrderTab,
 } from '@/features/shop'
@@ -33,7 +34,17 @@ export default function ShopOrdersTab() {
   const [refreshing, setRefreshing] = useState(false)
   const showToast = useUiStore((s) => s.showToast)
   const feed = useShopOrderFeed(tab)
+  const summaryOrders = useShopOrders({ page: 0, size: 50 })
   const action = useShopOrderAction()
+
+  const tabCounts = useMemo(() => {
+    const visible = visibleShopOrders(summaryOrders.data?.content)
+    const map: Partial<Record<ShopOrderTab, number>> = {}
+    for (const t of SHOP_ORDER_TABS) {
+      map[t.key] = visible.filter((o) => t.statuses.includes(o.status)).length
+    }
+    return map
+  }, [summaryOrders.data?.content])
 
   // Lối tắt từ Tổng quan mở đúng thẻ.
   useEffect(() => {
@@ -49,7 +60,7 @@ export default function ShopOrdersTab() {
 
   const refresh = async () => {
     setRefreshing(true)
-    await feed.refetch()
+    await Promise.all([feed.refetch(), summaryOrders.refetch()])
     setRefreshing(false)
   }
 
@@ -87,7 +98,7 @@ export default function ShopOrdersTab() {
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
-      <View className="gap-3 border-b border-line bg-paper pb-3 pt-2">
+      <View className="gap-3 border-b border-line bg-paper pb-3 pt-3">
         <View className="flex-row items-center justify-between px-4">
           <View className="flex-row items-baseline gap-2">
             <AppText accessibilityRole="header" weight="extrabold" className="text-xl">
@@ -129,6 +140,7 @@ export default function ShopOrdersTab() {
         >
           {SHOP_ORDER_TABS.map((t) => {
             const active = t.key === tab
+            const n = tabCounts[t.key] ?? 0
             return (
               <Pressable
                 key={t.key}
@@ -136,13 +148,18 @@ export default function ShopOrdersTab() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
                 className={cn(
-                  'h-9 items-center justify-center rounded-full border px-4',
+                  'h-9 flex-row items-center justify-center gap-1.5 rounded-full border px-3.5',
                   active ? 'border-leaf-700 bg-leaf-700' : 'border-line bg-white',
                 )}
               >
                 <AppText weight="semibold" className={cn('text-sm', active ? 'text-white' : 'text-ink-muted')}>
                   {t.label}
                 </AppText>
+                {n > 0 && (
+                  <AppText weight="bold" className={cn('text-xs', active ? 'text-leaf-100' : 'text-ink-subtle')}>
+                    {n}
+                  </AppText>
+                )}
               </Pressable>
             )
           })}

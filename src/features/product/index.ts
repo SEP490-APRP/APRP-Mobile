@@ -15,4 +15,4 @@ export {
   productShopId,
 } from './hooks/useProductQueries'
 export * from './utils/filters'
-export { discountPercent, money, toStorefrontProduct, type Product } from './utils/storefrontProduct'
+export { discountPercent, money, resolveProductPrices, toStorefrontProduct, type Product } from './utils/storefrontProduct'

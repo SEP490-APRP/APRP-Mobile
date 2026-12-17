@@ -81,17 +81,30 @@ export function ProposalsPanel() {
 
   return (
     <View className="gap-5">
-      <View className="gap-2 rounded-panel border border-leaf-100 bg-leaf-50 p-4">
+      <View className="gap-3 rounded-panel border border-leaf-100 bg-leaf-50 p-4">
         <View className="flex-row items-center gap-2">
           <Megaphone size={18} color="#ea580c" />
-          <AppText weight="extrabold" className="flex-1 text-base">
-            Vườn bạn đang dư hàng? Đề xuất CapNong mở chiến dịch
+          <AppText weight="extrabold" className="flex-1 text-base leading-snug">
+            Vườn bạn đang dư hàng? Đề xuất mở chiến dịch
           </AppText>
         </View>
-        <AppText className="text-xs leading-relaxed text-ink-muted">
-          1. Soạn đơn: nông sản, ảnh vườn, ngày thu hoạch, điểm tập kết.{'\n'}2. Rủ shop lân cận đã xác minh cùng góp hàng (không bắt buộc).{'\n'}3. Đủ
-          tổng {formatKg(200)} dự kiến thì gửi CapNong duyệt.{'\n'}4. Khi chiến dịch đăng lời kêu gọi, mọi shop đăng ký số kg như bình thường.
-        </AppText>
+        <View className="gap-1.5">
+          {[
+            'Soạn đơn: nông sản, ảnh vườn, ngày hái & điểm gom.',
+            'Rủ vườn lân cận cùng góp hàng (không bắt buộc).',
+            `Đủ tổng ${formatKg(200)} dự kiến để gửi CapNong duyệt.`,
+            'Khi mở kêu gọi, các vườn đăng ký góp như thường lệ.',
+          ].map((line, i) => (
+            <View key={line} className="flex-row items-start gap-2">
+              <View className="mt-0.5 h-4 w-4 items-center justify-center rounded-full bg-leaf-700">
+                <AppText weight="bold" className="text-[10px] text-white">
+                  {i + 1}
+                </AppText>
+              </View>
+              <AppText className="flex-1 text-xs leading-snug text-ink-muted">{line}</AppText>
+            </View>
+          ))}
+        </View>
         <View className="flex-row gap-2">
           <Button title="Chính sách" variant="outline" icon={ShieldCheck} onPress={() => setPolicyModal('view')} className="flex-1" />
           <Button
@@ -108,7 +121,7 @@ export function ProposalsPanel() {
             className="flex-1"
           />
         </View>
-        {!!open && <AppText className="text-[11px] text-ink-subtle">Mỗi shop chỉ có 1 đơn đề xuất đang mở.</AppText>}
+        {!!open && <AppText className="text-xs text-ink-subtle">Mỗi vườn chỉ có 1 đơn đề xuất đang mở.</AppText>}
       </View>
 
       {pendingInvites.length > 0 && (

@@ -4,8 +4,10 @@ import {
   digitsOnly,
   discountedPrice,
   emptyProductForm,
+  formatDigits,
   imageProblem,
   imageUploadMessage,
+  isoToVnDate,
   nextPrimaryIndexAfterRemove,
   orderImagesWithPrimary,
   productToForm,
@@ -71,6 +73,8 @@ describe('productForm', () => {
 
   it('tiện ích nhỏ', () => {
     expect(digitsOnly('35.000đ')).toBe('35000')
+    expect(formatDigits('149000')).toBe('149.000')
+    expect(isoToVnDate('2026-12-27')).toBe('27/12/2026')
     expect(discountedPrice(40000, 25)).toBe(30000)
     expect(imageProblem({ mimeType: 'image/gif' })).toMatch(/JPEG/)
     expect(imageProblem({ mimeType: 'image/jpeg', fileSize: 6 * 1024 * 1024 })).toMatch(/5MB/)

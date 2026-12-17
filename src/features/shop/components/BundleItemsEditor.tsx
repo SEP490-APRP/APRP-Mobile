@@ -9,6 +9,7 @@ import { fontFamily } from '@/theme/fonts'
 import { cn } from '@/utils/helpers'
 import {
   checkStock,
+  heldByPrevious,
   productIdOf,
   productPrice,
   productStock,
@@ -54,6 +55,7 @@ export function BundleItemsEditor({
       <View className={cn('rounded-card border bg-white', error ? 'border-sale' : 'border-line')}>
         {items.map((it, i) => {
           const s = stock[i]
+          const held = heldByPrevious(previous, it.productId)
           return (
             <View key={it.productId} className={cn('gap-1.5 px-3.5 py-3', i > 0 && 'border-t border-line')}>
               <View className="flex-row items-center gap-2">
@@ -107,7 +109,8 @@ export function BundleItemsEditor({
               </View>
               <AppText className={cn('text-xs', s?.short ? 'text-sale' : 'text-ink-muted')}>
                 {it.quantity} {it.unit}/gói · cần {s?.needed ?? 0} {it.unit} cho {totalQuantity || 0} gói · kho còn{' '}
-                {s?.available ?? 0}
+                {it.stockAvailable}
+                {held > 0 ? ` (+${held} giữ bởi gói này)` : ''}
                 {s?.short ? ' (thiếu hàng)' : ''}
               </AppText>
             </View>

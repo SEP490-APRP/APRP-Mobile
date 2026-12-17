@@ -20,7 +20,6 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -31,7 +30,7 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText } from '@/components/ui'
+import { AppText, ConfirmDialog } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import {
   useChatMessages,
@@ -42,7 +41,7 @@ import {
 import { chatService } from '@/services/chat.service'
 import { soundService } from '@/services/sound.service'
 import { uploadService } from '@/services/upload.service'
-import { useAuth } from '@/stores'
+import { useAuth, useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { fontFamily } from '@/theme/fonts'
 import type { ChatMessage } from '@/types/chat'
@@ -81,12 +80,14 @@ export default function ShopChatDetailScreen() {
   )
 
   const { user } = useAuth()
+  const showToast = useUiStore((s) => s.showToast)
   const myUserId = Number(user?.id ?? 0)
 
   const [text, setText] = useState('')
   const [sendingImage, setSendingImage] = useState(false)
   const [previewImage, setPreviewImage] = useState<string | null>(null)
   const [activeActionMsg, setActiveActionMsg] = useState<ChatMessage | null>(null)
+  const [confirmDeleteMsg, setConfirmDeleteMsg] = useState<ChatMessage | null>(null)
   const [localMessages, setLocalMessages] = useState<ChatMessage[]>([])
   const listRef = useRef<FlatList>(null)
 
@@ -173,42 +174,33 @@ export default function ShopChatDetailScreen() {
     try {
       Vibration.vibrate(40)
     } catch {}
+    setConfirmDeleteMsg(msg)
+  }
 
-    Alert.alert(
-      'Thu hồi tin nhắn',
-      'Bạn có chắc chắn muốn thu hồi tin nhắn này? Tin nhắn sẽ được xóa ở cả hai phía hội thoại.',
-      [
-        { text: 'Hủy', style: 'cancel' },
-        {
-          text: 'Thu hồi',
-          style: 'destructive',
-          onPress: () => {
-            const rawId = String(msg.id)
-            const isTemp = rawId.startsWith('temp_')
+  const handleConfirmDelete = () => {
+    const msg = confirmDeleteMsg
+    if (!msg) return
+    setConfirmDeleteMsg(null)
 
-            // Xóa ngay lập tức trên UI (optimistic)
-            setLocalMessages((prev) => prev.filter((m) => String(m.id) !== rawId))
+    const rawId = String(msg.id)
+    const isTemp = rawId.startsWith('temp_')
 
-            if (!isTemp) {
-              const numId = typeof msg.id === 'number' ? msg.id : Number(rawId.replace(/\D/g, ''))
-              if (numId) {
-                deleteMessageMutation.mutate(
-                  { messageId: numId, conversationId: convId ?? undefined },
-                  {
-                    onError: (err: any) => {
-                      Alert.alert(
-                        'Lỗi',
-                        err?.response?.data?.message || 'Không thể thu hồi tin nhắn. Vui lòng thử lại.',
-                      )
-                    },
-                  },
-                )
-              }
-            }
+    // Xóa ngay lập tức trên UI (optimistic)
+    setLocalMessages((prev) => prev.filter((m) => String(m.id) !== rawId))
+
+    if (!isTemp) {
+      const numId = typeof msg.id === 'number' ? msg.id : Number(rawId.replace(/\D/g, ''))
+      if (numId) {
+        deleteMessageMutation.mutate(
+          { messageId: numId, conversationId: convId ?? undefined },
+          {
+            onError: (err: any) => {
+              showToast(err?.response?.data?.message || 'Không thể thu hồi tin nhắn. Vui lòng thử lại.')
+            },
           },
-        },
-      ],
-    )
+        )
+      }
+    }
   }
 
   // Dọn dẹp trình phát và bộ ghi âm khi thoát màn hình
@@ -300,7 +292,7 @@ export default function ShopChatDetailScreen() {
       await refetchMessages()
     } catch (err) {
       console.warn('Lỗi khi gửi ảnh chat:', err)
-      Alert.alert('Lỗi gửi ảnh', 'Không thể tải ảnh lên máy chủ. Vui lòng thử lại.')
+      showToast('Không thể tải ảnh lên máy chủ. Vui lòng thử lại.')
     } finally {
       setSendingImage(false)
     }
@@ -311,7 +303,7 @@ export default function ShopChatDetailScreen() {
     try {
       const perm = await requestRecordingPermissionsAsync()
       if (!perm.granted) {
-        Alert.alert('Quyền ghi âm', 'Vui lòng cấp quyền truy cập micro trong Cài đặt để gửi tin nhắn thoại.')
+        showToast('Vui lòng cấp quyền truy cập micro trong Cài đặt để gửi tin nhắn thoại.')
         return
       }
       try {
@@ -375,7 +367,7 @@ export default function ShopChatDetailScreen() {
       }
     } catch (err) {
       console.warn('Lỗi gửi tin nhắn thoại:', err)
-      Alert.alert('Lỗi thoại', 'Không thể gửi tin nhắn thoại. Vui lòng thử lại.')
+      showToast('Không thể gửi tin nhắn thoại. Vui lòng thử lại.')
     }
   }
 
@@ -768,6 +760,17 @@ export default function ShopChatDetailScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      <ConfirmDialog
+        visible={!!confirmDeleteMsg}
+        title="Thu hồi tin nhắn"
+        message="Bạn có chắc chắn muốn thu hồi tin nhắn này? Tin nhắn sẽ được xóa ở cả hai phía hội thoại."
+        confirmLabel="Thu hồi"
+        cancelLabel="Hủy"
+        destructive
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirmDeleteMsg(null)}
+      />
     </SafeAreaView>
   )
 }

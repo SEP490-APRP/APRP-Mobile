@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Clock,
   Headphones,
+  HelpCircle,
   Landmark,
   LogOut,
   MessageSquare,
@@ -22,19 +23,22 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react-native'
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, RefreshControl, ScrollView, Switch, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button } from '@/components/ui'
 import { useLogout } from '@/features/auth'
 import { money } from '@/features/product'
 import { useMyProfile } from '@/features/profile'
 import {
+  ShopGuideModal,
   useShopDisputes,
   useShopOrders,
   useShopReviewReport,
   useShopWallet,
 } from '@/features/shop'
-import { useAuth } from '@/stores'
+import { useToggleMyShopActive } from '@/features/user'
+import { useAuth, useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
 
@@ -51,8 +55,11 @@ interface MenuItem {
 
 export default function ShopAccountTab() {
   const { user } = useAuth()
+  const showToast = useUiStore((s) => s.showToast)
+  const [guideOpen, setGuideOpen] = useState(false)
   const logout = useLogout()
   const profile = useMyProfile()
+  const toggleShopActive = useToggleMyShopActive()
   const walletQuery = useShopWallet()
   const reviewReport = useShopReviewReport()
   const disputesQuery = useShopDisputes(0, 10, 'PENDING')
@@ -62,11 +69,24 @@ export default function ShopAccountTab() {
   const shopName = p?.shopName || p?.fullName || user?.shopName || user?.name || 'Gian hàng của bạn'
   const logo = p?.logoUrl || p?.avatar || user?.avatar
   const verified = p?.status === 'ACTIVE'
+  const isShopOpen = p?.shopActive !== false
+
+  const handleToggleShopActive = (next: boolean) => {
+    if (toggleShopActive.isPending) return
+    toggleShopActive.mutate(next, {
+      onSuccess: () => {
+        showToast(next ? 'Cửa hàng đã mở bán trở lại' : 'Cửa hàng đã chuyển sang trạng thái tạm nghỉ')
+      },
+      onError: () => {
+        showToast('Không thể cập nhật trạng thái bán hàng. Vui lòng thử lại.')
+      },
+    })
+  }
 
   const wallet = walletQuery.data
   const availableBalance = Math.max(0, Number(wallet?.availableBalance ?? wallet?.balance ?? 0))
   const pendingDisputes = disputesQuery.data?.totalElements ?? 0
-  const avgRating = reviewReport.data?.averageRating ?? 4.8
+  const avgRating = reviewReport.data?.averageRating ?? 0
   const totalOrders = ordersQuery.data?.totalElements ?? 0
 
   const refreshAll = async () => {
@@ -103,7 +123,7 @@ export default function ShopAccountTab() {
       iconColor: '#ea580c',
       label: 'Chiến dịch giải cứu',
       desc: 'Lời kêu gọi, góp lô hàng, đề xuất chiến dịch',
-      href: '/shop/campaigns',
+      onPress: () => router.navigate('/shop/campaigns'),
     },
     {
       icon: AlertTriangle,
@@ -143,7 +163,7 @@ export default function ShopAccountTab() {
       iconBg: 'bg-amber-50',
       iconColor: '#eab308',
       label: 'Đánh giá & Phản hồi',
-      desc: `Điểm trung bình ${avgRating.toFixed(1)}⭐ từ khách mua`,
+      desc: avgRating > 0 ? `Điểm trung bình ${avgRating.toFixed(1)}⭐ từ khách mua` : 'Chưa có đánh giá từ khách mua',
       href: '/shop/reviews',
     },
     {
@@ -165,6 +185,14 @@ export default function ShopAccountTab() {
           pathname: '/shop/chat/[id]' as any,
           params: { id: '1', partnerName: 'Trung tâm hỗ trợ CapNong', partnerRole: 'ADMIN' },
         }),
+    },
+    {
+      icon: HelpCircle,
+      iconBg: 'bg-leaf-50',
+      iconColor: '#326318',
+      label: 'Hướng dẫn dùng app',
+      desc: 'Xem lại cẩm nang đăng bán, đóng gói và quản lý gian hàng',
+      onPress: () => setGuideOpen(true),
     },
   ]
 
@@ -294,10 +322,35 @@ export default function ShopAccountTab() {
             <View className="flex-row items-center gap-1 rounded-full bg-white/15 px-3 py-1">
               <Star size={13} color="#fde047" fill="#fde047" />
               <AppText weight="bold" className="text-xs text-white">
-                {avgRating.toFixed(1)} · {totalOrders} đơn
+                {avgRating > 0 ? avgRating.toFixed(1) : '–'} · {totalOrders} đơn
               </AppText>
             </View>
           </View>
+        </View>
+
+        {/* Trạng thái mở bán gian hàng */}
+        <View className="flex-row items-center justify-between gap-3 rounded-panel border border-line bg-white px-4 py-3.5">
+          <View className="flex-1 gap-0.5">
+            <View className="flex-row items-center gap-2">
+              <View className={cn('h-2.5 w-2.5 rounded-full', isShopOpen ? 'bg-leaf-600' : 'bg-gray-400')} />
+              <AppText weight="bold" className="text-sm text-ink">
+                {isShopOpen ? 'Đang mở bán' : 'Đang tạm nghỉ'}
+              </AppText>
+            </View>
+            <AppText className="text-xs text-ink-muted">
+              {isShopOpen
+                ? 'Khách mua có thể thêm sản phẩm của bạn vào giỏ hàng'
+                : 'Khách vẫn xem được sản phẩm nhưng tạm khóa nút đặt mua'}
+            </AppText>
+          </View>
+          <Switch
+            value={isShopOpen}
+            disabled={toggleShopActive.isPending || profile.isPending}
+            onValueChange={handleToggleShopActive}
+            trackColor={{ false: '#d1d5db', true: '#86efac' }}
+            thumbColor={isShopOpen ? colors.leaf700 : '#f9fafb'}
+            accessibilityLabel="Chuyển trạng thái bán hàng"
+          />
         </View>
 
         {/* Quick Wallet Widget (Ví tiền & Rút tiền nhanh) */}
@@ -402,6 +455,8 @@ export default function ShopAccountTab() {
           onPress={() => logout.mutate()}
         />
       </ScrollView>
+
+      <ShopGuideModal visible={guideOpen} onClose={() => setGuideOpen(false)} />
     </SafeAreaView>
   )
 }

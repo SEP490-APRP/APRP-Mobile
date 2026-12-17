@@ -1,6 +1,6 @@
 import axiosInstance from '@/services/api/axiosInstance'
 import type { ApiResponse, PageResponse } from '@/types'
-import type { AdminUserReport, UserResponse } from './user.types'
+import type { AdminUserReport, PublicShopResponse, UserResponse } from './user.types'
 
 export type * from './user.types'
 
@@ -12,6 +12,18 @@ export const userService = {
 
   async getUserById(id: number): Promise<ApiResponse<UserResponse>> {
     const res = await axiosInstance.get(`/users/${id}`)
+    return res.data
+  },
+
+  async getPublicShopById(id: number): Promise<ApiResponse<PublicShopResponse>> {
+    const res = await axiosInstance.get(`/users/shops/${id}/public`)
+    return res.data
+  },
+
+  async updateMyShopActive(active: boolean): Promise<ApiResponse<UserResponse>> {
+    const res = await axiosInstance.patch('/users/me/shop-active', null, {
+      params: { active },
+    })
     return res.data
   },
 

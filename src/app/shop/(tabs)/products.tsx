@@ -15,6 +15,7 @@ import {
   useMyShopBoxes,
   useMyShopCombos,
   useMyShopProducts,
+  useToggleListingStatus,
   type ShopListing,
 } from '@/features/shop'
 import { useUiStore } from '@/stores'
@@ -54,6 +55,7 @@ export default function ShopProductsTab() {
   const combos = useMyShopCombos()
   const boxes = useMyShopBoxes()
   const remove = useDeleteListing()
+  const toggleStatus = useToggleListingStatus()
   const showToast = useUiStore((s) => s.showToast)
   const [status, setStatus] = useState<string>('ALL')
   const [kind, setKind] = useState<string>('ALL')
@@ -116,10 +118,33 @@ export default function ShopProductsTab() {
     )
   }
 
+  const toggleQuickActive = (item: ShopListing) => {
+    const nextActive = item.statusKey !== 'ACTIVE'
+    const product =
+      item.kind === 'SINGLE'
+        ? (products.data ?? []).find((p) => Number(p.productId ?? p.id) === item.id)
+        : undefined
+    toggleStatus.mutate(
+      { kind: item.kind, id: item.id, nextActive, product },
+      {
+        onSuccess: (res) => {
+          if (!nextActive) {
+            showToast(`Đã tạm ẩn "${item.name}".`)
+          } else if (res?.submittedForReview) {
+            showToast(`Đã gửi duyệt mở bán lại "${item.name}".`)
+          } else {
+            showToast(`Đã mở bán lại "${item.name}".`)
+          }
+        },
+        onError: (err) => showToast(getErrorMessage(err, 'Chưa đổi được trạng thái, thử lại nhé.')),
+      },
+    )
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
-      <View className="gap-3 border-b border-line bg-paper pb-3 pt-2">
-        <View className="flex-row items-center justify-between px-4">
+      <View className="border-b border-line bg-paper px-4 pb-3 pt-2">
+        <View className="flex-row items-center justify-between">
           <View>
             <AppText accessibilityRole="header" weight="extrabold" className="text-xl">
               Sản phẩm
@@ -137,83 +162,6 @@ export default function ShopProductsTab() {
             </AppText>
           </Pressable>
         </View>
-
-        <View className="mx-4 h-11 flex-row items-center rounded-xl border border-line bg-white pl-3">
-          <Search size={16} color={colors.inkSubtle} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Tìm tên, danh mục hoặc mã…"
-            placeholderTextColor={colors.inkSubtle}
-            accessibilityLabel="Tìm sản phẩm"
-            returnKeyType="search"
-            className="h-full flex-1 px-2 text-sm text-ink"
-            style={{ fontFamily: fontFamily.regular }}
-          />
-          {!!query && (
-            <Pressable
-              onPress={() => setQuery('')}
-              accessibilityRole="button"
-              accessibilityLabel="Xoá từ khoá"
-              hitSlop={8}
-              className="h-full justify-center px-3"
-            >
-              <X size={16} color={colors.inkSubtle} />
-            </Pressable>
-          )}
-        </View>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerClassName="gap-2"
-          contentContainerStyle={{ paddingHorizontal: 16 }}
-        >
-          {LISTING_STATUS_FILTERS.map((f) => {
-            const active = f.key === status
-            const n = counts[f.key]
-            return (
-              <Pressable
-                key={f.key}
-                onPress={() => setStatus(f.key)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                className={cn(
-                  'h-9 flex-row items-center justify-center gap-1.5 rounded-full border px-3.5',
-                  active ? 'border-leaf-700 bg-leaf-700' : 'border-line bg-white',
-                )}
-              >
-                <AppText weight="semibold" className={cn('text-sm', active ? 'text-white' : 'text-ink-muted')}>
-                  {f.label}
-                </AppText>
-                {!loading && n > 0 && (
-                  <AppText weight="bold" className={cn('text-xs', active ? 'text-leaf-100' : 'text-ink-subtle')}>
-                    {n}
-                  </AppText>
-                )}
-              </Pressable>
-            )
-          })}
-        </ScrollView>
-
-        <View className="mx-4 flex-row gap-1 rounded-xl bg-white p-1">
-          {LISTING_KIND_FILTERS.map((f) => {
-            const active = f.key === kind
-            return (
-              <Pressable
-                key={f.key}
-                onPress={() => setKind(f.key)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                className={cn('h-9 flex-1 items-center justify-center rounded-lg', active && 'bg-leaf-50')}
-              >
-                <AppText weight="bold" className={cn('text-sm', active ? 'text-leaf-700' : 'text-ink-muted')}>
-                  {f.label}
-                </AppText>
-              </Pressable>
-            )
-          })}
-        </View>
       </View>
 
       <FlatList
@@ -221,6 +169,87 @@ export default function ShopProductsTab() {
         data={loading || failed ? [] : pagedList}
         keyExtractor={(l) => l.key}
         contentContainerClassName="gap-3 p-4 pb-10"
+        ListHeaderComponent={
+          <View className="gap-3 pb-1">
+            <View className="h-11 flex-row items-center rounded-xl border border-line bg-white pl-3">
+              <Search size={16} color={colors.inkSubtle} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Tìm tên, danh mục hoặc mã…"
+                placeholderTextColor={colors.inkSubtle}
+                accessibilityLabel="Tìm sản phẩm"
+                returnKeyType="search"
+                className="h-full flex-1 px-2 text-sm text-ink"
+                style={{ fontFamily: fontFamily.regular }}
+              />
+              {!!query && (
+                <Pressable
+                  onPress={() => setQuery('')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Xoá từ khoá"
+                  hitSlop={8}
+                  className="h-full justify-center px-3"
+                >
+                  <X size={16} color={colors.inkSubtle} />
+                </Pressable>
+              )}
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              className="-mx-4"
+              contentContainerClassName="gap-2"
+              contentContainerStyle={{ paddingHorizontal: 16 }}
+            >
+              {LISTING_STATUS_FILTERS.map((f) => {
+                const active = f.key === status
+                const n = counts[f.key]
+                return (
+                  <Pressable
+                    key={f.key}
+                    onPress={() => setStatus(f.key)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    className={cn(
+                      'h-9 flex-row items-center justify-center gap-1.5 rounded-full border px-3.5',
+                      active ? 'border-leaf-700 bg-leaf-700' : 'border-line bg-white',
+                    )}
+                  >
+                    <AppText weight="semibold" className={cn('text-sm', active ? 'text-white' : 'text-ink-muted')}>
+                      {f.label}
+                    </AppText>
+                    {!loading && n > 0 && (
+                      <AppText weight="bold" className={cn('text-xs', active ? 'text-leaf-100' : 'text-ink-subtle')}>
+                        {n}
+                      </AppText>
+                    )}
+                  </Pressable>
+                )
+              })}
+            </ScrollView>
+
+            <View className="flex-row gap-1 rounded-xl bg-white p-1">
+              {LISTING_KIND_FILTERS.map((f) => {
+                const active = f.key === kind
+                return (
+                  <Pressable
+                    key={f.key}
+                    onPress={() => setKind(f.key)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    className={cn('h-9 flex-1 items-center justify-center rounded-lg', active && 'bg-leaf-50')}
+                  >
+                    <AppText weight="bold" className={cn('text-sm', active ? 'text-leaf-700' : 'text-ink-muted')}>
+                      {f.label}
+                    </AppText>
+                  </Pressable>
+                )
+              })}
+            </View>
+          </View>
+        }
         ListFooterComponent={
           <PaginationBar
             page={safePage}
@@ -262,7 +291,13 @@ export default function ShopProductsTab() {
           )
         }
         renderItem={({ item }) => (
-          <ShopListingCard item={item} onEdit={() => edit(item)} onDelete={() => setPendingDelete(item)} />
+          <ShopListingCard
+            item={item}
+            onEdit={() => edit(item)}
+            onToggleActive={() => toggleQuickActive(item)}
+            toggling={toggleStatus.isPending && toggleStatus.variables?.id === item.id && toggleStatus.variables?.kind === item.kind}
+            onDelete={() => setPendingDelete(item)}
+          />
         )}
       />
 

@@ -122,12 +122,7 @@ export const voucherService = {
   // 11. Compatibility methods for storefront shop voucher queries
   async getBuyerShopVouchers(shopId: number, page = 0, size = 10): Promise<{ result: { content: VoucherResponse[]; totalPages: number } }> {
     const list = await this.getPublicVouchers()
-    const shopList = list.filter((voucher) => {
-      const isShopOwned = Number(voucher.shopId) === Number(shopId)
-      const isShopScope = voucher.voucherScope === 'SHOP' || voucher.creatorRole === 'SHOP'
-      const isPlatformScope = voucher.voucherScope === 'PLATFORM' || voucher.creatorRole === 'ADMIN'
-      return isShopOwned || (isShopScope && isShopOwned) || (isPlatformScope && !isShopOwned)
-    })
+    const shopList = list.filter((voucher) => Number(voucher.shopId) === Number(shopId))
     const start = page * size
     const end = start + size
     const paged = shopList.slice(start, end)
