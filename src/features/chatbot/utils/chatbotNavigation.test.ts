@@ -37,6 +37,7 @@ describe('resolveChatbotRoute: Khách mua', () => {
     expect(resolveChatbotRoute('/mystery-box/6', 'buyer')).toEqual({ pathname: '/buyer/combo/[id]', params: { id: '6', kind: 'MYSTERY_BOX' } })
     expect(resolveChatbotRoute('/san-pham/12', 'buyer')).toEqual({ pathname: '/buyer/product/[id]', params: { id: '12' } })
     expect(resolveChatbotRoute('/cua-hang/7/voucher', 'buyer')).toEqual({ pathname: '/buyer/shop/[id]', params: { id: '7' } })
+    expect(resolveChatbotRoute('/my-wallet?tab=affiliate', 'buyer')).toEqual({ pathname: '/buyer/wallet', params: { tab: 'affiliate' } })
   })
 
   it.each(['/shop?tab=products', '/shipper?tab=new', '/login', '/dang-ky?role=shop', '/khong-ton-tai', 'https://zalo.me/capnong', ''])(

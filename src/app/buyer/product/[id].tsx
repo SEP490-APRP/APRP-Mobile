@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Pressable, RefreshControl, ScrollView, Share, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, CapNongLoading, EmptyState, ErrorState } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
@@ -36,10 +36,9 @@ import {
   useShopReviews,
 } from '@/features/review'
 import { useUser } from '@/features/user'
-import { useCreateReferralLink } from '@/features/referral'
-import { useAuth } from '@/stores'
+import { useAffiliateShare } from '@/features/referral'
 import { colors } from '@/theme/colors'
-import { absoluteUrl, cn } from '@/utils/helpers'
+import { cn } from '@/utils/helpers'
 
 const TABS = ['Mô tả', 'Chứng nhận', 'Đánh giá'] as const
 type Tab = (typeof TABS)[number]
@@ -80,8 +79,7 @@ export default function ProductDetailScreen() {
 
   const cart = useCartQuantities()
   const { addProduct, pendingId } = useAddProductToCart()
-  const createLink = useCreateReferralLink()
-  const { user, isAuthenticated } = useAuth()
+  const { shareTarget, copyTargetLink, isSharing } = useAffiliateShare()
   const [quantity, setQuantity] = useState(1)
   const [tab, setTab] = useState<Tab>('Mô tả')
   const [expanded, setExpanded] = useState(false)
@@ -102,10 +100,11 @@ export default function ProductDetailScreen() {
       {product && (
         <Pressable
           onPress={() => void shareProduct()}
+          disabled={isSharing}
           accessibilityRole="button"
           accessibilityLabel="Chia sẻ sản phẩm"
           hitSlop={8}
-          className="h-10 w-10 items-center justify-center rounded-full active:bg-leaf-50"
+          className="h-10 w-10 items-center justify-center rounded-full active:bg-leaf-50 disabled:opacity-50"
         >
           <Share2 size={20} color={colors.ink} />
         </Pressable>
@@ -159,33 +158,14 @@ export default function ProductDetailScreen() {
 
   async function shareProduct() {
     if (!product) return
-    let url = absoluteUrl(`/san-pham/${product.id}`)
-    let shareText = `${product.productName} chỉ ${vnd(price)}/${unit} tại ${farmName} trên CapNong! Mua ngay: ${url}`
-
-    if (isAuthenticated && user?.role === 'buyer') {
-      try {
-        const link = await createLink.mutateAsync({
-          targetType: 'PRODUCT',
-          targetId: product.id,
-        })
-        if (link?.shareUrl) {
-          url = link.shareUrl
-          shareText = `🌱 Giới thiệu bạn món ${product.productName} tươi ngon từ ${farmName} trên CapNong: ${url}`
-        }
-      } catch {
-        // Fallback to direct URL
-      }
-    }
-
-    try {
-      await Share.share({
-        title: product.productName,
-        message: shareText,
-        url,
-      })
-    } catch {
-      /* người dùng đóng bảng chia sẻ */
-    }
+    await shareTarget({
+      targetType: 'PRODUCT',
+      targetId: product.id,
+      title: product.productName,
+      fallbackPath: `/san-pham/${product.id}`,
+      shareMessage: (url) =>
+        `🌱 Giới thiệu bạn món ${product.productName} (${vnd(price)}/${unit}) từ ${farmName} trên CapNong: ${url}`,
+    })
   }
 
   const openShop = () => {
@@ -295,27 +275,39 @@ export default function ProductDetailScreen() {
         </View>
 
         {/* Affiliate callout banner */}
-        <Pressable
-          onPress={() => void shareProduct()}
-          className="flex-row items-center justify-between rounded-2xl border border-amber-200 bg-amber-50 p-3.5"
-        >
-          <View className="flex-1 pr-2">
+        <View className="flex-row items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
+          <View className="flex-1 pr-1">
             <View className="flex-row items-center gap-1.5">
               <Sparkles size={14} color="#d97706" />
               <AppText weight="bold" className="text-xs text-amber-800">
-                Chia sẻ kiếm hoa hồng 2%
+                Chia sẻ kiếm hoa hồng
               </AppText>
             </View>
             <AppText className="mt-0.5 text-[11px] text-amber-700">
-              Nhận tiền trực tiếp vào ví khi bạn bè mua qua link của bạn
+              Nhận hoa hồng vào ví khi bạn bè đặt mua sản phẩm này qua link của bạn
             </AppText>
           </View>
-          <View className="rounded-xl bg-amber-600 px-3 py-1.5">
-            <AppText weight="bold" className="text-xs text-white">
-              Chia sẻ
-            </AppText>
+          <View className="flex-row gap-1.5">
+            <Pressable
+              onPress={() => void copyTargetLink('PRODUCT', product.id, `/san-pham/${product.id}`)}
+              disabled={isSharing}
+              className="rounded-xl border border-amber-400 bg-white px-2.5 py-1.5 active:opacity-80 disabled:opacity-50"
+            >
+              <AppText weight="bold" className="text-xs text-amber-800">
+                Chép link
+              </AppText>
+            </Pressable>
+            <Pressable
+              onPress={() => void shareProduct()}
+              disabled={isSharing}
+              className="rounded-xl bg-amber-600 px-3 py-1.5 active:opacity-80 disabled:opacity-50"
+            >
+              <AppText weight="bold" className="text-xs text-white">
+                {isSharing ? '...' : 'Chia sẻ'}
+              </AppText>
+            </Pressable>
           </View>
-        </Pressable>
+        </View>
 
         {/* Mô tả ngắn */}
         <View className="gap-1">

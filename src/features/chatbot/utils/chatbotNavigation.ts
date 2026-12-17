@@ -78,7 +78,9 @@ function buyerRoute(first: string | undefined, second: string | undefined, query
     case 'my-wallet':
     case 'wallet':
     case 'vi-cua-toi':
-      return '/buyer/wallet' as Href
+      return query.tab === 'affiliate'
+        ? ({ pathname: '/buyer/wallet', params: { tab: 'affiliate' } } as Href)
+        : ('/buyer/wallet' as Href)
     case 'ke-hoach-an-uong':
     case 'meal-plan':
     case 'meal-planner':
@@ -244,7 +246,12 @@ export function resolveChatbotRouteByKey(
     case 'PRE_ORDERS':
       return role === 'buyer' ? ('/buyer/pre-orders' as Href) : null
     case 'WALLET':
-      return role === 'shop' ? ('/shop/wallet' as Href) : role === 'shipper' ? ('/shipper/wallet' as Href) : ('/buyer/wallet' as Href)
+      if (role === 'shop') return '/shop/wallet' as Href
+      if (role === 'shipper') return '/shipper/wallet' as Href
+      if (fallbackUrl && parseUrl(fallbackUrl).query.tab === 'affiliate') {
+        return { pathname: '/buyer/wallet', params: { tab: 'affiliate' } } as Href
+      }
+      return '/buyer/wallet' as Href
     case 'RETURNS':
       return role === 'shop' ? ('/shop/disputes' as Href) : role === 'buyer' ? '/buyer/orders' : null
     case 'SHOP_ORDERS':

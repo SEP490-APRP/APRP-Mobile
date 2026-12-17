@@ -2,10 +2,15 @@ import * as Clipboard from 'expo-clipboard'
 import { router, useLocalSearchParams } from 'expo-router'
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
+  ExternalLink,
+  Gift,
   Landmark,
   MousePointer,
+  Package,
   PackageCheck,
   Plus,
   Share2,
@@ -17,7 +22,7 @@ import {
   Wallet as WalletIcon,
 } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
-import { Image, Pressable, RefreshControl, ScrollView, Share, View } from 'react-native'
+import { Image, Platform, Pressable, RefreshControl, ScrollView, Share, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Skeleton } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
@@ -38,14 +43,45 @@ import {
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { getErrorMessage } from '@/utils/errors'
-import { cn } from '@/utils/helpers'
+import { buildReferralShareUrl, cn } from '@/utils/helpers'
+import type { ReferralTargetType } from '@/services/referral.types'
 
 const money = (n: number) => `${Number(n || 0).toLocaleString('vi-VN')}đ`
 
 const formatRate = (rate?: number) => {
-  if (rate == null) return '2.0%'
+  if (rate == null) return '2%'
   const pct = rate > 1 ? rate : rate * 100
-  return `${pct.toFixed(1)}%`
+  return `${Number(pct.toFixed(1))}%`
+}
+
+const getTargetMeta = (targetType: ReferralTargetType, targetId: number) => {
+  switch (targetType) {
+    case 'PRODUCT':
+      return {
+        label: 'Sản phẩm',
+        Icon: ShoppingBag,
+        open: () => router.push({ pathname: '/buyer/product/[id]', params: { id: String(targetId) } }),
+      }
+    case 'BUILD_COMBO':
+      return {
+        label: 'Combo',
+        Icon: Package,
+        open: () => router.push({ pathname: '/buyer/combo/[id]', params: { id: String(targetId), kind: 'BUILD_COMBO' } }),
+      }
+    case 'MYSTERY_BOX':
+      return {
+        label: 'Túi mù',
+        Icon: Gift,
+        open: () => router.push({ pathname: '/buyer/combo/[id]', params: { id: String(targetId), kind: 'MYSTERY_BOX' } }),
+      }
+    case 'SHOP':
+    default:
+      return {
+        label: 'Nhà vườn',
+        Icon: Store,
+        open: () => router.push({ pathname: '/buyer/shop/[id]', params: { id: String(targetId) } }),
+      }
+  }
 }
 
 const formatDateText = (dateVal?: unknown) => {
@@ -60,13 +96,21 @@ const formatDateText = (dateVal?: unknown) => {
 }
 
 export default function BuyerWalletScreen() {
-  const [tab, setTab] = useState<'affiliate' | 'history' | 'withdraw'>('history')
+  const { orderCode, tab: tabParam } = useLocalSearchParams<{ orderCode?: string; tab?: string }>()
+  const [tab, setTab] = useState<'affiliate' | 'history' | 'withdraw'>(
+    tabParam === 'affiliate' ? 'affiliate' : 'history',
+  )
+  const [linksPage, setLinksPage] = useState(0)
+  const [commissionsPage, setCommissionsPage] = useState(0)
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
   const [topupOpen, setTopupOpen] = useState(false)
-  const { orderCode } = useLocalSearchParams<{ orderCode?: string }>()
   const confirmTopup = useConfirmTopup()
   const showToast = useUiStore((s) => s.showToast)
   const handledOrderCode = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (tabParam === 'affiliate') setTab('affiliate')
+  }, [tabParam])
 
   useEffect(() => {
     const code = typeof orderCode === 'string' ? orderCode : ''
@@ -88,8 +132,8 @@ export default function BuyerWalletScreen() {
   const txQuery = useMyWalletTransactions(0, 50)
   const withdrawalsQuery = useMyWithdrawals()
   const dashboardQuery = useReferralDashboard()
-  const linksQuery = useMyReferralLinks({ page: 0, size: 10 })
-  const commissionsQuery = useMyReferralCommissions({ page: 0, size: 10 })
+  const linksQuery = useMyReferralLinks({ page: linksPage, size: 10 })
+  const commissionsQuery = useMyReferralCommissions({ page: commissionsPage, size: 10 })
 
   const w = walletQuery.data
   const pendingWithdrawTotal = (withdrawalsQuery.data ?? [])
@@ -119,20 +163,24 @@ export default function BuyerWalletScreen() {
 
   const handleCopyLink = async (code: string, shareUrl: string) => {
     try {
-      await Clipboard.setStringAsync(shareUrl)
+      const normalized = buildReferralShareUrl(code, shareUrl)
+      await Clipboard.setStringAsync(normalized)
       setCopiedCode(code)
+      showToast('Đã sao chép link tiếp thị!')
       setTimeout(() => setCopiedCode(null), 2000)
     } catch {
-      // ignore
+      showToast('Không thể sao chép liên kết.')
     }
   }
 
-  const handleShareLink = async (name: string, shareUrl: string) => {
+  const handleShareLink = async (name: string, code: string, shareUrl: string) => {
     try {
-      await Share.share({
-        message: `Mua ngay ${name} tươi ngon trên CapNong: ${shareUrl}`,
-        url: shareUrl,
-      })
+      const normalized = buildReferralShareUrl(code, shareUrl)
+      await Share.share(
+        Platform.OS === 'ios'
+          ? { title: name, url: normalized }
+          : { title: name, message: `🌱 Giới thiệu bạn ${name} trên CapNong: ${normalized}` },
+      )
     } catch {
       // ignore
     }
@@ -317,7 +365,7 @@ export default function BuyerWalletScreen() {
             <View className="rounded-panel border border-line bg-white p-4 shadow-xs">
               <View className="flex-row items-center justify-between mb-3">
                 <AppText weight="extrabold" className="text-sm text-ink">
-                  Liên kết tiếp thị của tôi ({links.length})
+                  Liên kết tiếp thị của tôi ({linksQuery.data?.totalElements ?? links.length})
                 </AppText>
               </View>
 
@@ -330,79 +378,122 @@ export default function BuyerWalletScreen() {
                     Chưa tạo liên kết nào
                   </AppText>
                   <AppText className="mt-0.5 text-center text-[11px] text-ink-muted">
-                    Mở sản phẩm bất kỳ và bấm nút Chia sẻ để tạo link tiếp thị nhận hoa hồng 2%.
+                    Mở sản phẩm, combo, túi mù hoặc nhà vườn bất kỳ và bấm Chia sẻ để tạo link nhận hoa hồng {formatRate(d?.defaultCommissionRate)}.
                   </AppText>
                 </View>
               ) : (
                 <View className="gap-3">
-                  {links.map((item) => (
-                    <View
-                      key={item.id}
-                      className="rounded-2xl border border-line bg-paper p-3 gap-2"
-                    >
-                      <View className="flex-row gap-3">
-                        {item.targetImageUrl ? (
-                          <Image
-                            source={{ uri: item.targetImageUrl }}
-                            className="h-14 w-14 rounded-xl"
-                            resizeMode="cover"
-                          />
-                        ) : (
-                          <View className="h-14 w-14 items-center justify-center rounded-xl bg-leaf-50">
-                            {item.targetType === 'PRODUCT' ? (
-                              <ShoppingBag size={22} color={colors.leaf700} />
-                            ) : (
-                              <Store size={22} color={colors.leaf700} />
-                            )}
+                  {links.map((item) => {
+                    const meta = getTargetMeta(item.targetType, item.targetId)
+                    const TargetIcon = meta.Icon
+                    return (
+                      <View
+                        key={item.id}
+                        className="rounded-2xl border border-line bg-paper p-3 gap-2"
+                      >
+                        <Pressable onPress={meta.open} className="flex-row gap-3">
+                          {item.targetImageUrl ? (
+                            <Image
+                              source={{ uri: item.targetImageUrl }}
+                              className="h-14 w-14 rounded-xl"
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <View className="h-14 w-14 items-center justify-center rounded-xl bg-leaf-50">
+                              <TargetIcon size={22} color={colors.leaf700} />
+                            </View>
+                          )}
+                          <View className="flex-1 justify-center">
+                            <View className="flex-row items-center gap-1.5 mb-0.5">
+                              <View className="rounded bg-leaf-50 px-1.5 py-0.5">
+                                <AppText weight="bold" className="text-[9px] text-leaf-700">
+                                  {meta.label}
+                                </AppText>
+                              </View>
+                              <View className="rounded bg-emerald-50 px-1.5 py-0.5">
+                                <AppText weight="bold" className="text-[9px] text-emerald-700">
+                                  {formatRate(item.commissionRate ?? d?.defaultCommissionRate)}
+                                </AppText>
+                              </View>
+                            </View>
+                            <AppText weight="bold" numberOfLines={2} className="text-xs leading-snug text-ink">
+                              {item.targetName}
+                            </AppText>
+                            <AppText className="text-[11px] text-ink-muted">
+                              Mã: <AppText weight="bold" className="text-leaf-700">{item.referralCode}</AppText> · Lượt xem: <AppText weight="bold">{item.clicksCount}</AppText>
+                            </AppText>
                           </View>
-                        )}
-                        <View className="flex-1 justify-center">
-                          <AppText weight="bold" className="text-xs leading-snug text-ink">
-                            {item.targetName}
-                          </AppText>
-                          <AppText className="text-[11px] text-ink-muted">
-                            Mã: <AppText weight="bold" className="text-leaf-700">{item.referralCode}</AppText>
-                          </AppText>
-                          <AppText className="text-[10px] text-ink-muted">
-                            Lượt xem: <AppText weight="bold">{item.clicksCount}</AppText>
-                          </AppText>
+                        </Pressable>
+
+                        <View className="flex-row gap-2 border-t border-line/60 pt-2">
+                          <Pressable
+                            onPress={meta.open}
+                            className="flex-row items-center justify-center gap-1 rounded-xl border border-line bg-white px-3 py-1.5"
+                          >
+                            <ExternalLink size={12} color={colors.ink} />
+                            <AppText weight="bold" className="text-xs text-ink">
+                              Xem
+                            </AppText>
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() => void handleCopyLink(item.referralCode, item.shareUrl)}
+                            className="flex-1 flex-row items-center justify-center gap-1 rounded-xl border border-leaf-700 bg-white py-1.5"
+                          >
+                            {copiedCode === item.referralCode ? (
+                              <>
+                                <Check size={12} color={colors.leaf700} />
+                                <AppText weight="bold" className="text-xs text-leaf-700">
+                                  Đã chép
+                                </AppText>
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={12} color={colors.leaf700} />
+                                <AppText weight="bold" className="text-xs text-leaf-700">
+                                  Sao chép
+                                </AppText>
+                              </>
+                            )}
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() => void handleShareLink(item.targetName, item.referralCode, item.shareUrl)}
+                            className="flex-1 flex-row items-center justify-center gap-1 rounded-xl bg-leaf-700 py-1.5"
+                          >
+                            <Share2 size={12} color="#ffffff" />
+                            <AppText weight="bold" className="text-xs text-white">
+                              Chia sẻ
+                            </AppText>
+                          </Pressable>
                         </View>
                       </View>
+                    )
+                  })}
 
-                      <View className="flex-row gap-2 border-t border-line/60 pt-2">
-                        <Pressable
-                          onPress={() => void handleCopyLink(item.referralCode, item.shareUrl)}
-                          className="flex-1 flex-row items-center justify-center gap-1 rounded-xl border border-leaf-700 bg-white py-1.5"
-                        >
-                          {copiedCode === item.referralCode ? (
-                            <>
-                              <Check size={12} color={colors.leaf700} />
-                              <AppText weight="bold" className="text-xs text-leaf-700">
-                                Đã chép
-                              </AppText>
-                            </>
-                          ) : (
-                            <>
-                              <Copy size={12} color={colors.leaf700} />
-                              <AppText weight="bold" className="text-xs text-leaf-700">
-                                Sao chép
-                              </AppText>
-                            </>
-                          )}
-                        </Pressable>
-
-                        <Pressable
-                          onPress={() => void handleShareLink(item.targetName, item.shareUrl)}
-                          className="flex-1 flex-row items-center justify-center gap-1 rounded-xl bg-leaf-700 py-1.5"
-                        >
-                          <Share2 size={12} color="#ffffff" />
-                          <AppText weight="bold" className="text-xs text-white">
-                            Chia sẻ
-                          </AppText>
-                        </Pressable>
-                      </View>
+                  {(linksQuery.data?.totalPages ?? 1) > 1 && (
+                    <View className="flex-row items-center justify-end gap-2 pt-1">
+                      <Pressable
+                        disabled={linksPage === 0}
+                        onPress={() => setLinksPage((p) => Math.max(0, p - 1))}
+                        className="flex-row items-center gap-1 rounded-lg border border-line px-2.5 py-1 disabled:opacity-40"
+                      >
+                        <ChevronLeft size={14} color={colors.ink} />
+                        <AppText weight="bold" className="text-xs text-ink">Trước</AppText>
+                      </Pressable>
+                      <AppText className="text-xs text-ink-muted">
+                        {linksPage + 1}/{linksQuery.data?.totalPages}
+                      </AppText>
+                      <Pressable
+                        disabled={linksPage + 1 >= (linksQuery.data?.totalPages ?? 1)}
+                        onPress={() => setLinksPage((p) => p + 1)}
+                        className="flex-row items-center gap-1 rounded-lg border border-line px-2.5 py-1 disabled:opacity-40"
+                      >
+                        <AppText weight="bold" className="text-xs text-ink">Sau</AppText>
+                        <ChevronRight size={14} color={colors.ink} />
+                      </Pressable>
                     </View>
-                  ))}
+                  )}
                 </View>
               )}
             </View>
@@ -410,7 +501,7 @@ export default function BuyerWalletScreen() {
             {/* Commissions section */}
             <View className="rounded-panel border border-line bg-white p-4 shadow-xs">
               <AppText weight="extrabold" className="text-sm text-ink mb-3">
-                Lịch sử hoa hồng chi tiết ({commissions.length})
+                Lịch sử hoa hồng chi tiết ({commissionsQuery.data?.totalElements ?? commissions.length})
               </AppText>
 
               {commissionsQuery.isPending ? (
@@ -468,6 +559,30 @@ export default function BuyerWalletScreen() {
                       </View>
                     </View>
                   ))}
+
+                  {(commissionsQuery.data?.totalPages ?? 1) > 1 && (
+                    <View className="flex-row items-center justify-end gap-2 pt-1">
+                      <Pressable
+                        disabled={commissionsPage === 0}
+                        onPress={() => setCommissionsPage((p) => Math.max(0, p - 1))}
+                        className="flex-row items-center gap-1 rounded-lg border border-line px-2.5 py-1 disabled:opacity-40"
+                      >
+                        <ChevronLeft size={14} color={colors.ink} />
+                        <AppText weight="bold" className="text-xs text-ink">Trước</AppText>
+                      </Pressable>
+                      <AppText className="text-xs text-ink-muted">
+                        {commissionsPage + 1}/{commissionsQuery.data?.totalPages}
+                      </AppText>
+                      <Pressable
+                        disabled={commissionsPage + 1 >= (commissionsQuery.data?.totalPages ?? 1)}
+                        onPress={() => setCommissionsPage((p) => p + 1)}
+                        className="flex-row items-center gap-1 rounded-lg border border-line px-2.5 py-1 disabled:opacity-40"
+                      >
+                        <AppText weight="bold" className="text-xs text-ink">Sau</AppText>
+                        <ChevronRight size={14} color={colors.ink} />
+                      </Pressable>
+                    </View>
+                  )}
                 </View>
               )}
             </View>

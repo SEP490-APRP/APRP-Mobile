@@ -65,6 +65,15 @@ export function ServerConfigModal({
     }
   })()
 
+  const previewWebUrl = (() => {
+    if (!webInput.trim()) return ENV.DEFAULT_WEB_URL
+    try {
+      return normalizeWebUrl(webInput)
+    } catch {
+      return webInput.trim()
+    }
+  })()
+
   const handleTestConnection = async () => {
     setError('')
     setPingResult(null)
@@ -164,6 +173,9 @@ export function ServerConfigModal({
         </AppText>
         <AppText className="mt-0.5 text-[11px] text-ink-muted" numberOfLines={2}>
           WS: {stompBrokerUrl(previewApiUrl)}
+        </AppText>
+        <AppText className="mt-0.5 text-[11px] text-ink-muted" numberOfLines={2}>
+          Web (link chia sẻ): {previewWebUrl}
         </AppText>
       </View>
 

@@ -9,7 +9,7 @@ import type {
   RoleDashboardDto,
 } from '@/services/chatbot.types'
 import { colors } from '@/theme/colors'
-import { cn } from '@/utils/helpers'
+import { buildReferralShareUrl, cn } from '@/utils/helpers'
 import { copyText, openChatbotUrl } from '../../chatbotLinks'
 import { CardText, CardTitle, ChatAction, ChatCard, Chip, InfoRow } from './CardParts'
 
@@ -257,7 +257,9 @@ export function ReferralSummaryCard({ data }: { data: ReferralSummaryDto }) {
           {data.topLinks.slice(0, 3).map((link) => (
             <Pressable
               key={link.code}
-              onPress={() => copyText(link.code, `Đã sao chép mã giới thiệu ${link.code}`)}
+              onPress={() =>
+                copyText(buildReferralShareUrl(link.code), `Đã sao chép link giới thiệu ${link.code}`)
+              }
               className="flex-row items-center justify-between gap-2 rounded-card border border-line bg-white px-2.5 py-2 active:bg-leaf-50"
             >
               <AppText weight="semibold" numberOfLines={1} className="flex-1 text-caption text-leaf-800">
