@@ -5,11 +5,12 @@ import { useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, Checkbox, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
+import { BackButton } from '@/features/auth/components'
 import { CartItemRow, cartItemName, isCartEmpty, isGroupSelected, shopSubtotal, useCartSelection } from '@/features/cart'
 import { money } from '@/features/product'
 import { colors } from '@/theme/colors'
 
-const basket = require('../../../../assets/images/logo-icon.png')
+const basket = require('../../../assets/images/logo-icon.png')
 
 /** Giỏ hàng, chuyển từ features/cart/components/CartView.tsx bản web. */
 export default function CartTab() {
@@ -45,13 +46,14 @@ export default function CartTab() {
   }
 
   const header = (
-    <View className="flex-row items-end justify-between px-4 pb-3 pt-2">
-      <View>
-        <AppText accessibilityRole="header" weight="extrabold" className="text-2xl">
+    <View className="flex-row items-center gap-2 border-b border-line bg-paper px-3 pb-2.5 pt-1">
+      <BackButton />
+      <View className="flex-1">
+        <AppText accessibilityRole="header" weight="extrabold" className="text-xl">
           Giỏ hàng
         </AppText>
         {summary.totalQuantity > 0 && (
-          <AppText className="text-sm text-ink-muted">{summary.totalQuantity} sản phẩm trong giỏ</AppText>
+          <AppText className="text-xs text-ink-muted">{summary.totalQuantity} sản phẩm trong giỏ</AppText>
         )}
       </View>
     </View>
@@ -86,7 +88,7 @@ export default function CartTab() {
 
   if (body) {
     return (
-      <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+      <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
         {header}
         {body}
       </SafeAreaView>
@@ -96,7 +98,7 @@ export default function CartTab() {
   const shops = cart!.shopCarts.filter((s) => s.items.length > 0)
 
   return (
-    <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+    <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
       {header}
       <ScrollView
         contentContainerClassName="gap-4 px-4 pb-6"
