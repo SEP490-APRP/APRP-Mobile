@@ -18,11 +18,12 @@ import { useChatbotStore } from '../../stores/useChatbotStore'
 import { itemPrice } from '../../utils/chatbotCards'
 import { CardText, CardTitle, ChatAction, ChatCard, ChatItemRow, Chip, InfoRow, ItemImage } from './CardParts'
 
-export function ItemOptionsCard({ items }: { items: AiItemOption[] }) {
+export function ItemOptionsCard({ items, isHistory = false }: { items: AiItemOption[]; isHistory?: boolean }) {
   return (
     <View className="gap-2">
+      {isHistory && <AppText className="text-caption text-ink-muted">Lịch sử · Hỏi lại để cập nhật giá & tồn kho</AppText>}
       {items.map((item) => (
-        <ChatItemRow key={`${item.itemType}-${item.itemId}`} item={item} />
+        <ChatItemRow key={`${item.itemType}-${item.itemId}`} item={item} isHistory={isHistory} />
       ))}
     </View>
   )
@@ -68,13 +69,23 @@ export function NavigationCard({ navigation }: { navigation: AiNavigationAction 
       label={navigation.label || 'Xem ngay'}
       icon={ArrowRight}
       className="self-start"
-      onPress={() => openChatbotUrl(navigation.url)}
+      onPress={() => openChatbotUrl(navigation.url, navigation.routeKey)}
     />
   )
 }
 
 /** Nút thêm cả danh sách; kết quả (kể cả món lỗi) hiện thành tin nhắn của bot. */
-function AddAllAction({ items, label, busyLabel }: { items: AiItemOption[]; label: string; busyLabel: string }) {
+function AddAllAction({
+  items,
+  label,
+  busyLabel,
+  isHistory = false,
+}: {
+  items: AiItemOption[]
+  label: string
+  busyLabel: string
+  isHistory?: boolean
+}) {
   const addMultipleToCart = useChatbotStore((s) => s.addMultipleToCart)
   const isLoading = useChatbotStore((s) => s.isLoading)
   const [adding, setAdding] = useState(false)
@@ -85,16 +96,16 @@ function AddAllAction({ items, label, busyLabel }: { items: AiItemOption[]; labe
   }
   return (
     <ChatAction
-      label={adding ? busyLabel : label}
+      label={isHistory ? 'Lịch sử · Hỏi lại để thêm giỏ' : adding ? busyLabel : label}
       icon={ShoppingCart}
       loading={adding}
-      disabled={isLoading}
+      disabled={isLoading || isHistory}
       onPress={() => void handlePress()}
     />
   )
 }
 
-export function BudgetComboCard({ combo }: { combo: BudgetComboDto }) {
+export function BudgetComboCard({ combo, isHistory = false }: { combo: BudgetComboDto; isHistory?: boolean }) {
   const items = combo.items ?? []
   const isComboList = items.some((i) => i.itemType === 'COMBO' || i.itemType === 'BUILD_COMBO')
   return (
@@ -107,7 +118,7 @@ export function BudgetComboCard({ combo }: { combo: BudgetComboDto }) {
       />
       <CardText muted>{combo.description}</CardText>
       {items.map((item) => (
-        <ChatItemRow key={`${item.itemType}-${item.itemId}`} item={item} />
+        <ChatItemRow key={`${item.itemType}-${item.itemId}`} item={item} isHistory={isHistory} />
       ))}
       {isComboList ? (
         <ChatAction label="Khám phá thêm kho Combo & Túi mù" icon={Sparkles} variant="outline" onPress={() => openChatbotUrl('/combo-tui-mu')} />
@@ -117,6 +128,7 @@ export function BudgetComboCard({ combo }: { combo: BudgetComboDto }) {
             items={items}
             label={`Thêm toàn bộ combo (${money(combo.actualTotal ?? 0)})`}
             busyLabel="Đang thêm toàn bộ vào giỏ..."
+            isHistory={isHistory}
           />
         )
       )}
@@ -124,7 +136,7 @@ export function BudgetComboCard({ combo }: { combo: BudgetComboDto }) {
   )
 }
 
-export function ReorderCard({ reorder }: { reorder: ReorderDto }) {
+export function ReorderCard({ reorder, isHistory = false }: { reorder: ReorderDto; isHistory?: boolean }) {
   const items = reorder.items ?? []
   const available = items.filter((i) => !i.isOutOfStock)
   const someOut = available.length < items.length
@@ -148,6 +160,7 @@ export function ReorderCard({ reorder }: { reorder: ReorderDto }) {
           item={item}
           quantity={item.orderQuantity || 1}
           addLabel="+ Thêm"
+          isHistory={isHistory}
           hint={
             <View className="flex-row items-center gap-1.5">
               <AppText className="text-caption text-ink-muted">x{item.orderQuantity || 1}</AppText>
@@ -161,6 +174,7 @@ export function ReorderCard({ reorder }: { reorder: ReorderDto }) {
           items={available}
           label={someOut ? `Xác nhận thêm ${available.length} món còn hàng vào giỏ` : `Xác nhận thêm cả ${items.length} món vào giỏ`}
           busyLabel="Đang thêm vào giỏ..."
+          isHistory={isHistory}
         />
       ) : (
         <>
@@ -172,7 +186,7 @@ export function ReorderCard({ reorder }: { reorder: ReorderDto }) {
   )
 }
 
-export function FlashRescueCard({ rescue }: { rescue: FlashRescueDto }) {
+export function FlashRescueCard({ rescue, isHistory = false }: { rescue: FlashRescueDto; isHistory?: boolean }) {
   const items = rescue.items ?? []
   return (
     <ChatCard tone="danger">
@@ -184,10 +198,10 @@ export function FlashRescueCard({ rescue }: { rescue: FlashRescueDto }) {
       />
       <CardText>{rescue.description}</CardText>
       {items.map((item) => (
-        <ChatItemRow key={`${item.itemType}-${item.itemId}`} item={item} addLabel="Cứu" />
+        <ChatItemRow key={`${item.itemType}-${item.itemId}`} item={item} addLabel="Cứu" isHistory={isHistory} />
       ))}
       {items.length > 1 && (
-        <AddAllAction items={items} label={`Giải cứu cả ${items.length} món này`} busyLabel="Đang thêm..." />
+        <AddAllAction items={items} label={`Giải cứu cả ${items.length} món này`} busyLabel="Đang thêm..." isHistory={isHistory} />
       )}
     </ChatCard>
   )

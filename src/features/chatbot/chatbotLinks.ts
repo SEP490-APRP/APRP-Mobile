@@ -4,12 +4,23 @@ import * as WebBrowser from 'expo-web-browser'
 import { Linking } from 'react-native'
 import type { AiItemOption } from '@/services/chatbot.types'
 import { useAuthStore, useUiStore } from '@/stores'
-import { isTabRoute, itemDetailRoute, messagesRoute, resolveChatbotRoute, type ChatbotRole } from './utils/chatbotNavigation'
+import {
+  isTabRoute,
+  itemDetailRoute,
+  messagesRoute,
+  resolveChatbotRouteByKey,
+  type ChatbotRole,
+} from './utils/chatbotNavigation'
 
 const toast = (message: string) => useUiStore.getState().showToast(message)
 
 export const currentChatbotRole = (): ChatbotRole => {
   const role = useAuthStore.getState().user?.role
+  return role === 'shop' || role === 'shipper' ? role : 'buyer'
+}
+
+export const useChatbotRole = (): ChatbotRole => {
+  const role = useAuthStore((s) => s.user?.role)
   return role === 'shop' || role === 'shipper' ? role : 'buyer'
 }
 
@@ -23,8 +34,8 @@ export function leaveChatTo(href: Href) {
 }
 
 /** Mở URL do BE trả. App chưa có màn tương ứng thì báo thay vì đưa tới màn "không tìm thấy". */
-export function openChatbotUrl(url?: string | null) {
-  const href = resolveChatbotRoute(url, currentChatbotRole())
+export function openChatbotUrl(url?: string | null, routeKey?: string) {
+  const href = resolveChatbotRouteByKey(routeKey, url, currentChatbotRole())
   if (href) leaveChatTo(href)
   else toast('Tính năng này hiện có trên bản web.')
 }

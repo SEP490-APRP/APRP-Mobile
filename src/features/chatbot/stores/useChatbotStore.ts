@@ -1,29 +1,43 @@
 import { create } from 'zustand'
 import { cartKeys } from '@/features/cart/hooks/useCartQueries'
 import { queryClient } from '@/lib/queryClient'
-import { chatbotService, type AiItemOption, type ChatbotMessageResponse } from '@/services/chatbot.service'
+import {
+  chatbotService,
+  type AiItemOption,
+  type ChatbotConfigResponse,
+  type ChatbotMessageResponse,
+} from '@/services/chatbot.service'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { getErrorMessage } from '@/utils/errors'
 import {
   createErrorMessage,
   createUserMessage,
+  createWelcomeMessage,
   summarizeBulkAdd,
   toBotMessage,
   toHistoryMessage,
-  WELCOME_MESSAGE,
   type ChatbotMessage,
 } from '../utils/chatbotMessage'
+import type { ChatbotRole } from '../utils/chatbotNavigation'
 
 type ChatbotState = {
   /** Đang ở màn chat; dùng để đếm tin chưa đọc khi người dùng rời màn lúc bot đang trả lời. */
   isScreenOpen: boolean
   isLoading: boolean
+  historyLoaded: boolean
   unreadCount: number
+  lastFailedMessage: string | null
+  lastContextPath?: string
+  serverConfig: ChatbotConfigResponse | null
   messages: ChatbotMessage[]
   setScreenOpen: (open: boolean) => void
-  sendMessage: (text: string) => Promise<void>
+  setLastContextPath: (path?: string) => void
+  sendMessage: (text: string, currentPath?: string) => Promise<void>
+  retryLastFailed: (currentPath?: string) => Promise<void>
   selectOption: (item: AiItemOption, quantity?: number) => Promise<void>
   /** Trả về số món thực sự vào giỏ. */
   addMultipleToCart: (items: AiItemOption[]) => Promise<number>
+  loadConfig: () => Promise<void>
   loadHistory: () => Promise<void>
   /** Ném lỗi khi API thất bại và giữ nguyên hội thoại để nơi gọi báo cho người dùng. */
   clearHistory: () => Promise<void>
@@ -34,20 +48,28 @@ type ChatbotState = {
 /** Tăng mỗi khi hội thoại bị thay thế để bỏ các phản hồi về muộn của hội thoại cũ. */
 let conversationVersion = 0
 
+function currentRole(): ChatbotRole {
+  const role = useAuthStore.getState()?.user?.role
+  return role === 'shop' || role === 'shipper' ? role : 'buyer'
+}
+
 const invalidateCartIfChanged = (res: ChatbotMessageResponse) => {
   if (res.type === 'CART_UPDATED' || res.cart) void queryClient.invalidateQueries({ queryKey: cartKeys.all })
 }
 
-/** Chuyển từ features/chatbot/stores/useChatbotStore.ts bản web. */
 export const useChatbotStore = create<ChatbotState>((set, get) => {
-  /** Thêm tin của người dùng, gọi bot rồi thêm phản hồi. */
   const exchange = async (
     content: string,
     request: Parameters<typeof chatbotService.sendMessage>[0],
     fallback: string,
+    failedText?: string,
   ) => {
     const version = conversationVersion
-    set((s) => ({ messages: [...s.messages, createUserMessage(content)], isLoading: true }))
+    set((s) => ({
+      messages: [...s.messages, createUserMessage(content)],
+      isLoading: true,
+      lastFailedMessage: null,
+    }))
     try {
       const res = await chatbotService.sendMessage(request)
       if (version !== conversationVersion) return
@@ -62,6 +84,7 @@ export const useChatbotStore = create<ChatbotState>((set, get) => {
       set((s) => ({
         messages: [...s.messages, createErrorMessage(getErrorMessage(err, fallback))],
         isLoading: false,
+        lastFailedMessage: failedText ?? null,
         unreadCount: s.isScreenOpen ? 0 : s.unreadCount + 1,
       }))
     }
@@ -70,27 +93,91 @@ export const useChatbotStore = create<ChatbotState>((set, get) => {
   return {
     isScreenOpen: false,
     isLoading: false,
+    historyLoaded: false,
     unreadCount: 0,
-    messages: [WELCOME_MESSAGE],
+    lastFailedMessage: null,
+    lastContextPath: undefined,
+    serverConfig: null,
+    messages: [createWelcomeMessage(currentRole())],
 
     setScreenOpen: (open) => set(open ? { isScreenOpen: true, unreadCount: 0 } : { isScreenOpen: false }),
 
+    setLastContextPath: (path) => set({ lastContextPath: path }),
+
     reset: () => {
       conversationVersion += 1
-      set({ isLoading: false, unreadCount: 0, messages: [WELCOME_MESSAGE] })
+      set({
+        isLoading: false,
+        historyLoaded: false,
+        unreadCount: 0,
+        lastFailedMessage: null,
+        lastContextPath: undefined,
+        serverConfig: null,
+        messages: [createWelcomeMessage(currentRole(), null)],
+      })
+    },
+
+    loadConfig: async () => {
+      const version = conversationVersion
+      try {
+        const cfg = await chatbotService.getConfig?.()
+        if (version !== conversationVersion || !cfg) return
+        set((s) => {
+          const onlyWelcome = s.messages.length === 1 && s.messages[0]?.id === 'welcome-msg'
+          return {
+            serverConfig: cfg,
+            messages: onlyWelcome ? [createWelcomeMessage(currentRole(), cfg)] : s.messages,
+          }
+        })
+      } catch {
+        // Fallback to local role config
+      }
     },
 
     loadHistory: async () => {
       const version = conversationVersion
-      const history = await chatbotService.getChatHistory()
-      if (version !== conversationVersion || history.length === 0) return
-      set({ messages: history.map(toHistoryMessage) })
+      try {
+        const history = await chatbotService.getChatHistory()
+        if (version !== conversationVersion) return
+        set({ historyLoaded: true })
+        if (history.length === 0) return
+        const s = get()
+        const stillInitialWelcome =
+          !s.isLoading &&
+          s.messages.length <= 1 &&
+          (s.messages.length === 0 || s.messages[0]?.id === 'welcome-msg')
+        if (!stillInitialWelcome) return
+        set({ messages: history.map(toHistoryMessage) })
+      } catch {
+        // Giữ historyLoaded = false để thử tải lại khi mở màn chat
+      }
     },
 
-    sendMessage: async (text) => {
+    sendMessage: async (text, currentPath) => {
       const trimmed = text.trim()
       if (!trimmed || get().isLoading) return
-      await exchange(trimmed, { message: trimmed }, 'Đã có lỗi xảy ra. Vui lòng thử lại!')
+      const resolvedPath = currentPath ?? get().lastContextPath
+      const payload = resolvedPath ? { message: trimmed, currentPath: resolvedPath } : { message: trimmed }
+      await exchange(trimmed, payload, 'Đã có lỗi xảy ra. Vui lòng thử lại!', trimmed)
+    },
+
+    retryLastFailed: async (currentPath) => {
+      const failed = get().lastFailedMessage
+      if (!failed || get().isLoading) return
+      set((s) => {
+        const next = [...s.messages]
+        if (next.length > 0 && next[next.length - 1]?.status === 'error') {
+          next.pop()
+        }
+        if (next.length > 0 && next[next.length - 1]?.sender === 'user' && next[next.length - 1]?.content === failed) {
+          next.pop()
+        }
+        return {
+          lastFailedMessage: null,
+          messages: next,
+        }
+      })
+      await get().sendMessage(failed, currentPath)
     },
 
     selectOption: async (item, quantity = 1) => {
@@ -133,6 +220,7 @@ export const useChatbotStore = create<ChatbotState>((set, get) => {
       set((s) => ({
         messages: [...s.messages, summarizeBulkAdd(validItems.length, failedNames, rejection)],
         isLoading: false,
+        unreadCount: s.isScreenOpen ? 0 : s.unreadCount + 1,
       }))
       return addedCount
     },
@@ -140,7 +228,12 @@ export const useChatbotStore = create<ChatbotState>((set, get) => {
     clearHistory: async () => {
       await chatbotService.clearChatHistory()
       conversationVersion += 1
-      set({ isLoading: false, messages: [WELCOME_MESSAGE] })
+      set((s) => ({
+        isLoading: false,
+        unreadCount: 0,
+        lastFailedMessage: null,
+        messages: [createWelcomeMessage(currentRole(), s.serverConfig)],
+      }))
     },
   }
 })

@@ -161,6 +161,62 @@ describe('clearHistory', () => {
   })
 })
 
+describe('khôi phục rich card & retry khi lỗi', () => {
+  it('khôi phục payload thẻ từ lịch sử hội thoại đã lưu', async () => {
+    service.getChatHistory.mockResolvedValue([
+      {
+        id: 10,
+        role: 'assistant',
+        content: 'Chiến dịch đang mở:',
+        createdAt: '2026-12-16T10:00:00',
+        responseType: 'CAMPAIGN_LIST',
+        payload: res('CAMPAIGN_LIST', {
+          message: 'Chiến dịch đang mở:',
+          campaignList: { title: 'Chiến dịch giải cứu', campaigns: [] },
+        }),
+      },
+    ])
+
+    await state().loadHistory()
+
+    expect(lastMessage().responseType).toBe('CAMPAIGN_LIST')
+    expect(lastMessage().campaignList?.title).toBe('Chiến dịch giải cứu')
+  })
+
+  it('lưu lastFailedMessage khi lỗi và gửi lại thành công với retryLastFailed', async () => {
+    service.sendMessage.mockRejectedValueOnce(new Error('Timeout'))
+    await state().sendMessage('Kiểm tra chiến dịch')
+
+    expect(state().lastFailedMessage).toBe('Kiểm tra chiến dịch')
+    expect(lastMessage().status).toBe('error')
+
+    service.sendMessage.mockResolvedValueOnce(res('TEXT', { message: 'OK' }))
+    await state().retryLastFailed()
+
+    expect(state().lastFailedMessage).toBeNull()
+    expect(lastMessage().status).toBe('sent')
+    expect(lastMessage().content).toBe('OK')
+    expect(state().messages.filter((m) => m.sender === 'user')).toHaveLength(1)
+  })
+
+  it('gửi kèm lastContextPath khi đã lưu từ FAB và không ghi đè chat khi loadHistory về muộn', async () => {
+    state().setLastContextPath('/shop/orders')
+    service.sendMessage.mockResolvedValueOnce(res('TEXT', { message: 'OK' }))
+    await state().sendMessage('Kiểm tra đơn')
+    expect(service.sendMessage).toHaveBeenCalledWith({ message: 'Kiểm tra đơn', currentPath: '/shop/orders' })
+
+    state().reset()
+    let resolveHist!: (v: Awaited<ReturnType<typeof chatbotService.getChatHistory>>) => void
+    service.getChatHistory.mockReturnValue(new Promise((r) => (resolveHist = r)))
+    const p = state().loadHistory()
+    service.sendMessage.mockResolvedValueOnce(res('TEXT', { message: 'Tin mới' }))
+    await state().sendMessage('Mới')
+    resolveHist([{ id: 2, role: 'user', content: 'Cũ', createdAt: '2026-12-16T08:00:00' }])
+    await p
+    expect(lastMessage().content).toBe('Tin mới')
+  })
+})
+
 describe('reset khi đổi tài khoản', () => {
   it('xóa tin nhắn của tài khoản trước', async () => {
     service.sendMessage.mockResolvedValue(res('TEXT', { message: 'Đơn #1 của bạn' }))
@@ -195,5 +251,23 @@ describe('reset khi đổi tài khoản', () => {
     await pending
 
     expect(lastMessage().id).toBe('welcome-msg')
+  })
+
+  it('reset xóa lastContextPath & historyLoaded, và loadHistory cho phép thử lại khi lần đầu lỗi', async () => {
+    state().setLastContextPath('/shop/orders')
+    service.getChatHistory.mockRejectedValueOnce(new Error('Network'))
+    await state().loadHistory()
+    expect(state().historyLoaded).toBe(false)
+
+    service.getChatHistory.mockResolvedValueOnce([
+      { id: 5, role: 'assistant', content: 'Đã tải lại', createdAt: '2026-12-16T09:00:00' },
+    ])
+    await state().loadHistory()
+    expect(state().historyLoaded).toBe(true)
+    expect(lastMessage().content).toBe('Đã tải lại')
+
+    state().reset()
+    expect(state().lastContextPath).toBeUndefined()
+    expect(state().historyLoaded).toBe(false)
   })
 })

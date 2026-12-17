@@ -4,15 +4,17 @@ import { Pressable, ScrollView, View } from 'react-native'
 import { AppText } from '@/components/ui'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
-import { currentChatbotRole } from '../chatbotLinks'
+import { useChatbotRole } from '../chatbotLinks'
+import { getMobileRoleUiConfig } from '../config/roleChatbotConfig'
 import { useChatbotStore } from '../stores/useChatbotStore'
-import { CHATBOT_SUGGESTIONS } from '../utils/chatbotMessage'
 
-/** Gợi ý câu hỏi của bản web, thu gọn được như app cũ để nhường chỗ khi màn hình nhỏ. */
 export function ChatbotSuggestions() {
   const [expanded, setExpanded] = useState(true)
   const sendMessage = useChatbotStore((s) => s.sendMessage)
   const isLoading = useChatbotStore((s) => s.isLoading)
+  const serverConfig = useChatbotStore((s) => s.serverConfig)
+  const role = useChatbotRole()
+  const ui = getMobileRoleUiConfig(role, serverConfig)
   const Chevron = expanded ? ChevronDown : ChevronUp
 
   return (
@@ -27,7 +29,7 @@ export function ChatbotSuggestions() {
         <View className="flex-row items-center gap-1.5">
           <Lightbulb size={15} color={colors.leaf700} />
           <AppText weight="semibold" className="text-caption text-leaf-700">
-            Gợi ý câu hỏi
+            Gợi ý cho {ui.roleBadge}
           </AppText>
         </View>
         <Chevron size={16} color={colors.inkMuted} />
@@ -39,11 +41,11 @@ export function ChatbotSuggestions() {
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="gap-2 px-3 pb-2.5"
         >
-          {CHATBOT_SUGGESTIONS[currentChatbotRole()].map((suggestion) => (
+          {ui.suggestions.map((suggestion) => (
             <Pressable
-              key={suggestion}
+              key={suggestion.id}
               disabled={isLoading}
-              onPress={() => void sendMessage(suggestion)}
+              onPress={() => void sendMessage(suggestion.prompt)}
               accessibilityRole="button"
               className={cn(
                 'min-h-9 justify-center rounded-full border border-leaf-200 bg-white px-3 active:bg-leaf-100',
@@ -51,7 +53,7 @@ export function ChatbotSuggestions() {
               )}
             >
               <AppText weight="medium" className="text-caption text-leaf-800">
-                {suggestion}
+                {suggestion.label}
               </AppText>
             </Pressable>
           ))}

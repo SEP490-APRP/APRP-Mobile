@@ -15,24 +15,27 @@ import { cn } from '@/utils/helpers'
 import {
   callPhone,
   copyText,
+  currentChatbotRole,
   leaveChatTo,
   openChatbotUrl,
   openOrderDetail,
   openPaymentLink,
 } from '../../chatbotLinks'
 import { formatShortDateTime, signedMoney } from '../../utils/chatbotCards'
+import { formatOrderStatusLabel, formatPaymentMethodLabel, formatWalletStatusLabel } from '../../utils/chatbotLabels'
 import { orderTrackingAction } from '../../utils/chatbotNavigation'
 import { CardText, CardTitle, ChatAction, ChatCard, Chip, InfoRow } from './CardParts'
 
 export function OrderTrackingCard({ tracking }: { tracking: OrderTrackingDto }) {
-  const action = orderTrackingAction(tracking.orderId, tracking.orderStatus)
+  const role = currentChatbotRole()
+  const action = role === 'buyer' ? orderTrackingAction(tracking.orderId, tracking.orderStatus) : null
   return (
     <ChatCard>
       <CardTitle
         icon={Truck}
         title={`Đơn hàng #${tracking.orderId}`}
         subtitle={tracking.shopName || 'Nhà vườn CapNong'}
-        right={<Chip label={tracking.statusDescription} />}
+        right={<Chip label={tracking.statusDescription || formatOrderStatusLabel(tracking.orderStatus)} />}
       />
       <View className="flex-row gap-1.5">
         <MapPin size={14} color={colors.inkMuted} />
@@ -48,7 +51,7 @@ export function OrderTrackingCard({ tracking }: { tracking: OrderTrackingDto }) 
           onPress={() => callPhone(tracking.shipperPhone!)}
         />
       )}
-      <ChatAction label={action.label} icon={ArrowRight} onPress={() => leaveChatTo(action.href)} />
+      {!!action && <ChatAction label={action.label} icon={ArrowRight} onPress={() => leaveChatTo(action.href)} />}
     </ChatCard>
   )
 }
@@ -96,7 +99,7 @@ export function OrderCancelCard({ orderCancel }: { orderCancel: OrderCancelDto }
       <CardTitle
         icon={canCancel ? AlertTriangle : XCircle}
         danger={canCancel}
-        title={`Đơn hàng #${orderId} - Trạng thái: ${orderCancel.orderStatus}`}
+        title={`Đơn hàng #${orderId} - Trạng thái: ${formatOrderStatusLabel(orderCancel.orderStatus)}`}
       />
       <CardText>{orderCancel.message}</CardText>
       {canCancel && !!refundAmount && refundAmount > 0 && (
@@ -119,7 +122,7 @@ export function PaymentAssistanceCard({ payment }: { payment: PaymentAssistanceD
       <CardTitle
         icon={CreditCard}
         title={payment.orderId ? `Hỗ trợ thanh toán Đơn #${payment.orderId}` : 'Cổng thanh toán CapNong'}
-        subtitle={payment.paymentMethod ? `Phương thức: ${payment.paymentMethod}` : undefined}
+        subtitle={payment.paymentMethod ? `Phương thức: ${formatPaymentMethodLabel(payment.paymentMethod)}` : undefined}
       />
       {!!payment.amountDue && payment.amountDue > 0 && <InfoRow strong label="Cần thanh toán:" value={money(payment.amountDue)} />}
       {!!payment.guidance && <CardText>{payment.guidance}</CardText>}
@@ -161,7 +164,7 @@ export function WalletInfoCard({ wallet }: { wallet: WalletInfoDto }) {
   const transactions = wallet.recentTransactions ?? []
   return (
     <ChatCard tone="leaf">
-      <CardTitle icon={Wallet} title="Ví CapNong" subtitle={`Trạng thái: ${wallet.walletStatus}`} />
+      <CardTitle icon={Wallet} title="Ví CapNong" subtitle={`Trạng thái: ${formatWalletStatusLabel(wallet.walletStatus)}`} />
       <View className="flex-row gap-2">
         <View className="flex-1 items-center gap-0.5 rounded-card bg-white p-2.5">
           <AppText weight="bold" className={cn('text-base', balance < 0 && 'text-sale')}>
@@ -215,7 +218,7 @@ export function WalletInfoCard({ wallet }: { wallet: WalletInfoDto }) {
       <ChatAction
         label={wallet.navigationLabel || 'Mở Ví của tôi'}
         icon={ArrowRight}
-        onPress={() => openChatbotUrl(wallet.navigationUrl || '/my-wallet')}
+        onPress={() => openChatbotUrl(wallet.navigationUrl || '/my-wallet', wallet.routeKey ?? 'WALLET')}
       />
     </ChatCard>
   )
@@ -232,7 +235,7 @@ export function UpdateShippingInfoCard({ info }: { info: UpdateShippingInfoDto }
       ? 'Hệ thống không hỗ trợ sửa trực tiếp số điện thoại trên đơn đã chốt để tránh xung đột dữ liệu vận chuyển. Bạn hãy liên hệ trực tiếp với tài xế giao hàng hoặc bộ phận hỗ trợ để được chuyển số mới nhé!'
       : 'Hệ thống CapNong tính cước vận chuyển tự động theo toạ độ Google Maps giữa nhà vườn và người nhận nên không hỗ trợ đổi trực tiếp địa chỉ trên đơn đã chốt. Nếu đơn chưa giao, bạn có thể Hủy đơn trong mục Đơn hàng của tôi để đặt lại địa chỉ mới nhé!')
   const status = info.orderStatus
-    ? `Trạng thái: ${info.orderStatus}`
+    ? `Trạng thái: ${formatOrderStatusLabel(info.orderStatus)}`
     : isPhone
       ? 'Số điện thoại đã lưu vào đơn'
       : 'Địa chỉ giao hàng đã chốt'

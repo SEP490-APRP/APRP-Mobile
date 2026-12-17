@@ -1,7 +1,7 @@
 import { usePathname, router } from 'expo-router'
 import { Image } from 'expo-image'
 import { useEffect, useRef, useState } from 'react'
-import { Animated, PanResponder, Pressable, useWindowDimensions, View } from 'react-native'
+import { Animated, Keyboard, PanResponder, Pressable, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppText } from '@/components/ui'
 import { useChatbotStore } from '../stores/useChatbotStore'
@@ -15,8 +15,8 @@ const EDGE_GAP = 16
 /** Chừa chỗ cho thanh tab (cao khoảng 66). */
 const TAB_BAR_HEIGHT = 66
 
-/** Các màn không nên bị che hoặc thoát giữa chừng, giống hideFAB của app cũ (ẩn ở Thực đơn AI và các màn bản đồ). */
-const HIDDEN_PATTERN = /^\/(?:buyer|shop|shipper)\/(?:chatbot|checkout|payment|campaign-orders|campaign-map|tracking\/|return-tracking\/|meal-plan(?:\/|$)|messages\/)/
+/** Các màn không nên bị che hoặc thoát giữa chừng (ẩn ở màn toàn trang, form/editor, bản đồ và Chat P2P). */
+const HIDDEN_PATTERN = /^\/(?:buyer|shop|shipper)\/(?:chatbot|checkout|payment|campaign-orders|campaign-map|tracking\/|return-tracking\/|meal-plan(?:\/|$)|messages(?:\/|$)|chat(?:\/|$)|campaign\/|product\/|bundle|voucher-new|blog-editor|dispute\/|combo\/builder|story\/|verification|health-profile|profile-edit|profile$|password)/
 
 /** Nút mở chat kéo được. Chuyển từ ChatBotFAB của app cũ, giao diện theo APRP-Mobile. */
 export function ChatbotFab({ role }: { role: ChatbotRole }) {
@@ -34,9 +34,30 @@ export function ChatbotFab({ role }: { role: ChatbotRole }) {
   const [position] = useState(() => new Animated.ValueXY(start))
   const current = useRef(start)
   const limits = useRef(bounds)
+  const isKeyboardOpenRef = useRef(false)
+  const [keyboardOpen, setKeyboardOpen] = useState(false)
 
-  // Xoay màn hình hoặc đổi cỡ cửa sổ: đưa nút về trong vùng nhìn thấy.
   useEffect(() => {
+    const onShow = () => {
+      isKeyboardOpenRef.current = true
+      setKeyboardOpen(true)
+    }
+    const onHide = () => {
+      isKeyboardOpenRef.current = false
+      setKeyboardOpen(false)
+    }
+    const subs = [
+      Keyboard.addListener('keyboardWillShow', onShow),
+      Keyboard.addListener('keyboardDidShow', onShow),
+      Keyboard.addListener('keyboardWillHide', onHide),
+      Keyboard.addListener('keyboardDidHide', onHide),
+    ]
+    return () => subs.forEach((s) => s.remove())
+  }, [])
+
+  // Xoay màn hình hoặc đổi cỡ cửa sổ: đưa nút về trong vùng nhìn thấy (bỏ qua khi bàn phím đang mở).
+  useEffect(() => {
+    if (isKeyboardOpenRef.current) return
     limits.current = bounds
     const next = {
       x: Math.min(current.current.x, bounds.maxX),
@@ -44,7 +65,7 @@ export function ChatbotFab({ role }: { role: ChatbotRole }) {
     }
     current.current = next
     position.setValue(next)
-  }, [bounds.maxX, bounds.minY, bounds.maxY]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bounds.maxX, bounds.minY, bounds.maxY, keyboardOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [panResponder] = useState(() => {
     const settle = (dx: number, dy: number) => {
@@ -70,7 +91,7 @@ export function ChatbotFab({ role }: { role: ChatbotRole }) {
     })
   })
 
-  if (HIDDEN_PATTERN.test(pathname)) return null
+  if (keyboardOpen || HIDDEN_PATTERN.test(pathname)) return null
 
   return (
     <Animated.View
@@ -80,7 +101,10 @@ export function ChatbotFab({ role }: { role: ChatbotRole }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={unreadCount > 0 ? `Mở trợ lý CapNong, ${unreadCount} tin mới` : 'Mở trợ lý CapNong'}
-        onPress={() => router.push(chatbotRoute[role])}
+        onPress={() => {
+          useChatbotStore.getState().setLastContextPath(pathname)
+          router.push(chatbotRoute[role])
+        }}
         style={{ width: FAB_SIZE, height: FAB_SIZE }}
         className="items-center justify-center rounded-full border-2 border-leaf-700 bg-white p-1.5 shadow-lg active:opacity-80"
       >
