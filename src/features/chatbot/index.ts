@@ -1,4 +1,5 @@
-export { currentChatbotRole } from './chatbotLinks'
+export { currentChatbotRole, useChatbotRole } from './chatbotLinks'
+export { getMobileRoleUiConfig } from './config/roleChatbotConfig'
 export { ChatbotFab } from './components/ChatbotFab'
 export { ChatbotInput } from './components/ChatbotInput'
 export { ChatbotMessageItem, ChatbotTyping } from './components/ChatbotMessageItem'

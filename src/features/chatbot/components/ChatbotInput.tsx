@@ -5,6 +5,8 @@ import { AppText } from '@/components/ui'
 import { colors } from '@/theme/colors'
 import { fontFamily } from '@/theme/fonts'
 import { cn } from '@/utils/helpers'
+import { useChatbotRole } from '../chatbotLinks'
+import { getMobileRoleUiConfig } from '../config/roleChatbotConfig'
 import { useChatbotStore } from '../stores/useChatbotStore'
 import { canSendMessage, charactersLeft, MAX_MESSAGE_LENGTH } from '../utils/chatbotMessage'
 
@@ -13,6 +15,8 @@ export function ChatbotInput() {
   const [text, setText] = useState('')
   const sendMessage = useChatbotStore((s) => s.sendMessage)
   const isLoading = useChatbotStore((s) => s.isLoading)
+  const serverConfig = useChatbotStore((s) => s.serverConfig)
+  const ui = getMobileRoleUiConfig(useChatbotRole(), serverConfig)
   const canSend = canSendMessage(text, isLoading)
   const left = charactersLeft(text)
 
@@ -30,7 +34,7 @@ export function ChatbotInput() {
           onChangeText={setText}
           multiline
           maxLength={MAX_MESSAGE_LENGTH}
-          placeholder="Hỏi về nông sản, hoặc gõ 'Mua 2kg cà chua'..."
+          placeholder={ui.inputPlaceholder}
           placeholderTextColor={colors.inkSubtle}
           accessibilityLabel="Nhập tin nhắn cho trợ lý"
           className="max-h-28 min-h-11 flex-1 rounded-card border border-line-strong bg-paper px-3.5 py-2.5 text-sm text-ink"

@@ -1,4 +1,6 @@
 import type { ChatbotMessageResponse, ChatHistoryItem } from '@/services/chatbot.types'
+import { getMobileRoleUiConfig } from '../config/roleChatbotConfig'
+import type { ChatbotRole } from './chatbotNavigation'
 
 /** Giới hạn của BE (@Size(max = 2000) trong ChatbotMessageRequest). */
 export const MAX_MESSAGE_LENGTH = 2000
@@ -51,6 +53,7 @@ export type ChatbotMessage = Omit<ChatbotMessageResponse, 'type' | 'message' | '
   timestamp: Date
   status: 'sent' | 'error'
   responseType?: ChatbotMessageResponse['type']
+  isHistory?: boolean
 }
 
 export const WELCOME_MESSAGE: ChatbotMessage = {
@@ -61,6 +64,18 @@ export const WELCOME_MESSAGE: ChatbotMessage = {
   timestamp: new Date(),
   status: 'sent',
   responseType: 'TEXT',
+}
+
+export function createWelcomeMessage(role: ChatbotRole = 'buyer', serverConfig?: import('@/services/chatbot.types').ChatbotConfigResponse | null): ChatbotMessage {
+  const ui = getMobileRoleUiConfig(role, serverConfig)
+  return {
+    id: 'welcome-msg',
+    sender: 'assistant',
+    content: ui.welcomeMessage,
+    timestamp: new Date(),
+    status: 'sent',
+    responseType: 'TEXT',
+  }
 }
 
 let sequence = 0
@@ -92,15 +107,29 @@ export function toBotMessage(res: ChatbotMessageResponse): ChatbotMessage {
   }
 }
 
-/** Lịch sử trên server chỉ lưu nội dung chữ, nên tin nhắn cũ không có thẻ tương tác. */
+/** Khôi phục rich card từ payload lịch sử nếu BE có lưu; fallback về TEXT cho tin nhắn cũ. */
 export function toHistoryMessage(item: ChatHistoryItem): ChatbotMessage {
+  if (item.role === 'assistant' && item.payload) {
+    const { type, message, timestamp, ...cards } = item.payload
+    return {
+      ...cards,
+      id: `hist-${item.id}`,
+      sender: 'assistant',
+      content: item.content || message || '',
+      timestamp: toDate(item.createdAt || timestamp),
+      status: 'sent',
+      responseType: item.responseType || type || 'TEXT',
+      isHistory: true,
+    }
+  }
   return {
     id: `hist-${item.id}`,
     sender: item.role === 'user' ? 'user' : 'assistant',
-    content: item.content,
+    content: item.content || '',
     timestamp: toDate(item.createdAt),
     status: 'sent',
-    responseType: 'TEXT',
+    responseType: item.responseType || 'TEXT',
+    isHistory: true,
   }
 }
 

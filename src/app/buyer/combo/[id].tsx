@@ -1,17 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { CheckCircle2, Gift, HelpCircle, Package, Share2, ShoppingBasket, Store } from 'lucide-react-native'
+import { CheckCircle2, Gift, HelpCircle, Package, Share2, ShoppingBasket, Sparkles, Store } from 'lucide-react-native'
 import { useState } from 'react'
-import { Pressable, RefreshControl, ScrollView, Share, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, CapNongLoading, ErrorState } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import { useAddProductToCart } from '@/features/cart'
 import { ComboImage, discountLabel, soldPercent, useComboDetail, type ComboKind } from '@/features/combo'
-import { useCreateReferralLink } from '@/features/referral'
-import { useAuth } from '@/stores'
+import { useAffiliateShare } from '@/features/referral'
 import { money, QuantityStepper } from '@/features/product'
 import { colors } from '@/theme/colors'
-import { absoluteUrl, cn } from '@/utils/helpers'
+import { cn } from '@/utils/helpers'
 
 const PERKS = [
   'Thu hoạch và đóng gói trong ngày',
@@ -26,42 +25,23 @@ export default function ComboDetailScreen() {
   const kind: ComboKind = params.kind === 'MYSTERY_BOX' ? 'MYSTERY_BOX' : 'BUILD_COMBO'
   const detail = useComboDetail(kind, id)
   const { addProduct, pendingId } = useAddProductToCart()
-  const { isAuthenticated, user } = useAuth()
-  const createLink = useCreateReferralLink()
+  const { shareTarget, copyTargetLink, isSharing } = useAffiliateShare()
   const [qty, setQty] = useState(1)
   const [refreshing, setRefreshing] = useState(false)
+
+  const fallbackPath = kind === 'MYSTERY_BOX' ? `/mystery-box/${id}` : `/combo/${id}`
 
   async function shareCombo() {
     if (!detail.data?.card) return
     const c = detail.data.card
-    const path = kind === 'MYSTERY_BOX' ? `/mystery-box/${id}` : `/combo/${id}`
-    let url = absoluteUrl(path)
-    let shareText = `${c.name} chỉ ${money(c.price)} tại ${c.shopName || 'CapNong'}! Mua ngay: ${url}`
-
-    if (isAuthenticated && user?.role === 'buyer') {
-      try {
-        const link = await createLink.mutateAsync({
-          targetType: kind,
-          targetId: id,
-        })
-        if (link?.shareUrl) {
-          url = link.shareUrl
-          shareText = `🌱 Giới thiệu bạn gói ${c.name} tươi ngon từ ${c.shopName || 'nhà vườn'} trên CapNong (hoa hồng 2%): ${url}`
-        }
-      } catch {
-        // Fallback to direct URL
-      }
-    }
-
-    try {
-      await Share.share({
-        title: c.name,
-        message: shareText,
-        url,
-      })
-    } catch {
-      // User closed share dialog
-    }
+    await shareTarget({
+      targetType: kind,
+      targetId: id,
+      title: c.name,
+      fallbackPath,
+      shareMessage: (url) =>
+        `🌱 Giới thiệu bạn gói ${c.name} (${money(c.price)}) tươi ngon từ ${c.shopName || 'nhà vườn'} trên CapNong: ${url}`,
+    })
   }
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/buyer/combos'))
@@ -71,15 +51,18 @@ export default function ComboDetailScreen() {
       <AppText accessibilityRole="header" weight="extrabold" numberOfLines={1} className="flex-1 text-base">
         {kind === 'MYSTERY_BOX' ? 'Túi mù' : 'Combo'}
       </AppText>
-      <Pressable
-        onPress={shareCombo}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Chia sẻ tiếp thị"
-        className="h-9 w-9 items-center justify-center rounded-full bg-white border border-line"
-      >
-        <Share2 size={18} color={colors.leaf700} />
-      </Pressable>
+      {!!detail.data?.card && (
+        <Pressable
+          onPress={() => void shareCombo()}
+          disabled={isSharing}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Chia sẻ tiếp thị"
+          className="h-9 w-9 items-center justify-center rounded-full bg-white border border-line disabled:opacity-50"
+        >
+          <Share2 size={18} color={colors.leaf700} />
+        </Pressable>
+      )}
     </View>
   )
 
@@ -175,6 +158,40 @@ export default function ComboDetailScreen() {
                 {soldOut ? 'Tạm hết' : `Còn ${c.stock} ${c.unit}`}
               </AppText>
             </View>
+          </View>
+        </View>
+
+        <View className="mx-4 flex-row items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
+          <View className="flex-1 pr-1">
+            <View className="flex-row items-center gap-1.5">
+              <Sparkles size={14} color="#d97706" />
+              <AppText weight="bold" className="text-xs text-amber-800">
+                Chia sẻ kiếm hoa hồng
+              </AppText>
+            </View>
+            <AppText className="mt-0.5 text-[11px] text-amber-700">
+              Nhận hoa hồng vào ví khi bạn bè đặt mua {mystery ? 'túi mù' : 'combo'} này qua link của bạn
+            </AppText>
+          </View>
+          <View className="flex-row gap-1.5">
+            <Pressable
+              onPress={() => void copyTargetLink(kind, id, fallbackPath)}
+              disabled={isSharing}
+              className="rounded-xl border border-amber-400 bg-white px-2.5 py-1.5 active:opacity-80 disabled:opacity-50"
+            >
+              <AppText weight="bold" className="text-xs text-amber-800">
+                Chép link
+              </AppText>
+            </Pressable>
+            <Pressable
+              onPress={() => void shareCombo()}
+              disabled={isSharing}
+              className="rounded-xl bg-amber-600 px-3 py-1.5 active:opacity-80 disabled:opacity-50"
+            >
+              <AppText weight="bold" className="text-xs text-white">
+                {isSharing ? '...' : 'Chia sẻ'}
+              </AppText>
+            </Pressable>
           </View>
         </View>
 

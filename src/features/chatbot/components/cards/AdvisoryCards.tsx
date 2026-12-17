@@ -1,4 +1,3 @@
-import { router } from 'expo-router'
 import {
   AlertTriangle,
   Apple,
@@ -17,6 +16,7 @@ import {
   HeartPulse,
   Leaf,
   Lightbulb,
+  Mail,
   MessageCircle,
   Package,
   Phone,
@@ -59,7 +59,7 @@ const VOUCHER_INVALID = 9003
 const VOUCHER_OUT_OF_STOCK = 9004
 const VOUCHER_LIMIT_REACHED = 9005
 
-function VoucherRow({ voucher }: { voucher: VoucherItemDto }) {
+function VoucherRow({ voucher, isHistory = false }: { voucher: VoucherItemDto; isHistory?: boolean }) {
   const showToast = useUiStore((s) => s.showToast)
   const collect = useCollectVoucher()
   const [claimed, setClaimed] = useState(!!voucher.isCollected)
@@ -121,7 +121,7 @@ function VoucherRow({ voucher }: { voucher: VoucherItemDto }) {
         <ChatAction
           label={claimed ? 'Đã lưu' : outOfStock ? 'Hết mã' : 'Lưu mã'}
           icon={claimed ? Check : BookmarkPlus}
-          disabled={claimed || outOfStock}
+          disabled={claimed || outOfStock || isHistory}
           loading={collect.isPending}
           className="flex-1"
           onPress={handleCollect}
@@ -138,7 +138,7 @@ function VoucherRow({ voucher }: { voucher: VoucherItemDto }) {
   )
 }
 
-export function VoucherListCard({ vouchers }: { vouchers: VoucherItemDto[] }) {
+export function VoucherListCard({ vouchers, isHistory = false }: { vouchers: VoucherItemDto[]; isHistory?: boolean }) {
   if (vouchers.length === 0) {
     return (
       <ChatCard>
@@ -148,15 +148,16 @@ export function VoucherListCard({ vouchers }: { vouchers: VoucherItemDto[] }) {
   }
   return (
     <View className="gap-2">
+      {isHistory && <AppText className="text-caption text-ink-muted">Lịch sử · Hỏi lại để cập nhật voucher mới nhất</AppText>}
       {vouchers.map((voucher) => (
-        <VoucherRow key={voucher.code} voucher={voucher} />
+        <VoucherRow key={voucher.code} voucher={voucher} isHistory={isHistory} />
       ))}
       <ChatAction label="Xem tất cả tại Kho Mã Giảm Giá" icon={Ticket} variant="outline" onPress={() => openChatbotUrl('/my-vouchers')} />
     </View>
   )
 }
 
-export function RecipeCard({ recipe }: { recipe: RecipeSuggestionDto }) {
+export function RecipeCard({ recipe, isHistory = false }: { recipe: RecipeSuggestionDto; isHistory?: boolean }) {
   const missing = recipe.missingIngredients ?? []
   return (
     <ChatCard tone="soil">
@@ -168,7 +169,7 @@ export function RecipeCard({ recipe }: { recipe: RecipeSuggestionDto }) {
             Nông sản tươi sạch có sẵn trên sàn để nấu kèm:
           </AppText>
           {missing.map((item) => (
-            <ChatItemRow key={`${item.itemType}-${item.itemId}`} item={item} addLabel="Lấy thêm" />
+            <ChatItemRow key={`${item.itemType}-${item.itemId}`} item={item} addLabel="Lấy thêm" isHistory={isHistory} />
           ))}
         </>
       )}
@@ -176,7 +177,7 @@ export function RecipeCard({ recipe }: { recipe: RecipeSuggestionDto }) {
   )
 }
 
-export function MysteryBoxQaCard({ mysteryBox }: { mysteryBox: MysteryBoxQaDto }) {
+export function MysteryBoxQaCard({ mysteryBox, isHistory = false }: { mysteryBox: MysteryBoxQaDto; isHistory?: boolean }) {
   const selectOption = useChatbotStore((s) => s.selectOption)
   const isLoading = useChatbotStore((s) => s.isLoading)
   const allergies = mysteryBox.userAllergies ?? []
@@ -229,7 +230,7 @@ export function MysteryBoxQaCard({ mysteryBox }: { mysteryBox: MysteryBoxQaDto }
           <InfoRow strong label={boxItem.name} value={money(boxItem.price ?? 0)} />
           <View className="flex-row gap-2">
             <ChatAction label="Chi tiết" variant="outline" className="flex-1" onPress={() => openChatbotItem(boxItem)} />
-            <ChatAction label="Thêm hộp bí ẩn" disabled={isLoading} className="flex-1" onPress={() => void selectOption(boxItem, 1)} />
+            <ChatAction label="Thêm hộp bí ẩn" disabled={isLoading || isHistory} className="flex-1" onPress={() => void selectOption(boxItem, 1)} />
           </View>
         </>
       )}
@@ -283,7 +284,7 @@ export function PreservationTipsCard({ tips }: { tips: PreservationTipDto[] }) {
 }
 
 export function HumanHandoverCard({ handover }: { handover: HumanHandoverDto }) {
-  const { hotline, zaloUrl } = handover
+  const { hotline, zaloUrl, email } = handover
   return (
     <ChatCard>
       <CardTitle icon={Headphones} title="Kênh Hỗ Trợ Khách Hàng" />
@@ -291,6 +292,7 @@ export function HumanHandoverCard({ handover }: { handover: HumanHandoverDto }) 
       {handover.triggerP2pChat && <ChatAction label="Mở Tin nhắn" icon={MessageCircle} onPress={openMessages} />}
       {!!hotline && <ChatAction label={`Tổng đài ${hotline}`} icon={Phone} variant="outline" onPress={() => callPhone(hotline)} />}
       {!!zaloUrl && <ChatAction label="Zalo hỗ trợ" icon={ExternalLink} variant="outline" onPress={() => openExternalLink(zaloUrl)} />}
+      {!!email && <ChatAction label={`Email ${email}`} icon={Mail} variant="outline" onPress={() => openExternalLink(`mailto:${email}`)} />}
     </ChatCard>
   )
 }
@@ -316,15 +318,15 @@ export function RoleGuidanceCard({ roleGuidance }: { roleGuidance: RoleGuidanceD
           label={link.label}
           icon={ArrowRight}
           variant={index === 0 ? 'primary' : 'outline'}
-          onPress={() => openChatbotUrl(link.url)}
+          onPress={() => openChatbotUrl(link.url, link.routeKey)}
         />
       ))}
     </ChatCard>
   )
 }
 
-/** BE đã bỏ lời mời tới Kế hoạch ăn uống cho client MOBILE vì tính năng này chỉ có trên bản web. */
-export function MealPlanBridgeCard({ bridge }: { bridge: MealPlanBridgeDto }) {
+/** Kết nối sang màn Kế hoạch ăn uống 7 ngày của ứng dụng. */
+export function MealPlanBridgeCard({ bridge, isHistory = false }: { bridge: MealPlanBridgeDto; isHistory?: boolean }) {
   const advice = bridge.healthAdvice || bridge.suggestionSummary
   const meals = bridge.sampleMeals || bridge.sampleDishes || []
   const good = bridge.goodProduce ?? []
@@ -374,12 +376,12 @@ export function MealPlanBridgeCard({ bridge }: { bridge: MealPlanBridgeDto }) {
         </View>
       )}
       {products.map((item) => (
-        <ChatItemRow key={`${item.itemType}-${item.itemId}`} item={item} />
+        <ChatItemRow key={`${item.itemType}-${item.itemId}`} item={item} isHistory={isHistory} />
       ))}
       <ChatAction
         icon={Calendar}
-        label="Lên thực đơn 7 ngày với AI"
-        onPress={() => router.push('/buyer/meal-plan' as any)}
+        label={bridge.ctaLabel || bridge.actionLabel || 'Lên thực đơn 7 ngày với AI'}
+        onPress={() => openChatbotUrl(bridge.ctaUrl || bridge.planUrl || '/ke-hoach-an-uong')}
       />
     </ChatCard>
   )

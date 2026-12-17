@@ -28,6 +28,19 @@ export type AiResponseType =
   | 'PAYMENT_ASSISTANCE'
   | 'WALLET_INFO'
   | 'UPDATE_SHIPPING_INFO'
+  | 'CAMPAIGN_LIST'
+  | 'PRE_ORDER_STATUS'
+  | 'ROLE_DASHBOARD'
+  | 'REFERRAL_SUMMARY'
+
+export type ChatbotPersona =
+  | 'GUEST'
+  | 'BUYER'
+  | 'SHOP'
+  | 'SHIPPER'
+  | 'SYSTEM_ADMIN'
+  | 'HUB_ADMIN'
+  | 'CAMPAIGN_ADMIN'
 
 export interface AiItemOption {
   itemType: AiItemType
@@ -68,6 +81,7 @@ export interface AiCheckoutDraft {
 export interface AiNavigationAction {
   url: string
   label: string
+  routeKey?: string
 }
 
 export interface OrderTrackingDto {
@@ -292,6 +306,7 @@ export interface WalletInfoDto {
   message: string
   navigationUrl: string
   navigationLabel: string
+  routeKey?: string
 }
 
 export interface UpdateShippingInfoDto {
@@ -309,19 +324,136 @@ export interface UpdateShippingInfoDto {
   note?: string
 }
 
+export interface CampaignSummaryDto {
+  campaignId: number
+  title: string
+  status: string
+  statusLabel: string
+  produceName?: string
+  collectionAddress?: string
+  targetKg?: number
+  bookedKg?: number
+  progressPercent?: number
+  pricePerKg?: number
+  cutoffAt?: string
+  farmCutoffAt?: string
+  imageUrl?: string
+  url: string
+  routeKey?: string
+}
+
+export interface CampaignListDto {
+  title: string
+  subtitle?: string
+  campaigns: CampaignSummaryDto[]
+  navigationUrl?: string
+  navigationLabel?: string
+  routeKey?: string
+}
+
+export interface PreOrderItemDto {
+  preOrderId: number
+  campaignId?: number
+  campaignTitle: string
+  status: string
+  statusLabel: string
+  totalKg?: number
+  crateSummary?: string
+  fulfillmentMethod?: string
+  depositAmount?: number
+  remainingAmount?: number
+  totalAmount?: number
+  hubName?: string
+  qrCode?: string
+  hasDamageClaim?: boolean
+  damageClaimStatus?: string
+  createdAt?: string
+  url?: string
+  routeKey?: string
+}
+
+export interface PreOrderStatusDto {
+  title: string
+  preOrders: PreOrderItemDto[]
+  navigationUrl?: string
+  navigationLabel?: string
+  routeKey?: string
+}
+
+export interface DashboardMetricDto {
+  label: string
+  value: string
+  tone?: 'normal' | 'warn' | 'danger' | 'success' | string
+  url?: string
+  routeKey?: string
+}
+
+export interface RoleDashboardDto {
+  persona: ChatbotPersona | string
+  title: string
+  subtitle?: string
+  badge?: string
+  highlights: DashboardMetricDto[]
+  alerts: string[]
+  actions: AiNavigationAction[]
+}
+
+export interface ReferralLinkItemDto {
+  code: string
+  targetType?: string
+  targetName?: string
+  clicks?: number
+  orders?: number
+  earned?: number
+}
+
+export interface ReferralSummaryDto {
+  totalLinks: number
+  successfulOrders: number
+  earnedAmount: number
+  pendingAmount: number
+  commissionRatePercent?: number
+  attributionDays?: number
+  topLinks?: ReferralLinkItemDto[]
+  navigationUrl?: string
+  navigationLabel?: string
+  routeKey?: string
+}
+
+export interface ChatbotSuggestionItem {
+  id: string
+  label: string
+  prompt: string
+  category?: string
+}
+
+export interface ChatbotConfigResponse {
+  persona: ChatbotPersona
+  assistantTitle: string
+  assistantSubtitle: string
+  roleBadge: string
+  welcomeMessage: string
+  inputPlaceholder: string
+  vehicleType?: string
+  scopedEntityName?: string
+  suggestions: ChatbotSuggestionItem[]
+}
+
 export interface ChatbotMessageRequest {
   message?: string
   sessionId?: string
   selectedOptionId?: number
   selectedOptionType?: AiItemType
   selectedQuantity?: number
-  /** BE dùng để bỏ nút tới tính năng mà ứng dụng chưa có; web không cần gửi. */
   client?: 'WEB' | 'MOBILE'
+  currentPath?: string
 }
 
 export interface ChatbotMessageResponse {
   type: AiResponseType
   message: string
+  persona?: ChatbotPersona | string
+  quickReplies?: string[]
   itemOptions?: AiItemOption[]
   selectedProduct?: AiItemOption
   cart?: AiCartPreview
@@ -346,6 +478,10 @@ export interface ChatbotMessageResponse {
   paymentAssistance?: PaymentAssistanceDto
   walletInfo?: WalletInfoDto
   updateShippingInfo?: UpdateShippingInfoDto
+  campaignList?: CampaignListDto
+  preOrderStatus?: PreOrderStatusDto
+  roleDashboard?: RoleDashboardDto
+  referralSummary?: ReferralSummaryDto
   timestamp?: string
 }
 
@@ -354,5 +490,7 @@ export interface ChatHistoryItem {
   role: 'user' | 'assistant'
   content: string
   createdAt: string
+  responseType?: AiResponseType
+  payload?: ChatbotMessageResponse
 }
 

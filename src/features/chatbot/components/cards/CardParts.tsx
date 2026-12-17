@@ -153,15 +153,18 @@ export function ChatItemRow({
   quantity,
   addLabel = 'Chọn',
   hint,
+  isHistory = false,
 }: {
   item: AiItemOption
   quantity?: number
   addLabel?: string
   hint?: ReactNode
+  isHistory?: boolean
 }) {
   const selectOption = useChatbotStore((s) => s.selectOption)
   const isLoading = useChatbotStore((s) => s.isLoading)
   const outOfStock = !!item.isOutOfStock
+  const disabledAdd = outOfStock || isLoading || isHistory
   return (
     <View className="flex-row items-center gap-2.5 rounded-card border border-line bg-white p-2">
       <Pressable
@@ -185,7 +188,7 @@ export function ChatItemRow({
       </Pressable>
       <ChatAction
         label={outOfStock ? 'Hết hàng' : addLabel}
-        disabled={outOfStock || isLoading}
+        disabled={disabledAdd}
         onPress={() => void selectOption(item, quantity ?? item.orderQuantity ?? 1)}
       />
     </View>
