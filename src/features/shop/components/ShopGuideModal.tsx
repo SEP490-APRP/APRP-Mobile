@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Sprout,
   Store,
+  Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react-native'
@@ -109,14 +110,29 @@ const GUIDE_STEPS: readonly GuideStep[] = [
     ],
   },
   {
+    id: 'wallet',
+    icon: Wallet,
+    iconBg: 'bg-emerald-100',
+    iconColor: colors.leaf700,
+    badge: 'Ví tiền & Quyết toán',
+    title: 'Theo dõi tiền về,\nnạp ví & rút về ngân hàng',
+    description:
+      'Doanh thu bán hàng tự động về ví khi đơn hoàn tất; bạn có thể rút về ngân hàng hoặc nạp thêm qua PayOS khi cần.',
+    tips: [
+      'Số dư khả dụng là tiền đã quyết toán (sẵn sàng rút); Đang tạm giữ là tiền đơn đang giao chưa hoàn tất.',
+      'Bấm "Rút tiền" (tối thiểu 50.000đ) để chuyển về ngân hàng, hoặc "Nạp tiền vào ví" qua PayOS khi cần trả cước hoàn hàng / bù số dư âm.',
+      'Theo dõi minh bạch qua 3 tab: "Biến động", "Lịch sử nạp" và "Lịch sử rút" ngay trong màn Ví tiền.',
+    ],
+  },
+  {
     id: 'account',
     icon: Store,
     iconBg: 'bg-leaf-100',
     iconColor: colors.leaf700,
     badge: 'Tab Gian hàng',
-    title: 'Chủ động tạm nghỉ bán &\nquản lý kho linh hoạt',
+    title: 'Chủ động tạm nghỉ bán &\nquản lý gian hàng đầy đủ',
     description:
-      'Bận thu hoạch hay hết hàng đột xuất? Bạn chỉ cần một chạm để tạm dừng nhận đơn mà không lo bị huỷ phạt.',
+      'Tạm dừng nhận đơn chỉ với một chạm và truy cập nhanh Khiếu nại, Đánh giá, Bài viết, Mã giảm giá.',
     tips: [
       'Gạt tắt công tắc "Đang mở bán / Tạm nghỉ" trong tab Gian hàng khi vườn tạm nghỉ (khách vẫn xem được sản phẩm nhưng không đặt mua được).',
       'Trên từng thẻ ở tab Sản phẩm, bấm "Tạm ẩn" để ẩn nhanh 1 món vừa hết hàng trong ngày.',

@@ -1,7 +1,7 @@
-import { CalendarClock, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react-native'
-import { useMemo, useState } from 'react'
+import { CalendarClock, MapPin, Sparkles } from 'lucide-react-native'
+import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
-import { AppText, BottomSheet, ChoiceChips, TextField } from '@/components/ui'
+import { AppText, ChoiceChips, TextField } from '@/components/ui'
 import { money } from '@/features/product'
 import type { CategoryResponse } from '@/services/category.types'
 import { colors } from '@/theme/colors'
@@ -13,130 +13,15 @@ import {
   discountedPrice,
   EXPIRY_PRESETS,
   formatDigits,
-  isoDate,
   isoToVnDate,
+  PRODUCT_ORIGIN_PRESETS,
   type ProductFormErrors,
   type ProductFormValues,
 } from '../utils/productForm'
 import { daysUntil } from '../utils/shopListings'
+import { ExpiryCalendarSheet } from './ExpiryCalendarSheet'
 
 const DISCOUNT_PRESETS = [0, 10, 20, 30] as const
-const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const
-
-function parseIsoDate(iso: string): Date {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-  if (!m) return new Date()
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
-  return Number.isNaN(d.getTime()) ? new Date() : d
-}
-
-/** Lịch chọn ngày hết hạn dạng BottomSheet (dùng ổn định trên cả Android, iOS và Web). */
-function ExpiryCalendarSheet({
-  visible,
-  selectedIso,
-  onSelect,
-  onClose,
-}: {
-  visible: boolean
-  selectedIso: string
-  onSelect: (iso: string) => void
-  onClose: () => void
-}) {
-  const todayIso = isoDate(new Date())
-  const initial = parseIsoDate(selectedIso || todayIso)
-  const [cursor, setCursor] = useState(() => new Date(initial.getFullYear(), initial.getMonth(), 1))
-
-  const cells = useMemo(() => {
-    const year = cursor.getFullYear()
-    const month = cursor.getMonth()
-    const firstDow = (new Date(year, month, 1).getDay() + 6) % 7
-    const daysInMonth = new Date(year, month + 1, 0).getDate()
-    const list: (string | null)[] = Array.from({ length: firstDow }, () => null)
-    for (let day = 1; day <= daysInMonth; day += 1) {
-      list.push(isoDate(new Date(year, month, day)))
-    }
-    while (list.length % 7 !== 0) list.push(null)
-    return list
-  }, [cursor])
-
-  const changeMonth = (delta: number) =>
-    setCursor((d) => new Date(d.getFullYear(), d.getMonth() + delta, 1))
-
-  return (
-    <BottomSheet visible={visible} title="Chọn ngày hết hạn" onClose={onClose}>
-      <View className="gap-3">
-        <View className="flex-row items-center justify-between">
-          <Pressable
-            onPress={() => changeMonth(-1)}
-            accessibilityRole="button"
-            accessibilityLabel="Tháng trước"
-            className="h-10 w-10 items-center justify-center rounded-full border border-line bg-white active:bg-leaf-50"
-          >
-            <ChevronLeft size={18} color={colors.ink} />
-          </Pressable>
-          <AppText weight="extrabold" className="text-base text-ink">
-            Tháng {cursor.getMonth() + 1} / {cursor.getFullYear()}
-          </AppText>
-          <Pressable
-            onPress={() => changeMonth(1)}
-            accessibilityRole="button"
-            accessibilityLabel="Tháng sau"
-            className="h-10 w-10 items-center justify-center rounded-full border border-line bg-white active:bg-leaf-50"
-          >
-            <ChevronRight size={18} color={colors.ink} />
-          </Pressable>
-        </View>
-
-        <View className="flex-row">
-          {WEEKDAYS.map((w) => (
-            <View key={w} className="flex-1 items-center py-1">
-              <AppText weight="bold" className="text-xs text-ink-muted">
-                {w}
-              </AppText>
-            </View>
-          ))}
-        </View>
-
-        <View className="flex-row flex-wrap">
-          {cells.map((iso, idx) => {
-            if (!iso) return <View key={`empty-${idx}`} style={{ width: '14.285%' }} className="h-11" />
-            const past = iso < todayIso
-            const active = iso === selectedIso
-            const isToday = iso === todayIso
-            const dayNum = Number(iso.slice(8, 10))
-            return (
-              <View key={iso} style={{ width: '14.285%' }} className="h-11 items-center justify-center">
-                <Pressable
-                  disabled={past}
-                  onPress={() => {
-                    onSelect(iso)
-                    onClose()
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Ngày ${isoToVnDate(iso)}`}
-                  accessibilityState={{ selected: active, disabled: past }}
-                  className={cn(
-                    'h-10 w-10 items-center justify-center rounded-full',
-                    active && 'bg-leaf-700',
-                    !active && isToday && 'border border-leaf-600 bg-leaf-50',
-                    past && 'opacity-30',
-                  )}
-                >
-                  <AppText
-                    weight={active || isToday ? 'bold' : 'medium'}
-                    className={cn('text-sm', active ? 'text-white' : 'text-ink')}
-                  >
-                    {dayNum}
-                  </AppText>
-                </Pressable>
-              </View>
-            )
-          })}
-        </View>
-      </View>
-    </BottomSheet>
-  )
-}
 
 /** Các ô của form đăng bán / sửa nông sản (AddProduct + EditProductModal bản web). */
 export function ProductFormFields({
@@ -157,6 +42,19 @@ export function ProductFormFields({
   aiNote?: boolean
 }) {
   const [calendarOpen, setCalendarOpen] = useState(false)
+  const isPresetOrigin = (PRODUCT_ORIGIN_PRESETS as readonly string[]).includes(values.origin)
+  const [customOriginMode, setCustomOriginMode] = useState(
+    () => Boolean(values.origin) && !isPresetOrigin,
+  )
+
+  useEffect(() => {
+    if (values.origin && !(PRODUCT_ORIGIN_PRESETS as readonly string[]).includes(values.origin)) {
+      setCustomOriginMode(true)
+    } else if (isPresetOrigin) {
+      setCustomOriginMode(false)
+    }
+  }, [values.origin, isPresetOrigin])
+
   const price = Number(values.price) || 0
   const discount = Number(values.discountPercent) || 0
   const days = daysUntil(values.expiryDate)
@@ -182,6 +80,69 @@ export function ProductFormFields({
         />
         {categories.length === 0 && <AppText className="text-sm text-ink-muted">Đang tải danh mục…</AppText>}
         {!!errors.categoryId && <AppText className="text-caption text-sale">{errors.categoryId}</AppText>}
+      </View>
+
+      <View className="gap-2">
+        <View className="flex-row items-center gap-1.5">
+          <MapPin size={15} color={colors.leaf700} />
+          <AppText weight="semibold" className="text-sm text-ink">
+            Vùng trồng / Xuất xứ *
+          </AppText>
+        </View>
+        <View className="flex-row flex-wrap gap-2">
+          {PRODUCT_ORIGIN_PRESETS.map((region) => {
+            const active = !customOriginMode && values.origin === region
+            return (
+              <Pressable
+                key={region}
+                onPress={() => {
+                  setCustomOriginMode(false)
+                  onChange({ origin: region })
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                className={cn(
+                  'min-h-[38px] items-center justify-center rounded-full border px-3 py-1.5',
+                  active ? 'border-leaf-700 bg-leaf-50' : 'border-line-strong bg-white',
+                )}
+              >
+                <AppText weight={active ? 'bold' : 'medium'} className={cn('text-xs', active ? 'text-leaf-800' : 'text-ink-muted')}>
+                  {region}
+                </AppText>
+              </Pressable>
+            )
+          })}
+          <Pressable
+            onPress={() => {
+              setCustomOriginMode(true)
+              if (isPresetOrigin) onChange({ origin: '' })
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: customOriginMode }}
+            className={cn(
+              'min-h-[38px] items-center justify-center rounded-full border px-3 py-1.5',
+              customOriginMode ? 'border-leaf-700 bg-leaf-50' : 'border-line-strong bg-white',
+            )}
+          >
+            <AppText
+              weight={customOriginMode ? 'bold' : 'medium'}
+              className={cn('text-xs', customOriginMode ? 'text-leaf-800' : 'text-ink-muted')}
+            >
+              Vùng khác (tự nhập)
+            </AppText>
+          </Pressable>
+        </View>
+        {customOriginMode && (
+          <TextField
+            label="Tên vùng trồng"
+            value={values.origin}
+            onChangeText={(origin) => onChange({ origin })}
+            placeholder="Nhập tỉnh/huyện trồng (VD: Củ Chi, TP.HCM)"
+            maxLength={100}
+            error={errors.origin}
+          />
+        )}
+        {!customOriginMode && !!errors.origin && <AppText className="text-caption text-sale">{errors.origin}</AppText>}
       </View>
 
       <View className="gap-1.5">
