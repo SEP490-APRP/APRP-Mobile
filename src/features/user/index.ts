@@ -1,1 +1,1 @@
-export { useUser, userKeys } from './hooks/useUserQueries'
+export { usePublicShop, useToggleMyShopActive, useUser, userKeys } from './hooks/useUserQueries'

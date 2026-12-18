@@ -18,6 +18,7 @@ export interface UserResponse {
   roleName?: string
   role: RoleResponse
   shopName?: string
+  shopActive?: boolean
   address?: string
   createdAt?: string
   createAt?: string
@@ -52,6 +53,23 @@ export interface UserResponse {
   failedDeliveryCount?: number
   codBlocked?: boolean
   penaltyWarning?: string
+}
+
+export interface PublicShopResponse {
+  id: number
+  shopName?: string
+  fullName?: string
+  phoneNumber?: string
+  phone?: string
+  address?: string
+  status: 'ACTIVE' | 'PENDING' | 'INACTIVE' | 'REJECTED'
+  shopActive?: boolean
+  ratingAverage?: number
+  description?: string
+  logoUrl?: string
+  avatar?: string
+  achievement?: string
+  createAt?: string
 }
 
 export type AdminUserReportType = 'week' | 'month' | 'year' | 'all'

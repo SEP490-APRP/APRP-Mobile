@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as SecureStore from 'expo-secure-store'
+import { Platform } from 'react-native'
 import type { StateStorage } from 'zustand/middleware'
 
 /**
@@ -7,9 +8,34 @@ import type { StateStorage } from 'zustand/middleware'
  * được nuốt để phiên vẫn chạy trong bộ nhớ (giống storage.ts bản web).
  */
 
-/** Token và thông tin đăng nhập: mã hoá bằng Keychain (iOS) / Keystore (Android). */
+function webGet(key: string): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null
+  } catch {
+    return null
+  }
+}
+
+function webSet(key: string, value: string): void {
+  try {
+    if (typeof window !== 'undefined') window.localStorage.setItem(key, value)
+  } catch {
+    /* bỏ qua */
+  }
+}
+
+function webRemove(key: string): void {
+  try {
+    if (typeof window !== 'undefined') window.localStorage.removeItem(key)
+  } catch {
+    /* bỏ qua */
+  }
+}
+
+/** Token và thông tin đăng nhập: Keychain/Keystore trên mobile, localStorage trên web. */
 export const secureStorage: StateStorage = {
   getItem: async (key) => {
+    if (Platform.OS === 'web') return webGet(key)
     try {
       return await SecureStore.getItemAsync(key)
     } catch {
@@ -17,6 +43,10 @@ export const secureStorage: StateStorage = {
     }
   },
   setItem: async (key, value) => {
+    if (Platform.OS === 'web') {
+      webSet(key, value)
+      return
+    }
     try {
       await SecureStore.setItemAsync(key, value)
     } catch {
@@ -24,6 +54,10 @@ export const secureStorage: StateStorage = {
     }
   },
   removeItem: async (key) => {
+    if (Platform.OS === 'web') {
+      webRemove(key)
+      return
+    }
     try {
       await SecureStore.deleteItemAsync(key)
     } catch {

@@ -127,7 +127,7 @@ export default function ShopReviewsScreen() {
     }
   }
 
-  const avgRating = report?.averageRating ?? 4.8
+  const avgRating = report?.averageRating ?? 0
   const totalReviews = report?.totalReviewers ?? rawReviews.length
 
   return (
@@ -264,7 +264,7 @@ export default function ShopReviewsScreen() {
         ) : (
           <View className="gap-3">
             {filteredReviews.map((rev) => {
-              const stars = Number(rev.ratingStar) || 5
+              const stars = Math.max(0, Math.min(5, Number(rev.ratingStar ?? 0) || 0))
               const hasReply = !!rev.replyFromShop
               const evidenceList = (rev.imageUrls || [rev.evidence]).filter(Boolean) as string[]
 

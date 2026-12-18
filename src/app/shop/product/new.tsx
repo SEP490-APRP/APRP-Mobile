@@ -154,7 +154,7 @@ export default function NewShopProduct() {
                     Chụp hoặc chọn ảnh nông sản
                   </AppText>
                   <AppText className="text-center text-sm text-ink-muted">
-                    Có thể chọn nhiều ảnh cùng lúc (tối đa {MAX_PRODUCT_IMAGES} ảnh). JPEG, PNG, WebP.
+                    Chọn ảnh chụp thật rõ nét (tối đa {MAX_PRODUCT_IMAGES} ảnh). Ảnh đầu tiên làm ảnh bìa.
                   </AppText>
                 </View>
               </Pressable>

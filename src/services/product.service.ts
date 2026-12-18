@@ -12,6 +12,7 @@ import type {
   ProductUpdateRequest,
 } from './product.types'
 import { axiosInstance } from './api/axiosInstance'
+import { multipartHeaders } from './api/formFile'
 
 export type * from './product.types'
 
@@ -244,9 +245,7 @@ export const productService = {
       formData,
       {
         timeout: 60_000,
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
+        headers: multipartHeaders(),
       },
     )
 

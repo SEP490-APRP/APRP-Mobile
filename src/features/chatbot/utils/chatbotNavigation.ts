@@ -11,6 +11,7 @@ const TAB_ROUTES = new Set<string>([
   '/buyer/meal-plan',
   '/buyer/account',
   '/shop',
+  '/shop/campaigns',
   '/shop/orders',
   '/shop/products',
   '/shop/account',

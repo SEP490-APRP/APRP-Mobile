@@ -14,17 +14,25 @@ export type ProductCardProps = {
   inCartQuantity?: number
   /** Đang gửi yêu cầu thêm chính sản phẩm này vào giỏ */
   adding?: boolean
+  /** Gian hàng tạm nghỉ bán: vẫn xem được sản phẩm nhưng khoá nút thêm giỏ */
+  shopPaused?: boolean
 }
 
 /** Mở trang chi tiết sản phẩm (nội dung đầy đủ làm ở bước 2b). */
 export const openProductDetail = (id: string) =>
   router.push({ pathname: '/buyer/product/[id]', params: { id } })
 
-function ProductCardBase({ product: p, onAdd, inCartQuantity = 0, adding = false }: ProductCardProps) {
+function ProductCardBase({
+  product: p,
+  onAdd,
+  inCartQuantity = 0,
+  adding = false,
+  shopPaused = false,
+}: ProductCardProps) {
   const discount = discountPercent(p)
   const soldOut = p.stock <= 0
   const reachedStock = inCartQuantity >= p.stock
-  const addDisabled = soldOut || reachedStock || adding
+  const addDisabled = soldOut || reachedStock || adding || shopPaused
   const open = () => openProductDetail(p.id)
 
   return (
@@ -125,20 +133,28 @@ function ProductCardBase({ product: p, onAdd, inCartQuantity = 0, adding = false
             accessibilityState={{ disabled: addDisabled, busy: adding }}
             className={cn(
               'h-10 flex-1 flex-row items-center justify-center gap-1 rounded-xl',
-              soldOut || reachedStock ? 'bg-[#d6dccf]' : 'bg-leaf-700 active:bg-leaf-800',
+              soldOut || reachedStock || shopPaused ? 'bg-[#d6dccf]' : 'bg-leaf-700 active:bg-leaf-800',
             )}
           >
             {adding ? (
               <ActivityIndicator size="small" color={colors.white} />
             ) : (
-              <ShoppingCart size={14} color={soldOut || reachedStock ? '#838d7b' : colors.white} />
+              <ShoppingCart size={14} color={soldOut || reachedStock || shopPaused ? '#838d7b' : colors.white} />
             )}
             <AppText
               weight="bold"
               numberOfLines={1}
-              className={cn('text-xs', soldOut || reachedStock ? 'text-[#838d7b]' : 'text-white')}
+              className={cn('text-xs', soldOut || reachedStock || shopPaused ? 'text-[#838d7b]' : 'text-white')}
             >
-              {soldOut ? 'Hết hàng' : reachedStock ? 'Đã đủ' : inCartQuantity > 0 ? `Giỏ (${inCartQuantity})` : 'Thêm giỏ'}
+              {shopPaused
+                ? 'Tạm nghỉ'
+                : soldOut
+                  ? 'Hết hàng'
+                  : reachedStock
+                    ? 'Đã đủ'
+                    : inCartQuantity > 0
+                      ? `Giỏ (${inCartQuantity})`
+                      : 'Thêm giỏ'}
             </AppText>
           </Pressable>
         </View>

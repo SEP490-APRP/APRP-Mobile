@@ -1,4 +1,5 @@
 import { comboToCard, mysteryToCard } from '@/features/combo/utils/comboCards'
+import { resolveProductPrices } from '@/features/product/utils/storefrontProduct'
 import type { BuildCombo } from '@/services/combo.types'
 import type { MysteryBox } from '@/services/mysteryBox.types'
 import type { ProductResponse } from '@/services/product.types'
@@ -19,6 +20,8 @@ export interface ShopListing {
   image?: string
   category: string
   price: number
+  originalPrice?: number
+  discountPercent?: number
   unit: string
   stock: number
   sold?: number
@@ -75,6 +78,7 @@ export const productCategoryName = (p: ProductResponse) =>
 
 export function productToListing(p: ProductResponse): ShopListing {
   const id = Number(p.productId ?? p.id)
+  const { basePrice, price, hasDiscount, discountPercent } = resolveProductPrices(p)
   return {
     key: `p${id}`,
     kind: 'SINGLE',
@@ -82,7 +86,8 @@ export function productToListing(p: ProductResponse): ShopListing {
     name: p.productName || p.name || 'Nông sản',
     image: productImageOf(p),
     category: productCategoryName(p),
-    price: Number(p.sellingPrice ?? p.price ?? 0),
+    price,
+    ...(hasDiscount ? { originalPrice: basePrice, discountPercent } : {}),
     unit: p.unit || 'kg',
     stock: Number(p.stockQuantity ?? p.stock ?? 0),
     expiryDate: p.expiryDate,

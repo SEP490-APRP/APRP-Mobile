@@ -8,10 +8,10 @@ import { AppText, CapNongLoading, EmptyState } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import { useStartConversation } from '@/features/chat'
 import { useAddProductToCart, useCartQuantities } from '@/features/cart'
-import { MysteryBoxTile, useShopMysteryBoxes } from '@/features/combo'
+import { MysteryBoxTile, useShopCombos, useShopMysteryBoxes } from '@/features/combo'
 import { applyFilters, DEFAULT_FILTERS, ProductGrid, SORT_OPTIONS, useShopProducts, type SortId } from '@/features/product'
 import { averageRating, ReviewCard, StarRow, useReactToReview, useShopReviews } from '@/features/review'
-import { useUser } from '@/features/user'
+import { usePublicShop } from '@/features/user'
 import { useAffiliateShare } from '@/features/referral'
 import { useReceiveVoucher, useShopVouchers, VoucherCard } from '@/features/voucher'
 import { useUiStore } from '@/stores'
@@ -27,13 +27,15 @@ export default function ShopScreen() {
   const shopId = Number(id)
   const showToast = useUiStore((s) => s.showToast)
 
-  const owner = useUser(shopId)
+  const owner = usePublicShop(shopId)
   const products = useShopProducts(shopId)
   const vouchers = useShopVouchers(shopId)
   const receive = useReceiveVoucher()
   const reviewsQuery = useShopReviews(shopId)
   const boxesQuery = useShopMysteryBoxes(shopId)
+  const combosQuery = useShopCombos(shopId)
   const boxes = boxesQuery.data ?? []
+  const combos = combosQuery.data ?? []
   const reviews = reviewsQuery.data ?? []
   const react = useReactToReview()
   const reactingId = react.isPending ? react.variables.reviewId : null
@@ -52,6 +54,7 @@ export default function ShopScreen() {
   if (owner.isPending && products.isPending) return <CapNongLoading message="Đang tải cửa hàng" />
 
   const shop = owner.data
+  const isShopPaused = Boolean(shop && (shop.status !== 'ACTIVE' || shop.shopActive === false))
   const shopName = shop?.shopName || list[0]?.farm || `Nông trại #${shopId}`
   const rating = averageRating(reviews)
   const logo = shop?.logoUrl || shop?.avatar
@@ -59,7 +62,7 @@ export default function ShopScreen() {
 
   const refresh = async () => {
     setRefreshing(true)
-    await Promise.all([owner.refetch(), products.refetch(), vouchers.refetch(), reviewsQuery.refetch(), boxesQuery.refetch()])
+    await Promise.all([owner.refetch(), products.refetch(), vouchers.refetch(), reviewsQuery.refetch(), boxesQuery.refetch(), combosQuery.refetch()])
     setRefreshing(false)
   }
 
@@ -126,9 +129,18 @@ export default function ShopScreen() {
               )}
             </View>
             <View className="min-w-0 flex-1 gap-1">
-              <AppText accessibilityRole="header" weight="extrabold" numberOfLines={2} className="text-xl text-white">
-                {shopName}
-              </AppText>
+              <View className="flex-row items-center gap-2">
+                <AppText accessibilityRole="header" weight="extrabold" numberOfLines={2} className="shrink text-xl text-white">
+                  {shopName}
+                </AppText>
+                {isShopPaused && (
+                  <View className="rounded-full bg-amber-300 px-2.5 py-0.5">
+                    <AppText weight="extrabold" className="text-[11px] text-amber-950">
+                      Tạm nghỉ
+                    </AppText>
+                  </View>
+                )}
+              </View>
               {!!shop?.address && (
                 <View className="flex-row items-center gap-1">
                   <MapPin size={13} color={colors.sun300} />
@@ -229,6 +241,35 @@ export default function ShopScreen() {
           </View>
         )}
 
+        {/* Combo của shop */}
+        {combos.length > 0 && (
+          <View className="gap-3">
+            <View className="flex-row items-baseline justify-between">
+              <AppText accessibilityRole="header" weight="extrabold" className="text-lg">
+                Combo của shop
+              </AppText>
+              <AppText className="text-xs text-ink-muted">{combos.length} combo đang bán</AppText>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-3 pr-4">
+              {combos.map((c) => (
+                <MysteryBoxTile
+                  key={c.key}
+                  card={c}
+                  adding={pendingId === c.id}
+                  shopPaused={isShopPaused}
+                  onAdd={() => {
+                    if (isShopPaused) {
+                      showToast('Cửa hàng hiện đang tạm nghỉ bán, chưa thể thêm combo vào giỏ.')
+                      return
+                    }
+                    addProduct(c.id, { itemType: c.kind, successMessage: 'Đã thêm combo vào giỏ!' })
+                  }}
+                />
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
         {/* Túi mù của shop */}
         {boxes.length > 0 && (
           <View className="gap-3">
@@ -244,7 +285,14 @@ export default function ShopScreen() {
                   key={b.key}
                   card={b}
                   adding={pendingId === b.id}
-                  onAdd={() => addProduct(b.id, { itemType: 'MYSTERY_BOX', successMessage: 'Đã thêm túi mù vào giỏ!' })}
+                  shopPaused={isShopPaused}
+                  onAdd={() => {
+                    if (isShopPaused) {
+                      showToast('Cửa hàng hiện đang tạm nghỉ bán, chưa thể thêm túi mù vào giỏ.')
+                      return
+                    }
+                    addProduct(b.id, { itemType: 'MYSTERY_BOX', successMessage: 'Đã thêm túi mù vào giỏ!' })
+                  }}
                 />
               ))}
             </ScrollView>
@@ -283,7 +331,14 @@ export default function ShopScreen() {
             onRetry={() => void products.refetch()}
             cart={cart}
             addingId={pendingId != null ? String(pendingId) : undefined}
-            onAdd={addProduct}
+            shopPaused={isShopPaused}
+            onAdd={(pid) => {
+              if (isShopPaused) {
+                showToast('Cửa hàng hiện đang tạm nghỉ bán, chưa thể thêm sản phẩm vào giỏ.')
+                return
+              }
+              addProduct(pid)
+            }}
             empty={{ title: 'Shop chưa có sản phẩm', description: 'Cửa hàng chưa đăng bán nông sản nào.' }}
           />
         </View>

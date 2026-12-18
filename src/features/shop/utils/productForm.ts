@@ -42,27 +42,40 @@ export function emptyProductForm(now = new Date()): ProductFormValues {
     price: '',
     stock: '',
     expiryDate: addDays(10, now),
-    discountPercent: '0',
+    discountPercent: '',
     description: '',
   }
 }
 
 export function productToForm(p: ProductResponse): ProductFormValues {
   const categoryId = typeof p.category === 'object' && p.category ? p.category.categoryId : p.categoryId
+  const discount = Number(p.discountPercent ?? 0)
   return {
     name: p.productName || p.name || '',
     categoryId,
-    unit: p.unit || 'kg',
+    unit: 'kg',
     price: String(p.sellingPrice ?? p.price ?? ''),
     stock: String(p.stockQuantity ?? p.stock ?? ''),
     expiryDate: p.expiryDate?.slice(0, 10) || addDays(7),
-    discountPercent: String(p.discountPercent ?? 0),
+    discountPercent: discount > 0 ? String(discount) : '',
     description: p.description ?? '',
   }
 }
 
 /** Chỉ giữ chữ số (bàn phím số vẫn cho dán chữ). */
 export const digitsOnly = (s: string) => s.replace(/\D/g, '')
+
+/** Định dạng chuỗi số có dấu chấm phân tách hàng nghìn (VD: '149000' -> '149.000'). */
+export function formatDigits(s: string): string {
+  const d = digitsOnly(s)
+  return d ? d.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : ''
+}
+
+/** Đổi YYYY-MM-DD sang DD/MM/YYYY để hiển thị thân thiện với người Việt. */
+export function isoToVnDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim())
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 

@@ -12,13 +12,16 @@ export const chatKeys = {
 }
 
 /** Tải lại định kỳ để vẫn nhận được tin khi WebSocket mất kết nối. */
-const POLL_MS = 10_000
+const CONVERSATIONS_POLL_MS = 30_000
+const MESSAGES_POLL_MS = 15_000
 
 export function useConversations() {
   return useQuery({
     queryKey: chatKeys.conversations(),
     queryFn: () => chatService.getConversations(),
-    refetchInterval: POLL_MS,
+    staleTime: 15_000,
+    refetchInterval: CONVERSATIONS_POLL_MS,
+    refetchIntervalInBackground: false,
   })
 }
 
@@ -27,7 +30,9 @@ export function useChatMessages(conversationId: number) {
     queryKey: chatKeys.messages(conversationId),
     queryFn: async () => sortMessages((await chatService.getMessages(conversationId)).content ?? []),
     enabled: conversationId > 0,
-    refetchInterval: POLL_MS,
+    staleTime: 5_000,
+    refetchInterval: MESSAGES_POLL_MS,
+    refetchIntervalInBackground: false,
   })
 }
 

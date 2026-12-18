@@ -90,13 +90,19 @@ export function ListingRow({
   name,
   image,
   priceText,
+  originalPriceText,
+  discountPercent,
   stockText,
+  lowStock,
   status,
 }: {
   name: string
   image?: string
   priceText: string
+  originalPriceText?: string
+  discountPercent?: number
   stockText: string
+  lowStock?: boolean
   status: { label: string; tone: ListingTone }
 }) {
   return (
@@ -105,15 +111,25 @@ export function ListingRow({
         <ProduceImage src={image ?? ''} alt={name} />
       </View>
       <View className="min-w-0 flex-1 justify-center gap-1">
-        <AppText weight="bold" numberOfLines={1} className="text-sm text-ink">
+        <AppText weight="bold" numberOfLines={2} className="text-sm leading-snug text-ink">
           {name}
         </AppText>
-        <AppText className="text-xs text-ink-muted">
+        <View className="flex-row flex-wrap items-baseline gap-1.5">
           <AppText weight="bold" className="text-xs text-leaf-700">
             {priceText}
-          </AppText>{' '}
-          · {stockText}
-        </AppText>
+          </AppText>
+          {!!originalPriceText && (
+            <AppText className="text-xs text-ink-subtle line-through">{originalPriceText}</AppText>
+          )}
+          {!!discountPercent && discountPercent > 0 && (
+            <AppText weight="bold" className="text-xs text-sale">
+              -{discountPercent}%
+            </AppText>
+          )}
+          <AppText weight={lowStock ? 'bold' : 'regular'} className={cn('text-xs', lowStock ? 'text-amber-700' : 'text-ink-muted')}>
+            · {stockText}
+          </AppText>
+        </View>
       </View>
       <View className="items-end justify-center">
         <ListingStatusChip {...status} />

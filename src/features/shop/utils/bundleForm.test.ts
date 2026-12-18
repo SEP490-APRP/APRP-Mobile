@@ -35,9 +35,9 @@ const cabbage = {
 const items: BundleItem[] = [productToBundleItem(carrot, 2), productToBundleItem(cabbage, 1)]
 
 describe('bundleForm', () => {
-  it('mặc định như web', () => {
-    expect(emptyBundleForm('COMBO')).toMatchObject({ price: '149000', totalQuantity: '20', mealType: 'DINNER' })
-    expect(emptyBundleForm('MYSTERY_BOX')).toMatchObject({ price: '79000', totalQuantity: '10' })
+  it('khởi tạo rỗng để tránh đăng nhầm giá/số lượng mẫu', () => {
+    expect(emptyBundleForm('COMBO')).toMatchObject({ price: '', totalQuantity: '', mealType: 'DINNER', region: '' })
+    expect(emptyBundleForm('MYSTERY_BOX')).toMatchObject({ price: '', totalQuantity: '', note: '' })
   })
 
   it('tính giá trị mua lẻ và % khách lợi', () => {
@@ -48,7 +48,7 @@ describe('bundleForm', () => {
   })
 
   it('kiểm tra tồn kho theo số gói phát hành', () => {
-    const v = { ...emptyBundleForm('COMBO'), name: 'Combo canh chua', totalQuantity: '12' }
+    const v = { ...emptyBundleForm('COMBO'), name: 'Combo canh chua', price: '149000', totalQuantity: '12' }
     expect(checkStock(items, 12).map((c) => c.short)).toEqual([false, true])
     expect(validateBundle('COMBO', v, items).items).toMatch(/Bắp cải.*cần 12 kg, kho còn 10 kg/)
     // Khi sửa, phần gói cũ đang giữ được cộng lại.
@@ -58,12 +58,20 @@ describe('bundleForm', () => {
   })
 
   it('bắt lỗi tên, giá, chưa chọn món', () => {
-    const e = validateBundle('MYSTERY_BOX', { ...emptyBundleForm('MYSTERY_BOX'), name: 'x'.repeat(51), price: '0' }, [])
+    const e = validateBundle('MYSTERY_BOX', { ...emptyBundleForm('MYSTERY_BOX'), name: 'x'.repeat(51), price: '0', totalQuantity: '10' }, [])
     expect(Object.keys(e).sort()).toEqual(['items', 'name', 'price'])
   })
 
   it('đổi sang request đúng của BE', () => {
-    const v = { ...emptyBundleForm('COMBO'), name: ' Combo lẩu ', type: ' Món lẩu ', description: '' }
+    const v = {
+      ...emptyBundleForm('COMBO'),
+      name: ' Combo lẩu ',
+      price: '149000',
+      totalQuantity: '20',
+      type: ' Món lẩu ',
+      region: 'MIEN_TRUNG',
+      description: '',
+    }
     expect(toComboRequest(v, items, 'u')).toEqual({
       comboName: 'Combo lẩu',
       price: 149000,
@@ -78,7 +86,18 @@ describe('bundleForm', () => {
         { productId: 702, productQuantity: 1 },
       ],
     })
-    expect(toBoxRequest({ ...emptyBundleForm('MYSTERY_BOX'), name: 'Túi mù rau' }, items)).toMatchObject({
+    expect(
+      toBoxRequest(
+        {
+          ...emptyBundleForm('MYSTERY_BOX'),
+          name: 'Túi mù rau',
+          price: '79000',
+          totalQuantity: '10',
+          note: 'Khoảng 5kg, rau củ quả tươi thu hoạch trong ngày',
+        },
+        items,
+      ),
+    ).toMatchObject({
       boxType: 'Túi mù rau',
       note: 'Khoảng 5kg, rau củ quả tươi thu hoạch trong ngày',
       imageUrl: undefined,

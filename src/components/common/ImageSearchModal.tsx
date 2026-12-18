@@ -2,7 +2,6 @@ import * as ImagePicker from 'expo-image-picker'
 import { AlertCircle, Camera, Image as ImageIcon, X } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
 import {
-  Alert,
   Animated,
   Image,
   Modal,
@@ -74,10 +73,7 @@ export function ImageSearchModal({ visible, onClose, onSelectKeyword }: ImageSea
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync()
       if (status !== 'granted') {
-        Alert.alert(
-          'Quyền truy cập thư viện',
-          'CapNong cần quyền truy cập bộ sưu tập để chọn ảnh nông sản. Vui lòng cấp quyền trong Cài đặt.',
-        )
+        setErrorMessage('CapNong cần quyền truy cập bộ sưu tập để chọn ảnh nông sản. Vui lòng cấp quyền trong Cài đặt.')
         return
       }
 
@@ -101,10 +97,7 @@ export function ImageSearchModal({ visible, onClose, onSelectKeyword }: ImageSea
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync()
       if (status !== 'granted') {
-        Alert.alert(
-          'Quyền máy ảnh',
-          'CapNong cần quyền mở camera để chụp ảnh nông sản trực tiếp. Vui lòng cấp quyền trong Cài đặt.',
-        )
+        setErrorMessage('CapNong cần quyền mở camera để chụp ảnh nông sản trực tiếp. Vui lòng cấp quyền trong Cài đặt.')
         return
       }
 

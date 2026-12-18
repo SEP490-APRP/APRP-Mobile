@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
 import {
@@ -5,26 +6,39 @@ import {
   BadgeCheck,
   ChevronRight,
   Coins,
+  Flame,
   Gift,
+  HelpCircle,
+  Lightbulb,
+  Megaphone,
   MessageSquare,
   PackageCheck,
   Plus,
   ShoppingBag,
   Wallet,
 } from 'lucide-react-native'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Skeleton } from '@/components/ui'
 import { NotificationBellButton } from '@/features/notification'
+import {
+  formatKg,
+  formatVnd,
+  useMyRegistrations,
+  useOpenFarmCalls,
+  useProposalInvites,
+} from '@/features/campaign'
 import { useConversations } from '@/features/chat'
 import { comboToCard, mysteryToCard } from '@/features/combo'
-import { money } from '@/features/product'
+import { money, resolveProductPrices } from '@/features/product'
 import { useMyProfile } from '@/features/profile'
 import {
   greeting,
   ListingRow,
   listingStatus,
+  ShopGuideModal,
+  shopGuideStorageKey,
   ShopOrderRow,
   shopOrderStats,
   StatTile,
@@ -65,11 +79,33 @@ export default function ShopDashboard() {
   const walletQuery = useShopWallet()
   const reviewReport = useShopReviewReport()
   const disputesQuery = useShopDisputes(0, 5, 'PENDING')
+  const openCalls = useOpenFarmCalls()
+  const myRegistrations = useMyRegistrations()
+  const proposalInvites = useProposalInvites()
   const { data: convs } = useConversations()
 
   const [tab, setTab] = useState<ListingTab>('PRODUCT')
   const [period, setPeriod] = useState<PeriodType>('week')
   const [refreshing, setRefreshing] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
+
+  useEffect(() => {
+    const key = shopGuideStorageKey(user?.id)
+    let cancelled = false
+    AsyncStorage.getItem(key)
+      .then((val) => {
+        if (!cancelled && val !== '1') setGuideOpen(true)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [user?.id])
+
+  const closeGuide = () => {
+    setGuideOpen(false)
+    AsyncStorage.setItem(shopGuideStorageKey(user?.id), '1').catch(() => {})
+  }
 
   const p = profile.data
   const shopName = p?.shopName || p?.fullName || user?.shopName || user?.name || 'Gian hàng của bạn'
@@ -84,8 +120,15 @@ export default function ShopDashboard() {
 
   const wallet = walletQuery.data
   const availableBalance = Math.max(0, Number(wallet?.availableBalance ?? wallet?.balance ?? 0))
-  const avgRating = reviewReport.data?.averageRating ?? 4.8
+  const avgRating = reviewReport.data?.averageRating ?? 0
   const pendingDisputes = disputesQuery.data?.totalElements ?? 0
+  const openCallsList = openCalls.data ?? []
+  const myLotsList = myRegistrations.data ?? []
+  const pendingProposalInvites = (proposalInvites.data ?? []).filter((p) => p.myInvite?.status === 'PENDING').length
+  const featuredCall = openCallsList[0]
+  const featuredRemainingKg = featuredCall
+    ? Math.max(0, featuredCall.targetVolumeKg - Number(featuredCall.approvedSurplusKg ?? 0))
+    : 0
 
   // Tổng số tin nhắn chưa đọc
   const totalUnreadChat = useMemo(() => {
@@ -104,6 +147,9 @@ export default function ShopDashboard() {
       walletQuery.refetch(),
       reviewReport.refetch(),
       disputesQuery.refetch(),
+      openCalls.refetch(),
+      myRegistrations.refetch(),
+      proposalInvites.refetch(),
     ])
     setRefreshing(false)
   }
@@ -154,66 +200,84 @@ export default function ShopDashboard() {
     return result
   }, [orders.data?.content])
 
+  const hasAnyChartData = useMemo(
+    () => chartDays.some((d) => d.completed > 0 || d.processing > 0),
+    [chartDays],
+  )
+
   const maxDayTotal = useMemo(() => {
     const max = Math.max(...chartDays.map((d) => d.completed + d.processing), 5)
     return max
   }, [chartDays])
 
-  // Tổng sản lượng nông sản giải cứu (kg) từ các đơn hàng thành công thực tế
-  const totalRescueKg = useMemo(() => {
-    const orderList = orders.data?.content ?? []
-    let total = 0
-    orderList.forEach((order) => {
-      if (order.status === 'COMPLETED' || order.status === 'DELIVERED') {
-        order.items?.forEach((item) => {
-          total += Number(item.quantityKg || item.quantity || 1)
-        })
-      }
-    })
-    return total
-  }, [orders.data?.content])
+  // Chỉ số KPI đồng bộ theo kỳ lọc (Tuần / Tháng / Tất cả)
+  const periodStats = useMemo(() => {
+    const allRevenue = Number(wallet?.totalRevenueAllTime ?? 0)
+    const orderList = (orders.data?.content ?? []).filter((o) => o.status !== 'AWAITING_PAYMENT')
+    const isRevenueOrder = (status?: string | null) => status === 'COMPLETED' || status === 'DELIVERED'
 
-  // Doanh thu thực tế theo kỳ lọc
-  const displayRevenue = useMemo(() => {
-    const allRevenue = wallet?.totalRevenueAllTime ?? wallet?.balance ?? 0
-    if (period === 'all') return allRevenue
-
-    const orderList = orders.data?.content ?? []
-    const now = new Date()
-    const cutoff = new Date(now)
+    let cutoff: Date | null = null
     if (period === 'week') {
+      const now = new Date()
+      cutoff = new Date(now)
       const currentDayOfWeek = (now.getDay() + 6) % 7
       cutoff.setDate(now.getDate() - currentDayOfWeek)
       cutoff.setHours(0, 0, 0, 0)
-    } else {
-      // Month
+    } else if (period === 'month') {
+      const now = new Date()
+      cutoff = new Date(now)
       cutoff.setDate(1)
       cutoff.setHours(0, 0, 0, 0)
     }
 
-    let periodRev = 0
-    orderList.forEach((order) => {
-      const dateStr = (order as any).createdAt || (order as any).orderDate
-      if (dateStr && new Date(dateStr) >= cutoff) {
-        if (order.status === 'COMPLETED' || order.status === 'DELIVERED') {
-          periodRev += Number(order.totalAmount || 0)
-        }
+    const filtered = cutoff
+      ? orderList.filter((order) => {
+          const dateStr = (order as any).createdAt || (order as any).orderDate
+          return Boolean(dateStr && new Date(dateStr) >= cutoff)
+        })
+      : orderList
+
+    let ordersRev = 0
+    let completedCount = 0
+    let rescueKg = 0
+    filtered.forEach((order) => {
+      if (isRevenueOrder(order.status)) {
+        completedCount += 1
+        ordersRev += Number(order.totalAmount || 0)
+        order.items?.forEach((item) => {
+          rescueKg += Number(item.quantityKg || item.quantity || 1)
+        })
       }
     })
 
-    return periodRev > 0 ? periodRev : allRevenue
-  }, [wallet?.totalRevenueAllTime, wallet?.balance, period, orders.data?.content])
+    return {
+      revenue: period === 'all' ? Math.max(allRevenue, ordersRev) : ordersRev,
+      completedCount,
+      totalCount: filtered.length,
+      rescueKg,
+    }
+  }, [wallet?.totalRevenueAllTime, period, orders.data?.content])
+
+  const displayRevenue = periodStats.revenue
 
   const rows =
     tab === 'PRODUCT'
-      ? productList.slice(0, PREVIEW).map((x) => ({
-          key: `p${x.id ?? x.productId}`,
-          name: x.productName || x.name || 'Nông sản',
-          image: x.primaryImageUrl || x.imageUrl || x.image || x.images?.[0]?.imageUrl,
-          priceText: `${money(Number(x.sellingPrice ?? x.price ?? 0))}/${x.unit || 'kg'}`,
-          stockText: `Còn ${Number(x.stockQuantity ?? x.stock ?? 0)} ${x.unit || 'kg'}`,
-          status: listingStatus(x.status),
-        }))
+      ? productList.slice(0, PREVIEW).map((x) => {
+          const { basePrice, price, hasDiscount, discountPercent } = resolveProductPrices(x)
+          const stock = Number(x.stockQuantity ?? x.stock ?? 0)
+          const unit = x.unit || 'kg'
+          return {
+            key: `p${x.id ?? x.productId}`,
+            name: x.productName || x.name || 'Nông sản',
+            image: x.primaryImageUrl || x.imageUrl || x.image || x.images?.[0]?.imageUrl,
+            priceText: `${money(price)}/${unit}`,
+            originalPriceText: hasDiscount ? money(basePrice) : undefined,
+            discountPercent: hasDiscount ? discountPercent : undefined,
+            stockText: stock > 0 && stock <= 5 ? `Sắp hết · còn ${stock} ${unit}` : `Còn ${stock} ${unit}`,
+            lowStock: stock > 0 && stock <= 5,
+            status: listingStatus(x.status),
+          }
+        })
       : tab === 'COMBO'
         ? comboList.slice(0, PREVIEW).map((x) => {
             const c = comboToCard(x)
@@ -222,7 +286,10 @@ export default function ShopDashboard() {
               name: c.name,
               image: c.imageUrl,
               priceText: money(c.price),
-              stockText: `Đã bán ${c.sold}/${c.sold + c.stock}`,
+              originalPriceText: undefined as string | undefined,
+              discountPercent: undefined as number | undefined,
+              stockText: c.stock > 0 && c.stock <= 5 ? `Sắp hết · còn ${c.stock}` : `Đã bán ${c.sold}/${c.sold + c.stock}`,
+              lowStock: c.stock > 0 && c.stock <= 5,
               status: listingStatus(x.status),
             }
           })
@@ -233,7 +300,10 @@ export default function ShopDashboard() {
               name: c.name,
               image: c.imageUrl,
               priceText: money(c.price),
-              stockText: `Đã bán ${c.sold}/${c.sold + c.stock}`,
+              originalPriceText: undefined as string | undefined,
+              discountPercent: undefined as number | undefined,
+              stockText: c.stock > 0 && c.stock <= 5 ? `Sắp hết · còn ${c.stock}` : `Đã bán ${c.sold}/${c.sold + c.stock}`,
+              lowStock: c.stock > 0 && c.stock <= 5,
               status: listingStatus(x.status, x.isActive),
             }
           })
@@ -278,8 +348,17 @@ export default function ShopDashboard() {
               </View>
             </View>
 
-            {/* Các icon thao tác trên Header: Thông báo & Tin nhắn */}
+            {/* Các icon thao tác trên Header: Hướng dẫn, Thông báo & Tin nhắn */}
             <View className="flex-row items-center gap-2">
+              <Pressable
+                onPress={() => setGuideOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Hướng dẫn sử dụng"
+                className="h-10 w-10 items-center justify-center rounded-full bg-white/15 active:bg-white/25"
+              >
+                <HelpCircle size={18} color="#ffffff" />
+              </Pressable>
+
               <NotificationBellButton role="shop" variant="translucent" size={18} />
 
               <Pressable
@@ -379,90 +458,209 @@ export default function ShopDashboard() {
             </Pressable>
           </View>
 
+          {/* Trọng tâm hệ thống: Chiến dịch giải cứu */}
+          <View className="gap-3 rounded-panel border border-amber-200 bg-white p-4">
+            <View className="flex-row items-center justify-between gap-2">
+              <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+                <View className="h-10 w-10 items-center justify-center rounded-xl bg-orange-50">
+                  <Flame size={20} color="#ea580c" />
+                </View>
+                <View className="min-w-0 flex-1">
+                  <AppText weight="extrabold" className="text-base text-ink">
+                    Chiến dịch giải cứu
+                  </AppText>
+                  <AppText className="text-xs text-ink-muted">
+                    Góp lô thu mua tập trung · Chi trả minh bạch 70/30
+                  </AppText>
+                </View>
+              </View>
+              {openCallsList.length > 0 && (
+                <View className="rounded-full bg-orange-100 px-2.5 py-1">
+                  <AppText weight="bold" className="text-xs text-orange-800">
+                    {openCallsList.length} đang mở
+                  </AppText>
+                </View>
+              )}
+            </View>
+
+            {pendingProposalInvites > 0 && (
+              <Pressable
+                onPress={() => router.navigate({ pathname: '/shop/campaigns', params: { tab: 'propose' } } as any)}
+                className="flex-row items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 active:bg-amber-100"
+              >
+                <Lightbulb size={16} color="#b45309" />
+                <AppText weight="semibold" className="flex-1 text-xs text-amber-900">
+                  Có {pendingProposalInvites} lời mời đồng góp chiến dịch từ nhà vườn lân cận. Chạm để xem.
+                </AppText>
+                <ChevronRight size={15} color="#b45309" />
+              </Pressable>
+            )}
+
+            <View className="flex-row gap-2.5">
+              <Pressable
+                onPress={() => router.navigate({ pathname: '/shop/campaigns', params: { tab: 'calls' } } as any)}
+                className="flex-1 rounded-2xl border border-line/70 bg-paper p-3 active:bg-leaf-50"
+              >
+                <AppText weight="bold" className="text-xs text-ink-muted">
+                  Đang kêu gọi
+                </AppText>
+                <AppText weight="extrabold" className="mt-1 text-lg text-orange-700">
+                  {openCallsList.length} chiến dịch
+                </AppText>
+                <AppText className="mt-0.5 text-xs text-ink-muted">Mở nhận góp lô</AppText>
+              </Pressable>
+
+              <Pressable
+                onPress={() => router.navigate({ pathname: '/shop/campaigns', params: { tab: 'mine' } } as any)}
+                className="flex-1 rounded-2xl border border-line/70 bg-paper p-3 active:bg-leaf-50"
+              >
+                <AppText weight="bold" className="text-xs text-ink-muted">
+                  Lô đã góp
+                </AppText>
+                <AppText weight="extrabold" className="mt-1 text-lg text-leaf-800">
+                  {myLotsList.length} lô hàng
+                </AppText>
+                <AppText className="mt-0.5 text-xs text-leaf-700">Theo dõi duyệt & cân</AppText>
+              </Pressable>
+            </View>
+
+            {featuredCall ? (
+              <Pressable
+                onPress={() => router.push(`/shop/campaign/${featuredCall.campaignId}` as any)}
+                className="gap-1.5 rounded-2xl border border-leaf-200 bg-leaf-50/70 p-3 active:bg-leaf-100"
+              >
+                <View className="flex-row items-center gap-1.5">
+                  <Megaphone size={14} color={colors.leaf700} />
+                  <AppText weight="bold" className="text-xs text-leaf-800">
+                    Đợt thu mua nổi bật
+                  </AppText>
+                </View>
+                <AppText weight="extrabold" numberOfLines={2} className="text-sm text-ink">
+                  {featuredCall.title}
+                </AppText>
+                <AppText className="text-xs text-ink-muted">
+                  Thu mua <AppText weight="bold" className="text-xs text-leaf-800">{formatVnd(featuredCall.rescuePricePerKg)}/kg</AppText>
+                  {' · '}Còn cần gom <AppText weight="bold" className="text-xs text-ink">{formatKg(featuredRemainingKg)}</AppText>
+                </AppText>
+              </Pressable>
+            ) : (
+              <View className="rounded-2xl border border-dashed border-line-strong bg-paper px-3.5 py-2.5">
+                <AppText className="text-xs text-ink-muted">
+                  Hiện chưa có đợt kêu gọi mới. Nếu vườn đang tồn nông sản, bạn có thể tự đề xuất chiến dịch giải cứu.
+                </AppText>
+              </View>
+            )}
+
+            <View className="flex-row gap-2">
+              <Pressable
+                onPress={() => router.navigate({ pathname: '/shop/campaigns', params: { tab: 'calls' } } as any)}
+                accessibilityRole="button"
+                className="min-h-[44px] flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-leaf-700 px-3 active:bg-leaf-800"
+              >
+                <Flame size={16} color="#ffffff" />
+                <AppText weight="bold" className="text-xs text-white">
+                  Xem & Góp lô ngay
+                </AppText>
+              </Pressable>
+              <Pressable
+                onPress={() => router.navigate({ pathname: '/shop/campaigns', params: { tab: 'propose' } } as any)}
+                accessibilityRole="button"
+                className="min-h-[44px] flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-700 bg-white px-3.5 active:bg-leaf-50"
+              >
+                <Lightbulb size={15} color={colors.leaf700} />
+                <AppText weight="bold" className="text-xs text-leaf-700">
+                  Đề xuất mới
+                </AppText>
+              </Pressable>
+            </View>
+          </View>
+
           {/* Báo Cáo Hiệu Quả & Doanh Thu (từ RevenueReport.tsx & TongQuan.jsx) */}
           <View className="rounded-panel border border-line bg-white p-4 gap-3.5">
-            <View className="flex-row items-center justify-between">
-              <View className="flex-1 min-w-0 pr-2">
+            <View className="gap-2.5">
+              <View>
                 <AppText weight="extrabold" className="text-base text-ink">
                   Hiệu Quả Kinh Doanh
                 </AppText>
-                <AppText numberOfLines={1} className="text-xs text-ink-muted">
+                <AppText className="text-xs text-ink-muted">
                   Doanh số mùa vụ & nông sản giải cứu
                 </AppText>
               </View>
 
-              {/* Bộ lọc kỳ - kích thước gọn gàng không tràn màn hình */}
-              <View className="flex-row rounded-xl bg-paper p-0.5 border border-line/60">
+              {/* Bộ lọc kỳ - tách hàng riêng để không cắt chữ và dễ chạm */}
+              <View className="flex-row rounded-xl bg-paper p-1 border border-line/60">
                 {(['week', 'month', 'all'] as const).map((p) => (
                   <Pressable
                     key={p}
                     onPress={() => setPeriod(p)}
                     className={cn(
-                      'rounded-lg px-2.5 py-1',
+                      'flex-1 items-center rounded-lg py-1.5',
                       period === p ? 'bg-leaf-700 shadow-xs' : 'bg-transparent',
                     )}
                   >
                     <AppText
                       weight="bold"
-                      className={cn('text-[11px]', period === p ? 'text-white' : 'text-ink-muted')}
+                      className={cn('text-xs', period === p ? 'text-white' : 'text-ink-muted')}
                     >
-                      {p === 'week' ? 'Tuần' : p === 'month' ? 'Tháng' : 'Tất cả'}
+                      {p === 'week' ? 'Tuần này' : p === 'month' ? 'Tháng này' : 'Tất cả'}
                     </AppText>
                   </Pressable>
                 ))}
               </View>
             </View>
 
-            {/* 4 Thẻ chỉ số chính - 2 hàng rõ ràng chuẩn Flexbox */}
+            {/* 4 Thẻ chỉ số chính - chữ tối thiểu 12px cho dễ đọc */}
             <View className="gap-2.5">
               <View className="flex-row gap-2.5">
                 <View className="flex-1 rounded-2xl bg-paper p-3 border border-line/60">
-                  <AppText weight="bold" className="text-[10px] text-ink-muted uppercase">
-                    Doanh thu {period === 'week' ? 'tuần' : period === 'month' ? 'tháng' : ''}
+                  <AppText weight="bold" className="text-xs text-ink-muted">
+                    {period === 'week' ? 'Doanh thu tuần' : period === 'month' ? 'Doanh thu tháng' : 'Tổng doanh thu'}
                   </AppText>
-                  <AppText weight="extrabold" numberOfLines={1} className="mt-1 text-base text-leaf-800">
+                  <AppText weight="extrabold" numberOfLines={1} className="mt-1 text-lg text-leaf-800">
                     {money(displayRevenue)}
                   </AppText>
-                  <AppText className="mt-0.5 text-[9px] text-leaf-700 font-bold">
-                    {period === 'week' ? 'Theo đơn tuần này' : period === 'month' ? 'Theo đơn tháng này' : 'Toàn thời gian'}
+                  <AppText className="mt-0.5 text-xs text-leaf-700 font-semibold">
+                    {period === 'week' ? 'Đơn tuần này' : period === 'month' ? 'Đơn tháng này' : 'Toàn thời gian'}
                   </AppText>
                 </View>
 
                 <View className="flex-1 rounded-2xl bg-paper p-3 border border-line/60">
-                  <AppText weight="bold" className="text-[10px] text-ink-muted uppercase">
+                  <AppText weight="bold" className="text-xs text-ink-muted">
                     Đơn hoàn thành
                   </AppText>
-                  <AppText weight="extrabold" numberOfLines={1} className="mt-1 text-base text-ink">
-                    {stats.completedCount} đơn
+                  <AppText weight="extrabold" numberOfLines={1} className="mt-1 text-lg text-ink">
+                    {periodStats.completedCount} đơn
                   </AppText>
-                  <AppText className="mt-0.5 text-[9px] text-blue-700 font-bold">
-                    {stats.total > 0 ? `${Math.round((stats.completedCount / stats.total) * 100)}% thành công` : 'Chưa có đơn'}
+                  <AppText className="mt-0.5 text-xs text-blue-700 font-semibold">
+                    {periodStats.totalCount > 0
+                      ? `${Math.round((periodStats.completedCount / periodStats.totalCount) * 100)}% thành công`
+                      : 'Chưa có đơn'}
                   </AppText>
                 </View>
               </View>
 
               <View className="flex-row gap-2.5">
                 <View className="flex-1 rounded-2xl bg-paper p-3 border border-line/60">
-                  <AppText weight="bold" className="text-[10px] text-ink-muted uppercase">
+                  <AppText weight="bold" className="text-xs text-ink-muted">
                     Đánh giá shop
                   </AppText>
-                  <AppText weight="extrabold" numberOfLines={1} className="mt-1 text-base text-ink">
-                    {avgRating.toFixed(1)} ⭐
+                  <AppText weight="extrabold" numberOfLines={1} className="mt-1 text-lg text-ink">
+                    {avgRating > 0 ? avgRating.toFixed(1) : '–'} ⭐
                   </AppText>
-                  <AppText className="mt-0.5 text-[9px] text-amber-700 font-bold">
-                    {avgRating >= 4.5 ? 'Rất tích cực' : avgRating >= 3.5 ? 'Tích cực' : 'Cần cải thiện'}
+                  <AppText className="mt-0.5 text-xs text-amber-700 font-semibold">
+                    {avgRating >= 4.5 ? 'Rất tích cực' : avgRating >= 3.5 ? 'Tích cực' : avgRating > 0 ? 'Cần cải thiện' : 'Chưa có đánh giá'}
                   </AppText>
                 </View>
 
                 <View className="flex-1 rounded-2xl bg-paper p-3 border border-line/60">
-                  <AppText weight="bold" className="text-[10px] text-ink-muted uppercase">
+                  <AppText weight="bold" className="text-xs text-ink-muted">
                     Nông sản giải cứu
                   </AppText>
-                  <AppText weight="extrabold" numberOfLines={1} className="mt-1 text-base text-leaf-800">
-                    {totalRescueKg > 0 ? `${totalRescueKg.toLocaleString('vi-VN')} kg` : '0 kg'}
+                  <AppText weight="extrabold" numberOfLines={1} className="mt-1 text-lg text-leaf-800">
+                    {periodStats.rescueKg > 0 ? `${periodStats.rescueKg.toLocaleString('vi-VN')} kg` : '0 kg'}
                   </AppText>
-                  <AppText className="mt-0.5 text-[9px] text-leaf-700 font-bold">
-                    {totalRescueKg > 0 ? 'Đã giao tới khách' : 'Chờ hoàn tất đơn'}
+                  <AppText className="mt-0.5 text-xs text-leaf-700 font-semibold">
+                    {periodStats.rescueKg > 0 ? 'Đã giao tới khách' : 'Chờ hoàn tất đơn'}
                   </AppText>
                 </View>
               </View>
@@ -470,23 +668,29 @@ export default function ShopDashboard() {
 
             {/* Stacked Bar Chart theo các ngày trong tuần (phong cách CapNong_Exe2 TongQuan.jsx) */}
             <View className="mt-1 border-t border-line pt-3">
-              <View className="flex-row items-center justify-between mb-2">
+              <View className="flex-row flex-wrap items-center justify-between gap-2 mb-2">
                 <AppText weight="bold" className="text-xs text-ink">
-                  Biểu đồ số đơn hoàn thành theo ngày
+                  Biểu đồ đơn hàng trong tuần
                 </AppText>
-                <View className="flex-row items-center gap-2.5">
-                  <View className="flex-row items-center gap-1">
-                    <View className="h-2 w-2 rounded-full bg-leaf-700" />
-                    <AppText className="text-[10px] text-ink-subtle">Giao xong</AppText>
+                <View className="flex-row items-center gap-3">
+                  <View className="flex-row items-center gap-1.5">
+                    <View className="h-2.5 w-2.5 rounded-full bg-leaf-700" />
+                    <AppText className="text-xs text-ink-subtle">Giao xong</AppText>
                   </View>
-                  <View className="flex-row items-center gap-1">
-                    <View className="h-2 w-2 rounded-full bg-amber-400" />
-                    <AppText className="text-[10px] text-ink-subtle">Đang làm</AppText>
+                  <View className="flex-row items-center gap-1.5">
+                    <View className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                    <AppText className="text-xs text-ink-subtle">Đang làm</AppText>
                   </View>
                 </View>
               </View>
 
-              <View className="h-32 flex-row items-end justify-between px-2 pt-4">
+              {!hasAnyChartData && (
+                <AppText className="pt-2 text-center text-xs text-ink-muted">
+                  Tuần này chưa có đơn hàng nào
+                </AppText>
+              )}
+
+              <View className={cn(hasAnyChartData ? 'h-32 pt-4' : 'h-16 pt-3', 'flex-row items-end justify-between px-2')}>
                 {chartDays.map((d, idx) => {
                   const compHeight = Math.max(6, (d.completed / maxDayTotal) * 80)
                   const procHeight = Math.max(4, (d.processing / maxDayTotal) * 40)
@@ -503,7 +707,7 @@ export default function ShopDashboard() {
                           <View className="h-1.5 w-full rounded-full bg-line" />
                         )}
                       </View>
-                      <AppText weight="bold" className="text-[10px] text-ink-muted">
+                      <AppText weight="bold" className="text-xs text-ink-muted">
                         {d.day}
                       </AppText>
                     </View>
@@ -519,9 +723,9 @@ export default function ShopDashboard() {
               <AppText weight="extrabold" className="text-base text-ink">
                 Cần Xử Lý Ngay
               </AppText>
-              <Pressable onPress={() => openOrders('TO_CONFIRM')}>
+              <Pressable onPress={() => openOrders(stats.needsConfirm > 0 ? 'TO_CONFIRM' : stats.toPack > 0 ? 'PACKING' : 'ALL')}>
                 <AppText weight="bold" className="text-xs text-leaf-700">
-                  Xem tất cả ({stats.needsConfirm})
+                  Xem tất cả ({stats.needsConfirm + stats.toPack})
                 </AppText>
               </Pressable>
             </View>
@@ -638,7 +842,10 @@ export default function ShopDashboard() {
                       name={row.name}
                       image={row.image}
                       priceText={row.priceText}
+                      originalPriceText={row.originalPriceText}
+                      discountPercent={row.discountPercent}
                       stockText={row.stockText}
+                      lowStock={row.lowStock}
                       status={row.status}
                     />
                   </Pressable>
@@ -648,6 +855,8 @@ export default function ShopDashboard() {
           </View>
         </View>
       </ScrollView>
+
+      <ShopGuideModal visible={guideOpen} onClose={closeGuide} />
     </SafeAreaView>
   )
 }

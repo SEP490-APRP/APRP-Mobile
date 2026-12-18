@@ -15,6 +15,7 @@ type ProductGridProps = {
   cart?: Readonly<Record<string, number>>
   addingId?: string
   skeletonCount?: number
+  shopPaused?: boolean
   empty?: { title: string; description?: string; action?: ReactNode }
 }
 
@@ -38,14 +39,21 @@ export function ProductGrid({
   cart,
   addingId,
   skeletonCount = 4,
+  shopPaused = false,
   empty = { title: 'Chưa có nông sản nào', description: 'Vui lòng quay lại sau nhé.' },
 }: ProductGridProps) {
   if (status === 'loading') {
     return (
       <View accessibilityLabel="Đang tải nông sản" className="gap-3">
         {pairs(Array.from({ length: skeletonCount }, (_, i) => i)).map((row, r) => (
-          <View key={r} className="flex-row gap-3">
-            {row.map((cell, c) => (cell === null ? <View key={c} className="flex-1" /> : <ProductCardSkeleton key={c} />))}
+          <View key={`skeleton-row-${r}`} className="flex-row gap-3">
+            {row.map((cell, c) =>
+              cell === null ? (
+                <View key={`skeleton-empty-${c}`} className="flex-1" />
+              ) : (
+                <ProductCardSkeleton key={`skeleton-cell-${c}`} />
+              ),
+            )}
           </View>
         ))}
       </View>
@@ -57,19 +65,20 @@ export function ProductGrid({
 
   return (
     <View className="gap-3">
-      {pairs(products).map((row) => (
-        <View key={row[0]!.id} className="flex-row gap-3">
+      {pairs(products).map((row, rowIdx) => (
+        <View key={`row-${row[0]!.id}-${rowIdx}`} className="flex-row gap-3">
           {row.map((p, c) =>
             p ? (
               <ProductCard
-                key={p.id}
+                key={`prod-${p.id}`}
                 product={p}
                 onAdd={onAdd}
                 inCartQuantity={cart?.[p.id]}
                 adding={addingId === p.id}
+                shopPaused={shopPaused}
               />
             ) : (
-              <View key={c} className="flex-1" />
+              <View key={`empty-${c}`} className="flex-1" />
             ),
           )}
         </View>

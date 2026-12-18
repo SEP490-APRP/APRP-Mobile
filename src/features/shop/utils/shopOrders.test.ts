@@ -4,6 +4,7 @@ import {
   itemSubtotal,
   matchShopOrder,
   orderTime,
+  prepaidLabel,
   SHOP_ORDER_TABS,
   shopCanCancel,
   shopOrderStage,
@@ -42,8 +43,13 @@ describe('shopOrders', () => {
   it('nhận ra đơn trả trước', () => {
     expect(isPrepaid({ status: 'PAID', paymentMethod: 'COD' })).toBe(true)
     expect(isPrepaid({ status: 'CONFIRMED', paymentMethod: 'payos' })).toBe(true)
+    expect(isPrepaid({ status: 'CONFIRMED', paymentMethod: 'WALLET' })).toBe(true)
     expect(isPrepaid({ status: 'PENDING', paymentMethod: 'COD' })).toBe(false)
     expect(stageHint({ status: 'PAID', paymentMethod: 'PAYOS' })).toMatch(/VietQR/)
+    expect(stageHint({ status: 'PAID', paymentMethod: 'WALLET' })).toMatch(/Ví CapNong/)
+    expect(prepaidLabel({ status: 'CONFIRMED', paymentMethod: 'WALLET' })).toBe('Đã trả bằng Ví')
+    expect(prepaidLabel({ status: 'CONFIRMED', paymentMethod: 'PAYOS' })).toBe('Đã trả VietQR')
+    expect(prepaidLabel({ status: 'PENDING', paymentMethod: 'COD' })).toBe('Thu COD')
   })
 
   it('tìm theo mã, tên, số điện thoại', () => {
