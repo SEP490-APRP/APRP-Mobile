@@ -51,7 +51,7 @@ export function useShipperAcceptReturn() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => returnService.shipperAccept(id),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: SHIPPER_RETURN_KEYS.all })
       qc.invalidateQueries({ queryKey: ['shipper'] })
     },

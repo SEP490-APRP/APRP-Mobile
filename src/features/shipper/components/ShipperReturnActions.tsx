@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
 import { CircleCheck, CircleX, PackageCheck } from 'lucide-react-native'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { View } from 'react-native'
 import { Button, ConfirmDialog } from '@/components/ui'
 import type { ReturnRequestResponse } from '@/services/return.types'
@@ -33,16 +33,22 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
   const deliverReturn = useShipperDeliverReturn()
   const failReturn = useShipperFailReturn()
   const [ask, setAsk] = useState<ReturnActionKind | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  const submittingRef = useRef(false)
   const [geoPrompt, setGeoPrompt] = useState<{ title: string; message: string } | null>(null)
 
   const isShipping = returnItem.status === 'RETURN_SHIPPING'
   const isPickedUp = returnItem.status === 'RETURN_PICKED_UP'
   if ((!isShipping && !isPickedUp) || !returnItem.shipperId) return null
 
-  const loading = pickupReturn.isPending || deliverReturn.isPending || failReturn.isPending
+  const loading = pickupReturn.isPending || deliverReturn.isPending || failReturn.isPending || preparing
 
   const handleSubmit = async (payload: { note?: string; proofImageUrl?: string }) => {
-    if (!ask) return
+    if (!ask || submittingRef.current) return
+    submittingRef.current = true
+    setPreparing(true)
+    setSubmitError(null)
     const action = ask
     const id = returnItem.id
     const { fakeScope, fakeCoords } = useBroadcastState.getState()
@@ -54,6 +60,7 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
         actionCoords = null
       }
     }
+    setPreparing(false)
     const body = {
       ...payload,
       latitude: actionCoords?.latitude,
@@ -61,11 +68,13 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
     }
 
     const onDone = (msg: string) => {
+      submittingRef.current = false
       setAsk(null)
       showToast(msg)
       onSuccess?.(action)
     }
     const onErr = (err: unknown) => {
+      submittingRef.current = false
       const code = shipperErrorCode(err)
       const msg = shipperErrorMessage(err, 'Không thể cập nhật đơn hoàn trả, thử lại nhé.')
       if (code === 7011) {
@@ -83,7 +92,7 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
             : 'Vui lòng bật quyền truy cập vị trí trên điện thoại, hoặc mở Bản đồ hoàn hàng để dùng Demo Fake GPS.',
         })
       } else {
-        showToast(msg)
+        setSubmitError(msg)
       }
     }
 
@@ -124,9 +133,12 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
       <View className="flex-row gap-2">
         <Button
           title={isPickedUp ? 'Thất bại' : 'Không lấy được'}
-          variant="outline"
+          variant="danger-outline"
           icon={CircleX}
-          onPress={() => setAsk('fail')}
+          onPress={() => {
+            setSubmitError(null)
+            setAsk('fail')
+          }}
           className="min-h-[48px] flex-1 px-2.5"
           textClassName="text-sm"
         />
@@ -134,7 +146,10 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
           <Button
             title="Đã giao vườn"
             icon={CircleCheck}
-            onPress={() => setAsk('deliver')}
+            onPress={() => {
+              setSubmitError(null)
+              setAsk('deliver')
+            }}
             className="min-h-[48px] flex-[1.3] px-2.5"
             textClassName="text-sm"
           />
@@ -142,7 +157,10 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
           <Button
             title="Đã lấy hàng"
             icon={PackageCheck}
-            onPress={() => setAsk('pickup')}
+            onPress={() => {
+              setSubmitError(null)
+              setAsk('pickup')
+            }}
             className="min-h-[48px] flex-[1.3] px-2.5"
             textClassName="text-sm"
           />
@@ -155,8 +173,12 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
         action={ask}
         isPickedUp={isPickedUp}
         loading={loading}
-        onSubmit={handleSubmit}
-        onClose={() => setAsk(null)}
+        error={submitError}
+        onSubmit={(payload) => void handleSubmit(payload)}
+        onClose={() => {
+          setSubmitError(null)
+          setAsk(null)
+        }}
       />
 
       <ConfirmDialog

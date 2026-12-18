@@ -42,9 +42,11 @@ export function useShipperHeartbeat() {
 
   useEffect(() => {
     if (!online) return
+    let cancelled = false
     let lastDevice: LatLng | null = null
     const beat = async () => {
       const device = await readDevicePosition()
+      if (cancelled) return
       if (device) lastDevice = device
       const at = device ?? lastDevice ?? serverPos.current
       if (at) await shipperService.goOnline(at.latitude, at.longitude).catch(() => undefined)
@@ -52,6 +54,9 @@ export function useShipperHeartbeat() {
     // Gửi ngay khi bật để BE có vị trí mới, sau đó mỗi 60 giây
     void beat()
     const id = setInterval(() => void beat(), SHIPPER_HEARTBEAT_MS)
-    return () => clearInterval(id)
+    return () => {
+      cancelled = true
+      clearInterval(id)
+    }
   }, [online])
 }

@@ -219,6 +219,7 @@ export const authService = {
     await appendFile(formData, 'file', file)
     const response = await axiosInstance.patch<ApiResponse<UserResponse>>('/users/me/images', formData, {
       headers: multipartHeaders(),
+      timeout: 60_000,
     })
     return response.data
   },

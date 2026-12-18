@@ -5,12 +5,12 @@ import { IdCard, Bike, Camera, Mail, MapPin, Phone, User } from 'lucide-react-na
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, CapNongLoading, ChoiceChips, ErrorState, TextField } from '@/components/ui'
+import { AppText, Button, CapNongLoading, ChoiceChips, ConfirmDialog, ErrorState, TextField } from '@/components/ui'
 import { cleanPhone } from '@/features/address'
 import { VEHICLE_OPTIONS } from '@/features/auth'
 import { BackButton } from '@/features/auth/components'
 import { useMyProfile, useUpdateAvatar, useUpdateProfile } from '@/features/profile'
-import { useUiStore } from '@/stores'
+import { useAuthStore, useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { getErrorMessage } from '@/utils/errors'
 import { normalizePlate, ruleOf, vehicleError } from '@/features/auth/constants/vehicleRules'
@@ -22,6 +22,8 @@ export default function ShipperProfileEditScreen() {
   const update = useUpdateProfile()
   const avatar = useUpdateAvatar()
   const showToast = useUiStore((s) => s.showToast)
+  const [kycConfirmOpen, setKycConfirmOpen] = useState(false)
+  const [missingDocsPrompt, setMissingDocsPrompt] = useState(false)
 
   const [form, setForm] = useState({
     fullName: '',
@@ -81,6 +83,50 @@ export default function ShipperProfileEditScreen() {
     }
   }
 
+  const submitProfileUpdate = (vehicleChanged: boolean) => {
+    update.mutate(
+      {
+        fullName: form.fullName.trim(),
+        phoneNumber: cleanPhone(form.phoneNumber),
+        address: form.address.trim(),
+        ...(vehicleChanged
+          ? {
+              vehicleNumber: form.vehicleNumber.trim().toUpperCase(),
+              vehicleType: form.vehicleType,
+              licenseClass: form.licenseClass,
+              license: form.licenseNumber.trim(),
+            }
+          : {}),
+      },
+      {
+        onSuccess: (res) => {
+          if (res.result?.status === 'PENDING') {
+            showToast('Đã lưu thay đổi phương tiện. Hồ sơ đang chờ Quản trị viên duyệt lại.')
+            useAuthStore.getState().logout()
+            router.replace({
+              pathname: '/pending-approval',
+              params: { email: p?.email ?? '', role: 'shipper' },
+            })
+            return
+          }
+          showToast('Đã cập nhật hồ sơ tài xế thành công.')
+          router.back()
+        },
+        onError: (err: any) => {
+          const code = err?.data?.code
+          const msg = getErrorMessage(err, 'Không thể lưu thay đổi.')
+          if (code === 18092) {
+            setMissingDocsPrompt(true)
+          } else if (code === 18093) {
+            showToast('Vui lòng hoàn tất tất cả đơn/chuyến đang thực hiện trước khi đổi thông tin phương tiện.')
+          } else {
+            showToast(/already|PHONE_EXISTED|đã được sử dụng/i.test(msg) ? 'Số điện thoại đã được tài khoản khác sử dụng.' : msg)
+          }
+        },
+      },
+    )
+  }
+
   const handleSave = () => {
     const nextErrors: typeof errors = {}
     if (form.fullName.trim().length < 2) nextErrors.fullName = 'Vui lòng nhập họ tên'
@@ -98,26 +144,15 @@ export default function ShipperProfileEditScreen() {
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
-    update.mutate(
-      {
-        fullName: form.fullName.trim(),
-        phoneNumber: cleanPhone(form.phoneNumber),
-        address: form.address.trim(),
-        vehicleNumber: form.vehicleNumber.trim().toUpperCase(),
-        vehicleType: form.vehicleType,
-        ...(vehicleChanged ? { licenseClass: form.licenseClass, license: form.licenseNumber.trim() } : {}),
-      } as any,
-      {
-        onSuccess: () => {
-          showToast('Đã cập nhật hồ sơ tài xế thành công.')
-          router.back()
-        },
-        onError: (err) => {
-          const msg = getErrorMessage(err, 'Không thể lưu thay đổi.')
-          showToast(/already|PHONE_EXISTED|đã được sử dụng/i.test(msg) ? 'Số điện thoại đã được tài khoản khác sử dụng.' : msg)
-        },
-      },
-    )
+    if (vehicleChanged && p?.status === 'ACTIVE') {
+      if (!p.licenseImageUrl || !p.vehicleDocImageUrl) {
+        setMissingDocsPrompt(true)
+        return
+      }
+      setKycConfirmOpen(true)
+      return
+    }
+    submitProfileUpdate(vehicleChanged)
   }
 
   if (profile.isPending) return <CapNongLoading message="Đang tải thông tin..." />
@@ -141,7 +176,7 @@ export default function ShipperProfileEditScreen() {
   const avatarUrl = p.logoUrl || p.avatar
 
   return (
-    <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+    <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
       <View className="flex-row items-center gap-2 border-b border-line bg-white px-4 py-3">
         <BackButton onPress={() => router.back()} />
         <AppText accessibilityRole="header" weight="extrabold" className="flex-1 text-base">
@@ -149,8 +184,8 @@ export default function ShipperProfileEditScreen() {
         </AppText>
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
-        <ScrollView contentContainerClassName="gap-4 p-4 pb-12" showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined} className="flex-1">
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 p-4 pb-12" showsVerticalScrollIndicator={false}>
           {/* Avatar picker */}
           <View className="items-center py-2">
             <Pressable
@@ -207,7 +242,7 @@ export default function ShipperProfileEditScreen() {
                 value={p.email}
                 editable={false}
               />
-              <AppText className="text-[11px] text-ink-muted px-1">
+              <AppText className="px-1 text-xs text-ink-muted">
                 Email dùng để đăng nhập và nhận thông báo quan trọng.
               </AppText>
             </View>
@@ -216,9 +251,18 @@ export default function ShipperProfileEditScreen() {
               label="Loại xe"
               options={VEHICLE_OPTIONS}
               value={form.vehicleType}
-              onChange={(v) => setForm((prev) => ({ ...prev, vehicleType: v }))}
+              onChange={(v) =>
+                setForm((prev) => {
+                  const nextLicenses = ruleOf(v).licenses as readonly string[]
+                  return {
+                    ...prev,
+                    vehicleType: v,
+                    licenseClass: nextLicenses.includes(prev.licenseClass) ? prev.licenseClass : '',
+                  }
+                })
+              }
             />
-            <AppText className="px-1 text-[11px] text-ink-muted">
+            <AppText className="px-1 text-xs text-ink-muted">
               Chỉ tài xế có xe từ 300 kg trở lên (ba gác, bán tải, xe tải) nhận được chuyến chở hàng ra hub và tiền cước chuyến.
             </AppText>
 
@@ -267,6 +311,31 @@ export default function ShipperProfileEditScreen() {
           />
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <ConfirmDialog
+        visible={kycConfirmOpen}
+        title="Cần Quản trị viên duyệt lại phương tiện"
+        message="Khi đổi loại xe, biển số hoặc giấy phép lái xe, tài khoản sẽ tạm chuyển sang trạng thái Chờ duyệt cho tới khi Admin xác minh lại. Bạn muốn tiếp tục?"
+        confirmLabel="Gửi duyệt lại"
+        onConfirm={() => {
+          setKycConfirmOpen(false)
+          submitProfileUpdate(true)
+        }}
+        onCancel={() => setKycConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        visible={missingDocsPrompt}
+        title="Cần đủ ảnh GPLX và Cà vẹt xe"
+        message="Để đổi thông tin phương tiện, bạn cần tải lên cả ảnh Bằng lái xe và Giấy đăng ký xe tại mục Xác minh tài xế."
+        confirmLabel="Đi tải giấy tờ"
+        cancelLabel="Đóng"
+        onConfirm={() => {
+          setMissingDocsPrompt(false)
+          router.push('/shipper/verification' as any)
+        }}
+        onCancel={() => setMissingDocsPrompt(false)}
+      />
     </SafeAreaView>
   )
 }

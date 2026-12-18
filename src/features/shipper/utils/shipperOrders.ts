@@ -62,8 +62,13 @@ export function orderLegs(o: OrderResponse, me?: LatLng | null) {
 export const isCod = (o: Pick<OrderResponse, 'paymentMethod'>) => (o.paymentMethod ?? '').toUpperCase() === 'COD'
 
 /** Tiền shipper phải thu của khách khi giao: chỉ đơn COD. */
-/** Tiền shipper phải thu của khách khi giao: chỉ đơn COD. codAmount = 0 (chưa thu) thì lấy tổng tiền đơn. */
-export const codToCollect = (o: OrderResponse) => (isCod(o) ? Number(o.codAmount || o.totalAmount || 0) : 0)
+/** Tiền shipper phải thu của khách khi giao: chỉ đơn COD. codAmount = 0 (đã trừ ví toàn phần) phải giữ nguyên 0. */
+export const codToCollect = (o: OrderResponse) => {
+  if (!isCod(o)) return 0
+  if (o.codAmount != null) return Math.max(0, Number(o.codAmount))
+  if (o.amountDue != null) return Math.max(0, Number(o.amountDue))
+  return Math.max(0, Number(o.totalAmount ?? 0) - Number(o.walletPaidAmount ?? 0))
+}
 
 export function itemsSummary(o: OrderResponse): string {
   const items = o.items ?? []

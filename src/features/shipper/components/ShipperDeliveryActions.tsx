@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
 import { CircleCheck, CircleX, Navigation, PackageCheck, Phone } from 'lucide-react-native'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Linking, View } from 'react-native'
 import { AppText, Button, ConfirmDialog } from '@/components/ui'
 import { PickupCodeTag } from '@/features/order/components/PickupCodeTag'
@@ -15,7 +15,7 @@ import { codToCollect, directionsUrl, shipperErrorCode, shipperErrorMessage } fr
 import { DeliveryResultSheet } from './DeliveryResultSheet'
 
 const ASK: Record<DeliveryAction, { title: string; confirm: string; done: string }> = {
-  pickup: { title: 'Đối soát mã đơn', confirm: 'Mã trùng', done: 'Đã lấy hàng. Giao cho khách nhé!' },
+  pickup: { title: 'Đối soát mã đơn', confirm: 'Xác nhận đã lấy hàng', done: 'Đã lấy hàng. Giao cho khách nhé!' },
   deliver: {
     title: 'Đã giao cho khách?',
     confirm: 'Giao thành công',
@@ -39,6 +39,8 @@ export interface ShipperDeliveryActionsProps {
   inMap?: boolean
   /** Hiện nút gọi & chỉ đường phía trên các nút xác nhận */
   showQuickContact?: boolean
+  /** Ẩn thẻ mã đơn khi cha đã hiển thị trong phần thân */
+  hidePickupCode?: boolean
   onSuccess?: (action: DeliveryAction) => void
 }
 
@@ -50,12 +52,16 @@ export function ShipperDeliveryActions({
   order,
   inMap = false,
   showQuickContact = true,
+  hidePickupCode = false,
   onSuccess,
 }: ShipperDeliveryActionsProps) {
   const act = useDeliveryAction()
   const gps = useCurrentPosition()
   const showToast = useUiStore((s) => s.showToast)
   const [ask, setAsk] = useState<DeliveryAction | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  const submittingRef = useRef(false)
   const [geoPrompt, setGeoPrompt] = useState<{ title: string; message: string } | null>(null)
 
   const id = orderIdOf(order)
@@ -69,7 +75,10 @@ export function ShipperDeliveryActions({
   const contactLabel = picked ? 'Gọi khách' : 'Gọi vườn'
 
   const run = async (proof?: DeliveryProof) => {
-    if (!ask) return
+    if (!ask || submittingRef.current) return
+    submittingRef.current = true
+    setPreparing(true)
+    setSubmitError(null)
     const action = ask
     const { fakeScope, fakeCoords } = useBroadcastState.getState()
     let actionCoords = fakeScope?.kind === 'order' && fakeCoords ? fakeCoords : gps.position
@@ -80,6 +89,7 @@ export function ShipperDeliveryActions({
         actionCoords = null
       }
     }
+    setPreparing(false)
     act.mutate(
       {
         orderId: id,
@@ -89,18 +99,23 @@ export function ShipperDeliveryActions({
       },
       {
         onSuccess: () => {
+          submittingRef.current = false
+          setAsk(null)
           showToast(ASK[action].done)
           onSuccess?.(action)
         },
         onError: (e) => {
+          submittingRef.current = false
           const code = shipperErrorCode(e)
           const msg = shipperErrorMessage(e, 'Chưa cập nhật được đơn, thử lại nhé.')
           if (code === 7011) {
+            setAsk(null)
             setGeoPrompt({
               title: 'Ngoài bán kính cho phép (>500m)',
               message: msg,
             })
           } else if (code === 7012) {
+            setAsk(null)
             const gpsMsg = inMap
               ? 'Hãy bật GPS trên điện thoại hoặc dùng "Tới Vườn ngay" / "Tới Khách ngay" trong Demo Fake GPS.'
               : 'Vui lòng bật quyền truy cập vị trí trên điện thoại, hoặc mở Bản đồ để dùng Demo Fake GPS.'
@@ -109,10 +124,9 @@ export function ShipperDeliveryActions({
               message: gpsMsg,
             })
           } else {
-            showToast(msg)
+            setSubmitError(msg)
           }
         },
-        onSettled: () => setAsk(null),
       },
     )
   }
@@ -121,7 +135,7 @@ export function ShipperDeliveryActions({
 
   return (
     <View className="gap-2.5">
-      {!picked && !returning && <PickupCodeTag orderId={id} variant="shipper" />}
+      {!hidePickupCode && !picked && !returning && <PickupCodeTag orderId={id} variant="shipper" />}
 
       {showQuickContact && (Boolean(contactPhone) || Boolean(dirUrl)) && (
         <View className="flex-row gap-2">
@@ -166,16 +180,22 @@ export function ShipperDeliveryActions({
           <View className="flex-row gap-2">
             <Button
               title="Thất bại"
-              variant="outline"
+              variant="danger-outline"
               icon={CircleX}
-              onPress={() => setAsk('fail')}
+              onPress={() => {
+                setSubmitError(null)
+                setAsk('fail')
+              }}
               className="min-h-[48px] flex-1 px-2.5"
               textClassName="text-sm"
             />
             <Button
               title="Giao thành công"
               icon={CircleCheck}
-              onPress={() => setAsk('deliver')}
+              onPress={() => {
+                setSubmitError(null)
+                setAsk('deliver')
+              }}
               className="min-h-[48px] flex-1 px-2.5"
               textClassName="text-sm"
             />
@@ -185,15 +205,21 @@ export function ShipperDeliveryActions({
         <View className="flex-row gap-2">
           <Button
             title="Không lấy được"
-            variant="outline"
-            onPress={() => setAsk('fail')}
+            variant="danger-outline"
+            onPress={() => {
+              setSubmitError(null)
+              setAsk('fail')
+            }}
             className="min-h-[48px] flex-1 px-2.5"
             textClassName="text-sm"
           />
           <Button
             title="Đã lấy hàng"
             icon={PackageCheck}
-            onPress={() => setAsk('pickup')}
+            onPress={() => {
+              setSubmitError(null)
+              setAsk('pickup')
+            }}
             className="min-h-[48px] flex-1 px-2.5"
             textClassName="text-sm"
           />
@@ -207,9 +233,13 @@ export function ShipperDeliveryActions({
         codAmount={cod}
         paymentMethod={order.paymentMethod}
         stage={ask === 'return_shop' ? 'return_shop' : picked ? 'delivery' : 'pickup'}
-        loading={act.isPending}
-        onSubmit={(proof) => run(proof)}
-        onClose={() => setAsk(null)}
+        loading={act.isPending || preparing}
+        error={submitError}
+        onSubmit={(proof) => void run(proof)}
+        onClose={() => {
+          setSubmitError(null)
+          setAsk(null)
+        }}
       />
 
       <ConfirmDialog

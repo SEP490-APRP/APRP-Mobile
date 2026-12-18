@@ -2,7 +2,7 @@ import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
 import { Camera, ImagePlus, Minus, Plus, X } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Modal, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { AppText, BottomSheet, Button, ChoiceChips, TextField } from '@/components/ui'
 import { money } from '@/features/product'
 import { MAX_PROOF_IMAGES, type DeliveryFailReason } from '@/services/shipper.service'
@@ -24,6 +24,7 @@ export function DeliveryResultSheet({
   paymentMethod,
   stage,
   loading,
+  error,
   onSubmit,
   onClose,
 }: {
@@ -36,6 +37,7 @@ export function DeliveryResultSheet({
   /** Chưa lấy hàng thì "thất bại" nghĩa là không lấy được hàng; return_shop là trả hàng hoàn về Vườn */
   stage: 'pickup' | 'delivery' | 'return_shop'
   loading?: boolean
+  error?: string | null
   onSubmit: (proof: DeliveryProof) => void
   onClose: () => void
 }) {
@@ -124,6 +126,7 @@ export function DeliveryResultSheet({
         onClose={() => !loading && onClose()}
         title={title}
         subtitle={subtitle}
+        error={error}
         footer={
           <>
             <Button
@@ -141,7 +144,7 @@ export function DeliveryResultSheet({
                   : failed
                     ? 'Báo thất bại'
                     : isPickupSuccess
-                      ? 'Mã trùng'
+                      ? 'Xác nhận đã lấy hàng'
                       : isReturnShop
                         ? 'Đã trả hàng'
                         : 'Đã giao'
@@ -269,23 +272,44 @@ export function DeliveryResultSheet({
             </AppText>
           </View>
           {photos.length > 0 && (
-            <View className="flex-row flex-wrap gap-2">
-              {photos.map((p, i) => (
-                <View key={`${p.uri}-${i}`} className="h-20 w-20 overflow-hidden rounded-xl border border-line bg-white">
-                  <Pressable onPress={() => setPreviewUri(p.uri)} className="h-full w-full">
-                    <Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                  </Pressable>
-                  <Pressable
-                    disabled={loading}
-                    onPress={() => setPhotos((prev) => prev.filter((_, idx) => idx !== i))}
-                    accessibilityRole="button"
-                    accessibilityLabel="Xoá ảnh"
-                    className="absolute right-1 top-1 rounded-full bg-ink/70 p-1 active:bg-ink"
+            <View className="gap-2">
+              <View className="flex-row flex-wrap gap-2">
+                {photos.map((p, i) => (
+                  <View
+                    key={`${p.uri}-${i}`}
+                    className={`h-20 w-20 overflow-hidden rounded-xl border bg-white ${previewUri === p.uri ? 'border-2 border-leaf-700' : 'border-line'}`}
                   >
-                    <X size={12} color={colors.white} />
+                    <Pressable onPress={() => setPreviewUri(previewUri === p.uri ? null : p.uri)} className="h-full w-full">
+                      <Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                    </Pressable>
+                    <Pressable
+                      disabled={loading}
+                      onPress={() => {
+                        if (previewUri === p.uri) setPreviewUri(null)
+                        setPhotos((prev) => prev.filter((_, idx) => idx !== i))
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Xoá ảnh"
+                      className="absolute right-1 top-1 rounded-full bg-ink/70 p-1 active:bg-ink"
+                    >
+                      <X size={12} color={colors.white} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+              {Boolean(previewUri) && (
+                <View className="overflow-hidden rounded-2xl border border-line bg-black">
+                  <Image source={{ uri: previewUri! }} style={{ width: '100%', height: 220 }} contentFit="contain" />
+                  <Pressable
+                    onPress={() => setPreviewUri(null)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Thu gọn ảnh"
+                    className="absolute right-2 top-2 h-8 w-8 items-center justify-center rounded-full bg-black/60"
+                  >
+                    <X size={16} color="#ffffff" />
                   </Pressable>
                 </View>
-              ))}
+              )}
             </View>
           )}
           {photos.length < MAX_PROOF_IMAGES && (
@@ -309,27 +333,6 @@ export function DeliveryResultSheet({
         </View>
       </View>
     </BottomSheet>
-
-    {/* Modal phóng to ảnh bằng chứng (tách khỏi BottomSheet để tránh lồng Modal trên Android) */}
-    <Modal visible={Boolean(previewUri)} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setPreviewUri(null)}>
-      <View className="flex-1 items-center justify-center bg-black/90 p-4">
-        <Pressable
-          onPress={() => setPreviewUri(null)}
-          accessibilityRole="button"
-          accessibilityLabel="Đóng xem ảnh"
-          className="absolute right-4 top-12 z-10 h-10 w-10 items-center justify-center rounded-full bg-white/20 active:bg-white/40"
-        >
-          <X size={22} color="#ffffff" />
-        </Pressable>
-        {Boolean(previewUri) && (
-          <Image
-            source={{ uri: previewUri! }}
-            style={{ width: '100%', height: '80%' }}
-            contentFit="contain"
-          />
-        )}
-      </View>
-    </Modal>
   </>
   )
 }

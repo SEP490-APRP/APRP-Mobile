@@ -2,7 +2,7 @@ import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
 import { Camera, ImagePlus, X } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Modal, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { AppText, BottomSheet, Button, ChoiceChips, TextField } from '@/components/ui'
 import { uploadService } from '@/services/upload.service'
 import { useUiStore } from '@/stores'
@@ -31,6 +31,7 @@ export function ReturnActionSheet({
   action,
   isPickedUp,
   loading,
+  error,
   onSubmit,
   onClose,
 }: {
@@ -39,6 +40,7 @@ export function ReturnActionSheet({
   action: ReturnActionKind | null
   isPickedUp: boolean
   loading?: boolean
+  error?: string | null
   onSubmit: (payload: { note?: string; proofImageUrl?: string }) => void
   onClose: () => void
 }) {
@@ -154,6 +156,7 @@ export function ReturnActionSheet({
       visible={visible}
       title={title}
       subtitle={subtitle}
+      error={error ?? uploadError}
       onClose={() => {
         if (!busy) onClose()
       }}
@@ -266,35 +269,21 @@ export function ReturnActionSheet({
             </AppText>
           )}
         </View>
-      </View>
-    </BottomSheet>
-
-    <Modal
-      visible={previewOpen && Boolean(photo)}
-      transparent
-      statusBarTranslucent
-      navigationBarTranslucent
-      animationType="fade"
-      onRequestClose={() => setPreviewOpen(false)}
-    >
-      <View className="flex-1 items-center justify-center bg-black/90 p-4">
-        <Pressable
-          onPress={() => setPreviewOpen(false)}
-          accessibilityRole="button"
-          accessibilityLabel="Đóng xem ảnh"
-          className="absolute right-4 top-12 z-10 h-10 w-10 items-center justify-center rounded-full bg-white/20 active:bg-white/40"
-        >
-          <X size={22} color="#ffffff" />
-        </Pressable>
-        {Boolean(photo) && (
-          <Image
-            source={{ uri: photo!.uri }}
-            style={{ width: '100%', height: '80%' }}
-            contentFit="contain"
-          />
+        {previewOpen && Boolean(photo) && (
+          <View className="overflow-hidden rounded-2xl border border-line bg-black">
+            <Image source={{ uri: photo!.uri }} style={{ width: '100%', height: 220 }} contentFit="contain" />
+            <Pressable
+              onPress={() => setPreviewOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Thu gọn ảnh"
+              className="absolute right-2 top-2 h-8 w-8 items-center justify-center rounded-full bg-black/60"
+            >
+              <X size={16} color="#ffffff" />
+            </Pressable>
+          </View>
         )}
       </View>
-    </Modal>
+    </BottomSheet>
     </>
   )
 }

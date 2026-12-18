@@ -67,6 +67,7 @@ export type WalletTransactionType =
   | 'PLATFORM_INCOME_HOLD'
   | 'HOLD_RELEASED'
   | 'HOLD_CANCELLED'
+  | 'RETURN_SHIPPER_SERVICE_FEE'
   | 'WITHDRAW_REQUESTED'
   | 'WITHDRAW_REFUNDED'
   | 'WITHDRAWAL'
@@ -80,8 +81,10 @@ export interface WalletTransactionResponse {
   type: WalletTransactionType
   /** Có dấu: dương = cộng, âm = trừ */
   amount: number
+  balanceBefore?: number | null
   balanceAfter: number
   frozenAfter?: number | null
+  codReservedAfter?: number | null
   /** Bút toán tiền tạm giữ, không đổi số dư */
   hold?: boolean
   /** Giữ chỗ / gỡ ký quỹ COD: amount là thay đổi số dư khả dụng, số dư không đổi */
@@ -144,6 +147,24 @@ export interface WithdrawResponse {
   bankAccountHolder?: string
   note?: string
   adminNote?: string
+  proofImageUrl?: string
+  proofImageUrls?: string[]
   createdAt: BackendDateTime
   processedAt?: BackendDateTime
+}
+
+export interface BankAccountResponse {
+  id: number
+  bankName: string
+  bankAccountNumber: string
+  bankAccountHolder: string
+  isDefault: boolean
+  createdAt?: BackendDateTime
+}
+
+export interface BankAccountCreateRequest {
+  bankName: string
+  bankAccountNumber: string
+  bankAccountHolder: string
+  setAsDefault?: boolean
 }

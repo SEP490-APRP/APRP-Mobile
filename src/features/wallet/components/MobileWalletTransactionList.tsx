@@ -1,3 +1,4 @@
+import { router } from 'expo-router'
 import { useState, useMemo } from 'react'
 import { View, Pressable, ScrollView } from 'react-native'
 import {
@@ -5,6 +6,7 @@ import {
   ArrowUpRight,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   Gift,
@@ -28,6 +30,10 @@ interface MobileWalletTransactionListProps {
   showCommissionTab?: boolean
   showHoldTab?: boolean
   showReserveTab?: boolean
+  detailRoutePrefix?: string
+  hasMore?: boolean
+  loadingMore?: boolean
+  onLoadMore?: () => void
 }
 
 const money = (n: number) => `${Number(n || 0).toLocaleString('vi-VN')}đ`
@@ -275,6 +281,10 @@ export function MobileWalletTransactionList({
   showCommissionTab = false,
   showHoldTab = false,
   showReserveTab = false,
+  detailRoutePrefix,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
 }: MobileWalletTransactionListProps) {
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [filterCategory, setFilterCategory] = useState<'ALL' | TransactionCategory>('ALL')
@@ -389,7 +399,7 @@ export function MobileWalletTransactionList({
           className={cn(
             'flex-row items-center rounded-full px-3.5 py-1.5 border',
             filterCategory === 'ALL'
-              ? 'bg-emerald-50 border-emerald-500 shadow-2xs'
+              ? 'bg-emerald-50 border-emerald-500 shadow-sm'
               : 'bg-slate-100 border-transparent',
           )}
         >
@@ -407,7 +417,7 @@ export function MobileWalletTransactionList({
           className={cn(
             'flex-row items-center rounded-full px-3.5 py-1.5 border',
             filterCategory === 'MAIN'
-              ? 'bg-emerald-50 border-emerald-500 shadow-2xs'
+              ? 'bg-emerald-50 border-emerald-500 shadow-sm'
               : 'bg-slate-100 border-transparent',
           )}
         >
@@ -427,7 +437,7 @@ export function MobileWalletTransactionList({
             className={cn(
               'flex-row items-center rounded-full px-3.5 py-1.5 border',
               filterCategory === 'HOLD'
-                ? 'bg-amber-100 border-amber-500 shadow-2xs'
+                ? 'bg-amber-100 border-amber-500 shadow-sm'
                 : 'bg-amber-50/70 border-amber-200/50',
             )}
           >
@@ -448,7 +458,7 @@ export function MobileWalletTransactionList({
             className={cn(
               'flex-row items-center rounded-full px-3.5 py-1.5 border',
               filterCategory === 'RESERVE'
-                ? 'bg-indigo-100 border-indigo-500 shadow-2xs'
+                ? 'bg-indigo-100 border-indigo-500 shadow-sm'
                 : 'bg-indigo-50/70 border-indigo-200/50',
             )}
           >
@@ -469,7 +479,7 @@ export function MobileWalletTransactionList({
             className={cn(
               'flex-row items-center rounded-full px-3.5 py-1.5 border',
               filterCategory === 'COMMISSION'
-                ? 'bg-blue-100 border-blue-500 shadow-2xs'
+                ? 'bg-blue-100 border-blue-500 shadow-sm'
                 : 'bg-blue-50/70 border-blue-200/50',
             )}
           >
@@ -490,7 +500,7 @@ export function MobileWalletTransactionList({
             className={cn(
               'flex-row items-center rounded-full px-3.5 py-1.5 border',
               filterCategory === 'WITHDRAW'
-                ? 'border-rose-500 bg-rose-100 shadow-2xs'
+                ? 'border-rose-500 bg-rose-100 shadow-sm'
                 : 'border-rose-200/60 bg-rose-50/70',
             )}
           >
@@ -531,7 +541,7 @@ export function MobileWalletTransactionList({
               return (
                 <View
                   key={entry.key}
-                  className="overflow-hidden rounded-2xl border border-emerald-200/80 bg-white shadow-xs"
+                  className="overflow-hidden rounded-2xl border border-emerald-200/80 bg-white shadow-sm"
                 >
                   <Pressable
                     onPress={() => setOpenKey(open ? null : entry.key)}
@@ -806,7 +816,7 @@ export function MobileWalletTransactionList({
             return (
               <View
                 key={entry.key}
-                className="overflow-hidden rounded-2xl border border-line bg-white shadow-xs"
+                className="overflow-hidden rounded-2xl border border-line bg-white shadow-sm"
               >
                 {/* DÒNG TIÊU ĐỀ BẤM ĐƯỢC ĐỂ MỞ/ĐÓNG ACCORDION */}
                 <Pressable
@@ -1135,11 +1145,34 @@ export function MobileWalletTransactionList({
                         </AppText>
                       </View>
                     )}
+
+                    {Boolean(detailRoutePrefix) && (
+                      <Pressable
+                        onPress={() => router.push(`${detailRoutePrefix}/${tx.id}` as any)}
+                        className="flex-row items-center justify-between rounded-xl border border-leaf-200 bg-leaf-50/80 px-3 py-2 active:bg-leaf-100"
+                      >
+                        <AppText weight="bold" className="text-xs text-leaf-800">
+                          Xem chi tiết giao dịch & đối soát
+                        </AppText>
+                        <ChevronRight size={15} color={colors.leaf700} />
+                      </Pressable>
+                    )}
                   </View>
                 )}
               </View>
             )
           })}
+          {hasMore && onLoadMore && (
+            <Pressable
+              onPress={onLoadMore}
+              disabled={loadingMore}
+              className="items-center justify-center rounded-xl border border-line bg-white py-3 active:bg-slate-50"
+            >
+              <AppText weight="bold" className="text-xs text-leaf-700">
+                {loadingMore ? 'Đang tải thêm...' : 'Xem thêm giao dịch'}
+              </AppText>
+            </Pressable>
+          )}
         </View>
       )}
     </View>

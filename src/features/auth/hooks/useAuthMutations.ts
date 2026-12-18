@@ -1,5 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { authService, buildSessionUser, mapBackendRoleToFrontend } from '@/services/auth.service'
+import { unregisterPushNotificationsAsync } from '@/services/pushNotification'
+import { shipperService } from '@/services/shipper.service'
+import { chatSocketService } from '@/services/websocket/chatSocket.service'
 import { claimPendingReferral } from '@/services/referral.service'
 import type { UserResponse } from '@/services/user.types'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -134,7 +137,16 @@ export function useResendOtp() {
 export function useLogout() {
   return useMutation({
     mutationFn: async () => {
-      // Gọi API thu hồi token nhưng luôn đăng xuất cục bộ, kể cả khi mất mạng.
+      // 1. Nếu là shipper đang nhận đơn thì tắt nhận đơn trước khi thu hồi JWT
+      const currentUser = useAuthStore.getState().user
+      if (currentUser?.role?.toLowerCase() === 'shipper') {
+        await shipperService.goOffline().catch(() => undefined)
+      }
+      // 2. Hủy push token trên BE trước khi token bị revoke
+      await unregisterPushNotificationsAsync().catch(() => undefined)
+      // 3. Ngắt WebSocket chat
+      chatSocketService.disconnect()
+      // 4. Thu hồi token và dọn state local (kể cả khi mất mạng)
       await authService.logout()
       useAuthStore.getState().logout()
     },

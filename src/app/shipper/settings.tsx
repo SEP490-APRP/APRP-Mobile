@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { router } from 'expo-router'
 import {
   Bell,
@@ -15,40 +14,31 @@ import { Pressable, ScrollView, Switch, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, ConfirmDialog } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
-import { useUiStore } from '@/stores'
+import { getShipperSettings, saveShipperSettings } from '@/features/shipper/utils/shipperSettings'
 import { colors } from '@/theme/colors'
 
-const SHIPPER_SETTINGS_KEY = 'capnong_shipper_settings'
-
 export default function ShipperSettingsScreen() {
-  const showToast = useUiStore((s) => s.showToast)
   const [vibration, setVibration] = useState(true)
   const [sound, setSound] = useState(true)
   const [newOrderNotif, setNewOrderNotif] = useState(true)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   useEffect(() => {
-    AsyncStorage.getItem(SHIPPER_SETTINGS_KEY).then((raw) => {
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw)
-          if (parsed.vibration != null) setVibration(parsed.vibration)
-          if (parsed.sound != null) setSound(parsed.sound)
-          if (parsed.newOrderNotif != null) setNewOrderNotif(parsed.newOrderNotif)
-        } catch {}
-      }
+    void getShipperSettings().then((parsed) => {
+      setVibration(parsed.vibration)
+      setSound(parsed.sound)
+      setNewOrderNotif(parsed.newOrderNotif)
     })
   }, [])
 
-  const saveSetting = async (key: string, val: boolean) => {
-    const updated = { vibration, sound, newOrderNotif, [key]: val }
-    await AsyncStorage.setItem(SHIPPER_SETTINGS_KEY, JSON.stringify(updated))
+  const saveSetting = async (key: 'vibration' | 'sound' | 'newOrderNotif', val: boolean) => {
+    await saveShipperSettings({ vibration, sound, newOrderNotif, [key]: val })
   }
 
   const handleDeleteAccount = () => setDeleteOpen(true)
 
   return (
-    <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+    <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
       {/* Header */}
       <View className="flex-row items-center gap-2 border-b border-line bg-white px-4 py-3">
         <BackButton onPress={() => router.back()} />
@@ -204,13 +194,13 @@ export default function ShipperSettingsScreen() {
 
       <ConfirmDialog
         visible={deleteOpen}
-        title="Yêu cầu hủy tài khoản tài xế"
-        message="Bạn cần tất toán hết số dư ví COD và hoàn tất các đơn đang giao trước khi tài khoản được khóa vĩnh viễn. Gửi yêu cầu cho quản trị viên?"
-        confirmLabel="Gửi yêu cầu"
+        title="Đóng / khóa tài khoản tài xế"
+        message="Để đảm bảo tất toán hết số dư ví, ký quỹ COD và các đơn đang vận hành, vui lòng liên hệ Quản trị viên qua mục Hỗ trợ tài xế để được khóa tài khoản an toàn."
+        confirmLabel="Mở Hỗ trợ tài xế"
         destructive
         onConfirm={() => {
           setDeleteOpen(false)
-          showToast('Đã gửi yêu cầu đóng tài khoản. CapNong sẽ liên hệ hỗ trợ trong 24h làm việc.')
+          router.push('/shipper/support' as any)
         }}
         onCancel={() => setDeleteOpen(false)}
       />

@@ -1,8 +1,9 @@
 import { Check, Navigation, Package, Warehouse } from 'lucide-react-native'
 import { useState } from 'react'
 import { Linking, Pressable, ScrollView, View } from 'react-native'
-import { AppText, Button } from '@/components/ui'
-import { isExecutingHubTrip, useActiveOrders, useShipperMyReturns } from '@/features/shipper'
+import { AppText, Button, ConfirmDialog } from '@/components/ui'
+import { isExecutingHubTrip, shipperErrorCode, useActiveOrders, useShipperMyReturns } from '@/features/shipper'
+import { TopupSheet, useMyWallet } from '@/features/wallet'
 import type { PreOrderResponse } from '@/services'
 import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
@@ -44,6 +45,10 @@ export function HubRunPicker({ orders, onAccepted }: { orders: PreOrderResponse[
   const [hubId, setHubId] = useState<number | null>(null)
   const [ids, setIds] = useState<number[]>([])
   const [mode, setMode] = useState<SuggestMode | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [topupOpen, setTopupOpen] = useState(false)
+  const [topupMissing, setTopupMissing] = useState(0)
+  const wallet = useMyWallet()
 
   const groups = groupByHub(orders)
   const hub = groups.find((g) => g.hubId === hubId) ?? groups[0]
@@ -102,7 +107,14 @@ export function HubRunPicker({ orders, onAccepted }: { orders: PreOrderResponse[
           showToast('Đã nhận đơn. Mở bản đồ lộ trình hoặc tới hub lấy đủ thùng để giao.')
           onAccepted?.()
         },
-        onError: (e) => showToast(getErrorMessage(e, 'Chưa nhận được chuyến.')),
+        onError: (e) => {
+          if (shipperErrorCode(e) === 16013) {
+            const avail = Number(wallet.data?.availableBalance ?? wallet.data?.balance ?? 0)
+            setTopupMissing(Math.max(0, Math.ceil(totals.cod - Math.max(0, avail))))
+            setTopupOpen(true)
+          }
+          showToast(getErrorMessage(e, 'Chưa nhận được chuyến.'))
+        },
       },
     )
 
@@ -133,7 +145,7 @@ export function HubRunPicker({ orders, onAccepted }: { orders: PreOrderResponse[
             {o.priorityLevel === 'URGENT' ? ' · Gấp' : ''}
           </AppText>
           <AppText className="text-xs text-ink-muted">{o.shippingAddress}</AppText>
-          <AppText className="text-[11px] text-ink-subtle">
+          <AppText className="text-xs text-ink-subtle">
             {formatKg(kgOf(o))}
             {Number.isFinite(dist) ? ` · cách hub ${dist.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km` : ''} · thu hộ {formatVnd(codOf(o))}
           </AppText>
@@ -220,7 +232,19 @@ export function HubRunPicker({ orders, onAccepted }: { orders: PreOrderResponse[
           </Pressable>
         )}
       </View>
-      {!!hub.address && <AppText className="px-4 pb-2 text-[11px] text-ink-subtle">Lấy hàng tại: {hub.address}</AppText>}
+      {!!hub.address && <AppText className="px-4 pb-2 text-xs text-ink-subtle">Lấy hàng tại: {hub.address}</AppText>}
+      {picked.length > 0 && (
+        <View className="mx-3 mb-2 flex-row items-center justify-between rounded-xl border border-leaf-200 bg-leaf-50 px-3 py-2">
+          <AppText weight="bold" className="text-xs text-leaf-900">
+            Đã chọn {picked.length} đơn · {formatKg(totals.kg)} · Ký quỹ {formatVnd(totals.cod)}
+          </AppText>
+          <Pressable onPress={reset}>
+            <AppText weight="bold" className="text-xs text-leaf-700 underline">
+              Bỏ chọn
+            </AppText>
+          </Pressable>
+        </View>
+      )}
 
       {picked.map((o, i) => row(o, i))}
       {rest.map((o) => row(o, null))}
@@ -245,9 +269,29 @@ export function HubRunPicker({ orders, onAccepted }: { orders: PreOrderResponse[
           icon={picked.length && !lockReason ? Check : Package}
           disabled={!picked.length || overLimit || Boolean(lockReason)}
           loading={acceptBatch.isPending}
-          onPress={accept}
+          onPress={() => setConfirmOpen(true)}
         />
       </View>
+
+      <ConfirmDialog
+        visible={confirmOpen}
+        title={`Nhận ${picked.length} đơn giao từ ${hub.name}?`}
+        message={`Tổng khối lượng ${formatKg(totals.kg)} · Thu nhập dự kiến ${formatVnd(totals.fee)} · Ký quỹ COD ${formatVnd(totals.cod)}.`}
+        confirmLabel="Xác nhận nhận"
+        loading={acceptBatch.isPending}
+        onConfirm={() => {
+          setConfirmOpen(false)
+          accept()
+        }}
+        onCancel={() => setConfirmOpen(false)}
+      />
+
+      <TopupSheet
+        visible={topupOpen}
+        missing={topupMissing}
+        onClose={() => setTopupOpen(false)}
+        onPaid={() => void wallet.refetch()}
+      />
     </View>
   )
 }
@@ -255,7 +299,7 @@ export function HubRunPicker({ orders, onAccepted }: { orders: PreOrderResponse[
 function Tile({ label, value, cls = '' }: { label: string; value: string; cls?: string }) {
   return (
     <View className="min-w-[46%] flex-1 rounded-xl border border-line bg-white px-3 py-2">
-      <AppText className="text-[11px] text-ink-subtle">{label}</AppText>
+      <AppText className="text-xs text-ink-subtle">{label}</AppText>
       <AppText weight="extrabold" className={`text-sm ${cls}`}>
         {value}
       </AppText>

@@ -3,8 +3,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { Vibration } from 'react-native'
 import { stompBrokerUrl } from '@/features/tracking/utils/trackingRules'
+import { soundService } from '@/services/sound.service'
 import { useAuthStore, useServerConfigStore, useUiStore } from '@/stores'
 import { ENV } from '@/utils/env'
+import { getShipperSettings } from '../utils/shipperSettings'
 import { shipperKeys } from './useShipperQueries'
 
 /** Tin nhắn điều phối gửi riêng cho shipper qua /user/queue/shipper-offers */
@@ -45,11 +47,19 @@ export function useShipperOffers() {
           }
           if (!offer?.orderId) return
           if (offer.type === 'NEW_ORDER') {
-            try {
-              Vibration.vibrate([0, 400, 200, 400])
-            } catch {}
             const where = offer.distanceToShopKm != null ? ` cách bạn ${offer.distanceToShopKm} km` : ''
-            showToast(`Có đơn mới #${offer.orderId}${offer.shopName ? ` tại ${offer.shopName}` : ''}${where}`)
+            void getShipperSettings().then((settings) => {
+              if (!settings.newOrderNotif) return
+              if (settings.vibration) {
+                try {
+                  Vibration.vibrate([0, 400, 200, 400])
+                } catch {}
+              }
+              if (settings.sound) {
+                void soundService.playAlertSoundOnly()
+              }
+              showToast(`Có đơn mới #${offer.orderId}${offer.shopName ? ` tại ${offer.shopName}` : ''}${where}`)
+            })
           }
           void queryClient.invalidateQueries({ queryKey: shipperKeys.ready() })
         })

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Client } from '@stomp/stompjs'
+import { getShipperSettings } from '@/features/shipper/utils/shipperSettings'
 import { stompBrokerUrl } from '@/features/tracking/utils/trackingRules'
 import { queryClient } from '@/lib/queryClient'
 import { useAuthStore, useServerConfigStore } from '@/stores'
@@ -76,15 +77,22 @@ export function useNotificationListener() {
                 lower.includes('báo hàng hư') ||
                 lower.includes('báo hư') ||
                 lower.includes('tại hub')
-              void showLocalNotificationAsync(
-                notif.title,
-                notif.message || '',
-                {
-                  type: isCampaignNotif && !t ? 'CAMPAIGN_PRE_ORDER' : notif.type,
-                  orderId: isCampaignNotif ? undefined : notif.referenceId,
-                  referenceId: notif.referenceId,
-                },
-              )
+              void getShipperSettings().then((settings) => {
+                if (user?.role === 'shipper' && t === 'SHIPPER_OFFER' && !settings.newOrderNotif) return
+                const channelId = t.startsWith('RETURN_') ? 'order_updates' : t === 'CHAT_MESSAGE' ? 'chat_messages' : 'order_updates'
+                return showLocalNotificationAsync(
+                  notif.title,
+                  notif.message || '',
+                  {
+                    id: notif.id,
+                    type: isCampaignNotif && (!t || t === 'ORDER_STATUS') ? 'CAMPAIGN_PRE_ORDER' : notif.type,
+                    orderId: isCampaignNotif ? undefined : notif.referenceId,
+                    referenceId: notif.referenceId,
+                  },
+                  channelId,
+                  { sound: user?.role === 'shipper' ? settings.sound : true },
+                )
+              })
             }
           } catch {
             /* ignore non-json frames */

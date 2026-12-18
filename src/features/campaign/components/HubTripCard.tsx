@@ -61,6 +61,7 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
   const clearFakeGps = useBroadcastState((s) => s.clearFakeGps)
   const [checking, setChecking] = useState(false)
   const [shortageOpen, setShortageOpen] = useState(false)
+  const [acceptConfirmOpen, setAcceptConfirmOpen] = useState(false)
   const [releaseConfirmOpen, setReleaseConfirmOpen] = useState(false)
   const [completedInfo, setCompletedInfo] = useState<{ tripNo: number; stopCount: number } | null>(null)
   const [geoPrompt, setGeoPrompt] = useState<{ title: string; message: string } | null>(null)
@@ -157,7 +158,7 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
           textClassName="text-sm"
           disabled={Boolean(tripBusyReason)}
           loading={pending === 'accept'}
-          onPress={accept}
+          onPress={() => setAcceptConfirmOpen(true)}
         />
       </View>
     )
@@ -202,7 +203,7 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
               lines={1}
               disabled={Boolean(tripBusyReason) || pending !== null}
               loading={pending === 'accept'}
-              onPress={accept}
+              onPress={() => setAcceptConfirmOpen(true)}
               className="min-h-[46px] px-3"
               textClassName="text-sm"
             />
@@ -351,7 +352,7 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
           <AppText weight="extrabold" className="text-xl text-leaf-700">
             {formatVnd(t.netAmount)}
           </AppText>
-          <AppText className="text-[10px] text-ink-subtle">
+          <AppText className="text-xs text-ink-subtle">
             {t.serviceFeeRate > 0 ? `Cước ${formatVnd(t.feeAmount)}, phí ${Math.round(t.serviceFeeRate * 100)}%` : 'Đủ cước theo bảng giá'}
           </AppText>
         </View>
@@ -630,6 +631,19 @@ export function HubTripCard({ t, gpsPosition }: { t: HubTrip; gpsPosition?: { la
             },
           )
         }}
+      />
+
+      <ConfirmDialog
+        visible={acceptConfirmOpen}
+        title={`Nhận lịch chở Xe ${t.tripNo}?`}
+        message={`Lấy hàng tại ${t.collectionSiteName || 'điểm tập kết'} · giao qua ${t.stops.length} hub · dự kiến thực nhận ${formatVnd(t.netAmount)}.`}
+        confirmLabel="Xác nhận nhận chuyến"
+        loading={pending === 'accept'}
+        onConfirm={() => {
+          setAcceptConfirmOpen(false)
+          accept()
+        }}
+        onCancel={() => setAcceptConfirmOpen(false)}
       />
 
       <ConfirmDialog

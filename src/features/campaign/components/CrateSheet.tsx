@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar'
 import { Check, PackageCheck, Search, X } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, TextInput, View } from 'react-native'
@@ -66,7 +67,8 @@ export function CrateSheet({
 
   return (
     <Modal visible animationType="slide" onRequestClose={() => { if (!saving) (zoom ? setZoomId(null) : onClose()) }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-paper">
+      <StatusBar style="light" />
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined} className="flex-1 bg-paper">
         <View className="flex-row items-center gap-3 bg-leaf-700 px-4 pb-3" style={{ paddingTop: insets.top + 10 }}>
           <PackageCheck size={22} color={colors.sun300} />
           <View className="min-w-0 flex-1">

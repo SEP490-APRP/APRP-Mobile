@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Bike, IdCard, Lock, Mail, MapPin, Phone, User } from 'lucide-react-native'
+import { useEffect } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { View } from 'react-native'
 import type { z } from 'zod'
@@ -13,7 +14,7 @@ type ShipperValues = z.input<typeof shipperRegisterSchema>
 
 export default function ShipperRegisterScreen() {
   const { submit, error, success, isPending } = useRegisterSubmit('shipper')
-  const { control, handleSubmit } = useForm<ShipperValues>({
+  const { control, handleSubmit, setValue } = useForm<ShipperValues>({
     resolver: zodResolver(shipperRegisterSchema),
     defaultValues: {
       fullName: '',
@@ -29,7 +30,15 @@ export default function ShipperRegisterScreen() {
       confirmPassword: '',
     },
   })
-  const rule = ruleOf(useWatch({ control, name: 'shipperVehicle' }))
+  const vehicle = useWatch({ control, name: 'shipperVehicle' })
+  const licenseClass = useWatch({ control, name: 'licenseClass' })
+  const rule = ruleOf(vehicle)
+
+  useEffect(() => {
+    if (licenseClass && !(rule.licenses as readonly string[]).includes(licenseClass)) {
+      setValue('licenseClass', '')
+    }
+  }, [vehicle, licenseClass, rule.licenses, setValue])
 
   return (
     <Screen loading={isPending && 'Đang tạo tài khoản'}>

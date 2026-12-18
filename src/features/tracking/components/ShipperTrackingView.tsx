@@ -1,4 +1,4 @@
-import { ArrowLeft, Crosshair, Home, Phone, RefreshCw, Store } from 'lucide-react-native'
+import { ArrowLeft, ChevronDown, ChevronUp, Crosshair, Home, Navigation, Phone, RefreshCw, Store } from 'lucide-react-native'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, Pressable, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -56,6 +56,7 @@ export function ShipperTrackingView({
   const [follow, setFollow] = useState(true)
   const [recenter, setRecenter] = useState(0)
   const [mapError, setMapError] = useState<string | null>(null)
+  const [panelCollapsed, setPanelCollapsed] = useState(false)
   const [demoRoute, setDemoRoute] = useState<{ phase: 'TO_SHOP' | 'TO_BUYER'; points: LatLng[] } | null>(null)
   const heading = useRef(0)
   const lastPos = useRef<LatLng | null>(null)
@@ -211,14 +212,14 @@ export function ShipperTrackingView({
                   : 'Về vị trí xe'
                 : role === 'BUYER'
                   ? 'Xem tuyến giao'
-                  : 'Về vị trí quán'}
+                  : 'Về nhà vườn'}
             </AppText>
           </Pressable>
         </View>
       </View>
 
       {/* Thẻ trạng thái */}
-      <SafeAreaView edges={['bottom']} className="-mt-7 max-h-[58%] rounded-t-[28px] bg-white shadow-lg">
+      <SafeAreaView edges={['bottom']} className={cn('-mt-7 rounded-t-[28px] bg-white shadow-lg', panelCollapsed ? 'max-h-[160px]' : 'max-h-[58%]')}>
         <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerClassName="gap-3 px-4 pb-5 pt-4">
           {(() => {
             const targetPoint = phase === 'TO_SHOP' || phase === 'RETURN_TO_SHOP' ? shop : dest
@@ -232,8 +233,16 @@ export function ShipperTrackingView({
               <View className={cn('flex-row items-center gap-2 rounded-2xl px-3 py-2.5', arrived ? 'border border-sky-200 bg-sky-50' : 'bg-leaf-50')}>
                 <View className={cn('h-2.5 w-2.5 rounded-full', arrived ? 'bg-sky-600' : 'bg-leaf-600')} />
                 <AppText weight="bold" className={cn('flex-1 text-sm', arrived ? 'text-sky-900' : 'text-leaf-800')}>
-                  {arrived ? '📍 Đã tới gần điểm mục tiêu — Bấm xác nhận bên dưới' : journeyText(role, phase)}
+                  {arrived ? '📍 Đã tới gần điểm mục tiêu — Bấm xác nhận bên dưới' : journeyText(role, phase, mode)}
                 </AppText>
+                <Pressable
+                  onPress={() => setPanelCollapsed((v) => !v)}
+                  accessibilityRole="button"
+                  accessibilityLabel={panelCollapsed ? 'Mở rộng bảng thông tin' : 'Thu gọn bảng thông tin'}
+                  className="h-8 w-8 items-center justify-center rounded-full bg-white/80"
+                >
+                  {panelCollapsed ? <ChevronUp size={16} color={colors.leaf700} /> : <ChevronDown size={16} color={colors.leaf700} />}
+                </Pressable>
               </View>
             )
           })()}
@@ -242,6 +251,40 @@ export function ShipperTrackingView({
               {formatEta(data?.distanceKm, data?.estimatedMinutes)}
             </AppText>
           )}
+          {role === 'SHIPPER' && (() => {
+            const headingToDest = phase === 'TO_BUYER'
+            const targetPhone = mode === 'RETURN' ? undefined : headingToDest ? data?.recipientPhone : undefined
+            const targetLat = headingToDest ? dest.lat : shop.lat
+            const targetLng = headingToDest ? dest.lng : shop.lng
+            return (
+              <View className="flex-row gap-2">
+                {Boolean(targetPhone) && (
+                  <Pressable
+                    onPress={() => void Linking.openURL(`tel:${targetPhone}`)}
+                    className="h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 active:bg-leaf-100"
+                  >
+                    <Phone size={14} color={colors.leaf700} />
+                    <AppText weight="bold" className="text-xs text-leaf-800">
+                      Gọi khách
+                    </AppText>
+                  </Pressable>
+                )}
+                <Pressable
+                  onPress={() =>
+                    void Linking.openURL(
+                      `https://www.google.com/maps/dir/?api=1&destination=${targetLat},${targetLng}&travelmode=two-wheeler`,
+                    )
+                  }
+                  className="h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-white active:bg-slate-50"
+                >
+                  <Navigation size={14} color={colors.leaf700} />
+                  <AppText weight="bold" className="text-xs text-leaf-800">
+                    Mở Google Maps
+                  </AppText>
+                </Pressable>
+              </View>
+            )
+          })()}
 
           {role !== 'SHIPPER' && (
             <View className="flex-row items-center gap-3">

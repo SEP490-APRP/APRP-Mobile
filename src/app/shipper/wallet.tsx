@@ -1,5 +1,5 @@
 import { router } from 'expo-router'
-import { ArrowUpRight, Clock, Plus, ShieldCheck } from 'lucide-react-native'
+import { ArrowUpRight, Clock, Plus, RefreshCw, ShieldCheck } from 'lucide-react-native'
 import { useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -11,10 +11,13 @@ import {
   TopupSheet,
   WithdrawHistoryList,
   WithdrawSheet,
+  useConfirmTopup,
+  useMyTopups,
   useMyWallet,
   useMyWalletTransactions,
   useMyWithdrawals,
 } from '@/features/wallet'
+import { useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 
 import { cn } from '@/utils/helpers'
@@ -22,19 +25,27 @@ import { cn } from '@/utils/helpers'
 /** Ví shipper: số dư khả dụng, ký quỹ COD, cước tạm giữ, nạp ví PayOS, rút tiền về ngân hàng, lịch sử. */
 export default function ShipperWallet() {
   const wallet = useMyWallet()
-  const tx = useMyWalletTransactions(0, 50)
+  const [txSize, setTxSize] = useState(50)
+  const tx = useMyWalletTransactions(0, txSize)
+  const topups = useMyTopups()
+  const confirmTopup = useConfirmTopup()
   const withdrawals = useMyWithdrawals()
+  const showToast = useUiStore((s) => s.showToast)
   const [topupOpen, setTopupOpen] = useState(false)
   const [withdrawOpen, setWithdrawOpen] = useState(false)
   const [historyTab, setHistoryTab] = useState<'tx' | 'withdraw'>('tx')
   const w = wallet.data
-  const negative = (w?.balance ?? 0) < 0
-  const refreshing = wallet.isRefetching || tx.isRefetching || withdrawals.isRefetching
-  const availableAmount = Number(w?.availableBalance ?? w?.balance ?? 0)
+  const rawBalance = Number(w?.balance ?? 0)
+  const codReserved = Number(w?.codReserved ?? 0)
+  const availableAmount = Number(w?.availableBalance ?? rawBalance - codReserved)
+  const negative = rawBalance < 0 || availableAmount < 0
+  const refreshing = wallet.isRefetching || tx.isRefetching || withdrawals.isRefetching || topups.isRefetching
+  const pendingTopups = (topups.data ?? []).filter((item) => item.status === 'PENDING')
   const pendingWithdrawTotal = (withdrawals.data ?? [])
     .filter((item) => item.status === 'PENDING')
     .reduce((sum, item) => sum + Number(item.amount || 0), 0)
   const allTxs = tx.data?.content ?? []
+  const hasMoreTxs = Number(tx.data?.totalElements ?? 0) > allTxs.length
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
@@ -52,6 +63,7 @@ export default function ShipperWallet() {
             onRefresh={() => {
               void wallet.refetch()
               void tx.refetch()
+              void topups.refetch()
               void withdrawals.refetch()
             }}
             tintColor={colors.leaf700}
@@ -72,11 +84,15 @@ export default function ShipperWallet() {
               <AppText weight="extrabold" className="text-3xl text-white">
                 {money(availableAmount)}
               </AppText>
-              <AppText className="text-xs text-white/80">
-                {negative ? 'Âm vì còn tiền COD chưa nộp về sàn' : `Tổng số dư ${money(Number(w?.balance ?? 0))}`}
+              <AppText className="text-xs text-white/85">
+                {rawBalance < 0
+                  ? 'Ví chính âm (do COD chưa nộp hoặc phí/bồi thường phát sinh)'
+                  : codReserved > 0
+                    ? `Tổng ví ${money(rawBalance)} − Ký quỹ COD ${money(codReserved)} = Khả dụng ${money(availableAmount)}`
+                    : `Tổng số dư ${money(rawBalance)}`}
               </AppText>
               {pendingWithdrawTotal > 0 && (
-                <AppText weight="semibold" className="text-[11px] text-sun-300">
+                <AppText weight="semibold" className="text-xs text-sun-300">
                   Đang chờ duyệt rút: {money(pendingWithdrawTotal)}
                 </AppText>
               )}
@@ -125,6 +141,43 @@ export default function ShipperWallet() {
                 ký quỹ nên ví bị trừ đúng số này. Bạn có thể yêu cầu rút tiền về tài khoản ngân hàng bất cứ lúc nào (tối thiểu 50.000đ).
               </AppText>
             </View>
+
+            {pendingTopups.length > 0 && (
+              <View className="gap-2 rounded-card border border-amber-200 bg-amber-50 p-3.5">
+                <AppText weight="bold" className="text-xs text-amber-900">
+                  Bạn có {pendingTopups.length} giao dịch nạp PayOS đang chờ đối soát
+                </AppText>
+                {pendingTopups.slice(0, 3).map((t) => (
+                  <View key={t.id} className="flex-row items-center justify-between gap-2 border-t border-amber-200/70 pt-2">
+                    <View className="flex-1">
+                      <AppText weight="bold" className="text-xs text-ink">
+                        +{money(t.amount)}
+                      </AppText>
+                      <AppText className="text-xs text-ink-muted">Mã #{t.orderCode}</AppText>
+                    </View>
+                    <Pressable
+                      disabled={confirmTopup.isPending}
+                      onPress={() => {
+                        confirmTopup.mutate(t.orderCode, {
+                          onSuccess: (checked) => {
+                            if (checked.status === 'PAID') showToast('Đã cộng tiền nạp vào ví!')
+                            else if (checked.status === 'CANCELLED') showToast('Giao dịch nạp đã bị huỷ.')
+                            else showToast('PayOS vẫn đang xử lý giao dịch này.')
+                          },
+                          onError: () => showToast('Chưa kiểm tra được trạng thái PayOS.'),
+                        })
+                      }}
+                      className="flex-row items-center gap-1 rounded-lg border border-amber-400 bg-white px-2.5 py-1.5"
+                    >
+                      <RefreshCw size={12} color="#b45309" />
+                      <AppText weight="bold" className="text-xs text-amber-900">
+                        Kiểm tra lại
+                      </AppText>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            )}
           </>
         )}
 
@@ -134,7 +187,7 @@ export default function ShipperWallet() {
             onPress={() => setHistoryTab('tx')}
             className={cn(
               'flex-1 items-center justify-center rounded-lg py-2',
-              historyTab === 'tx' ? 'bg-white shadow-xs' : '',
+              historyTab === 'tx' ? 'bg-white shadow-sm' : '',
             )}
           >
             <AppText
@@ -148,7 +201,7 @@ export default function ShipperWallet() {
             onPress={() => setHistoryTab('withdraw')}
             className={cn(
               'flex-1 items-center justify-center rounded-lg py-2',
-              historyTab === 'withdraw' ? 'bg-white shadow-xs' : '',
+              historyTab === 'withdraw' ? 'bg-white shadow-sm' : '',
             )}
           >
             <AppText
@@ -167,6 +220,10 @@ export default function ShipperWallet() {
             isLoading={tx.isPending}
             showHoldTab={true}
             showReserveTab={true}
+            detailRoutePrefix="/shipper/wallet-tx"
+            hasMore={hasMoreTxs}
+            loadingMore={tx.isFetching && allTxs.length > 0}
+            onLoadMore={() => setTxSize((s) => s + 50)}
             emptyText="Nạp ví hoặc nhận đơn để bắt đầu."
           />
         ) : (
@@ -217,7 +274,7 @@ function Stat({
       <AppText weight="extrabold" className="text-lg text-ink">
         {value}
       </AppText>
-      <AppText className="text-[11px] text-ink-muted">{hint}</AppText>
+      <AppText className="text-xs text-ink-muted">{hint}</AppText>
     </View>
   )
 }

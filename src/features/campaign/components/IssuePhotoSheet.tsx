@@ -1,7 +1,7 @@
 import { Image } from 'expo-image'
 import { AlertTriangle, Camera, ImagePlus, X } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from 'react-native'
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppText, Button } from '@/components/ui'
 import { uploadImageUrl, usePickProductImage, type ImageSource } from '@/features/shop'
@@ -76,8 +76,9 @@ export function IssuePhotoSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 justify-end bg-black/55">
-        <View className="gap-4 rounded-t-3xl bg-white px-5 pt-5" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined} className="flex-1 justify-end bg-black/55">
+        <View className="max-h-[85%] rounded-t-3xl bg-white px-5 pt-5" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerClassName="gap-4">
           <View className="flex-row items-center justify-between gap-2">
             <View className="flex-1 flex-row items-center gap-2">
               <AlertTriangle size={20} color="#d97706" />
@@ -188,6 +189,7 @@ export function IssuePhotoSheet({
               />
             </View>
           </View>
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>

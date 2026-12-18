@@ -59,6 +59,7 @@ export function NotificationDetailBottomSheet({
   const role = user?.role?.toLowerCase()
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [codPromptMsg, setCodPromptMsg] = useState<string | null>(null)
+  const [returnConfirmOpen, setReturnConfirmOpen] = useState(false)
 
   const notifTextLower = notification
     ? `${notification.title ?? ''} ${notification.message ?? ''} ${notification.evidence ?? ''}`.toLowerCase()
@@ -369,7 +370,7 @@ export function NotificationDetailBottomSheet({
   const isShipperReturnActiveMine =
     role === 'shipper' &&
     isShipperReturnNotif &&
-    Boolean(liveReturn && liveReturn.shipperId === user?.id) &&
+    Boolean(liveReturn && Number(liveReturn.shipperId) === Number(user?.id)) &&
     (liveReturn?.status === 'RETURN_SHIPPING' || liveReturn?.status === 'RETURN_PICKED_UP')
   const isShipperReturnUnavailable =
     role === 'shipper' &&
@@ -445,7 +446,7 @@ export function NotificationDetailBottomSheet({
                   icon={CheckCircle2}
                   variant="primary"
                   loading={acceptReturn.isPending}
-                  onPress={handleQuickAcceptReturn}
+                  onPress={() => setReturnConfirmOpen(true)}
                   className="min-h-[44px] flex-1 px-2.5"
                   textClassName="text-sm"
                 />
@@ -697,6 +698,19 @@ export function NotificationDetailBottomSheet({
         router.push('/shipper/wallet' as any)
       }}
       onCancel={() => setCodPromptMsg(null)}
+    />
+
+    <ConfirmDialog
+      visible={returnConfirmOpen}
+      title={`Nhận đơn hoàn trả #${targetOrderId ?? ''}?`}
+      message="Sau khi nhận, bạn sẽ đi thu hồi hàng từ người mua và giao trả lại cho nhà vườn."
+      confirmLabel="Xác nhận nhận"
+      loading={acceptReturn.isPending}
+      onConfirm={() => {
+        setReturnConfirmOpen(false)
+        handleQuickAcceptReturn()
+      }}
+      onCancel={() => setReturnConfirmOpen(false)}
     />
     </>
   )

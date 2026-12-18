@@ -4,7 +4,7 @@ import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
 import { AppText } from './AppText'
 
-type Variant = 'primary' | 'outline' | 'ghost' | 'danger'
+type Variant = 'primary' | 'outline' | 'ghost' | 'danger' | 'danger-outline'
 
 export type ButtonProps = Omit<PressableProps, 'children'> & {
   title: string
@@ -21,6 +21,7 @@ const containerByVariant: Record<Variant, string> = {
   outline: 'border border-leaf-700 bg-white active:bg-leaf-50',
   ghost: 'bg-transparent active:bg-leaf-50',
   danger: 'bg-sale active:opacity-90',
+  'danger-outline': 'border border-sale bg-white active:bg-rose-50',
 }
 
 const textByVariant: Record<Variant, string> = {
@@ -28,6 +29,7 @@ const textByVariant: Record<Variant, string> = {
   outline: 'text-leaf-700',
   ghost: 'text-leaf-700',
   danger: 'text-white',
+  'danger-outline': 'text-sale',
 }
 
 export function Button({
@@ -42,7 +44,12 @@ export function Button({
   ...props
 }: ButtonProps) {
   const isDisabled = disabled || loading
-  const iconColor = variant === 'primary' || variant === 'danger' ? colors.white : colors.leaf700
+  const iconColor =
+    variant === 'primary' || variant === 'danger'
+      ? colors.white
+      : variant === 'danger-outline'
+        ? colors.sale
+        : colors.leaf700
   return (
     <Pressable
       accessibilityRole="button"

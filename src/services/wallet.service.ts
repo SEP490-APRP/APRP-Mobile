@@ -1,9 +1,10 @@
 import type { ApiResponse } from '@/types'
 import { axiosInstance } from './api/axiosInstance'
 import type {
+  BankAccountCreateRequest,
+  BankAccountResponse,
   MyWalletResponse,
   SpringPage,
-  WalletResponse,
   WalletTopupCreateRequest,
   WalletTopupResponse,
   WalletTransactionResponse,
@@ -85,6 +86,8 @@ export const walletService = {
             bankAccountHolder: r.bankAccountHolder || r.bankAccountName || '',
             note: r.note,
             adminNote: r.adminNote,
+            proofImageUrl: r.proofImageUrl,
+            proofImageUrls: r.proofImageUrls,
             createdAt: r.createdAt,
             processedAt: r.processedAt,
           })),
@@ -96,7 +99,6 @@ export const walletService = {
     }
   },
 
-  // Legacy admin / platform helpers
   async getAllPendingWithdrawRequests(): Promise<ApiResponse<WithdrawRequestResponse[]>> {
     const res = await axiosInstance.get('/wallets/withdrawals', { params: { status: 'PENDING' } })
     return { code: 200, result: unwrap<WithdrawRequestResponse[]>(res) }
@@ -105,38 +107,6 @@ export const walletService = {
   async getAllWithdrawRequests(): Promise<ApiResponse<WithdrawRequestResponse[]>> {
     const res = await axiosInstance.get('/wallets/withdrawals')
     return { code: 200, result: unwrap<WithdrawRequestResponse[]>(res) }
-  },
-
-  async getPlatformWallet(): Promise<ApiResponse<WalletResponse>> {
-    return {
-      code: 200,
-      result: {
-        id: 1,
-        balance: 185450000,
-        totalBalance: 209750000,
-        frozenBalance: 24300000,
-        totalWithdrawn: 420500000,
-        totalDeposited: 630250000,
-        commissionEarned: 31512500,
-      },
-    }
-  },
-
-  async confirmTransfer(requestId: number, noteOrFiles?: any): Promise<ApiResponse<boolean>> {
-    return { code: 200, result: true, message: 'Đã giải ngân lệnh rút tiền thành công' }
-  },
-
-  async confirmWithdrawSuccess(requestId: number, noteOrFiles?: any): Promise<ApiResponse<boolean>> {
-    return this.confirmTransfer(requestId, noteOrFiles)
-  },
-
-  async createWithdrawQr(requestId: number): Promise<ApiResponse<{ qrCodeUrl: string; checkoutUrl?: string }>> {
-    const qrUrl = `https://img.vietqr.io/image/VCB-0011004321987-compact2.png?amount=1000000&addInfo=CapNong%20RutTien%20${requestId}`
-    return { code: 200, result: { qrCodeUrl: qrUrl, checkoutUrl: qrUrl } }
-  },
-
-  async rejectWithdraw(requestId: number, note: string): Promise<ApiResponse<boolean>> {
-    return { code: 200, result: true, message: 'Đã từ chối lệnh rút tiền' }
   },
 }
 
@@ -206,6 +176,19 @@ export const walletApi = {
   /** Danh sách yêu cầu rút tiền của user hiện tại */
   async getMyWithdrawals(): Promise<WithdrawResponse[]> {
     return unwrap<WithdrawResponse[]>(await axiosInstance.get('/wallets/withdrawals/me'))
+  },
+  /** Danh sách tài khoản ngân hàng đã lưu */
+  async getMyBankAccounts(): Promise<BankAccountResponse[]> {
+    return unwrap<BankAccountResponse[]>(await axiosInstance.get('/wallets/bank-accounts'))
+  },
+  async addBankAccount(body: BankAccountCreateRequest): Promise<BankAccountResponse> {
+    return unwrap<BankAccountResponse>(await axiosInstance.post('/wallets/bank-accounts', body))
+  },
+  async setDefaultBankAccount(id: number): Promise<BankAccountResponse> {
+    return unwrap<BankAccountResponse>(await axiosInstance.put(`/wallets/bank-accounts/${id}/default`))
+  },
+  async deleteBankAccount(id: number): Promise<void> {
+    await axiosInstance.delete(`/wallets/bank-accounts/${id}`)
   },
 }
 
