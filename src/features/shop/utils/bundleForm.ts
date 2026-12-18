@@ -241,6 +241,8 @@ export function validateBundle(
   else if (name.length > BUNDLE_NAME_MAX[kind]) e.name = `Tên ${label} tối đa ${BUNDLE_NAME_MAX[kind]} ký tự`
   if (!positiveInt(v.price)) e.price = 'Giá bán phải là số nguyên lớn hơn 0'
   if (!positiveInt(v.totalQuantity)) e.totalQuantity = 'Số gói phát hành từ 1 trở lên'
+  else if (prev?.soldQuantity && Number(v.totalQuantity) < prev.soldQuantity)
+    e.totalQuantity = `Tổng số gói không được nhỏ hơn số đã bán (${prev.soldQuantity} gói)`
   if (v.description.length > 2000) e.description = 'Mô tả tối đa 2000 ký tự'
   if (items.length === 0) e.items = `Chọn ít nhất 1 nông sản trong kho để đóng vào ${label}`
   else if (!e.totalQuantity) {

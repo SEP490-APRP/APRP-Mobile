@@ -13,13 +13,17 @@ export function TopupSheet({
   missing,
   onPaid,
   returnPath,
+  subtitle,
+  helperNote,
 }: {
   visible: boolean
   onClose: () => void
-  /** Số tiền còn thiếu để nhận đơn COD (gợi ý sẵn) */
+  /** Số tiền còn thiếu (gợi ý sẵn) */
   missing?: number
   onPaid?: () => void
   returnPath?: string
+  subtitle?: string
+  helperNote?: string
 }) {
   const flow = useTopupFlow(returnPath)
   const [text, setText] = useState('')
@@ -50,7 +54,7 @@ export function TopupSheet({
       visible={visible}
       onClose={() => !flow.isPending && onClose()}
       title="Nạp tiền vào ví"
-      subtitle="Thanh toán qua PayOS (chuyển khoản / QR), tiền vào ví ngay"
+      subtitle={subtitle ?? 'Thanh toán qua PayOS (chuyển khoản / QR), tiền vào ví ngay'}
       footer={
         <>
           <Button title="Huỷ" variant="outline" disabled={flow.isPending} onPress={onClose} className="min-h-[48px] flex-1 px-3" textClassName="text-sm" />
@@ -90,6 +94,11 @@ export function TopupSheet({
           placeholder="Nhập số tiền"
           error={touched ? error : undefined}
         />
+        {Boolean(helperNote) && (
+          <View className="rounded-xl border border-leaf-200 bg-leaf-50/70 p-3">
+            <AppText className="text-xs leading-relaxed text-leaf-900">{helperNote}</AppText>
+          </View>
+        )}
       </View>
     </BottomSheet>
   )

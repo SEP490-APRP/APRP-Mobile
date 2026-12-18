@@ -57,9 +57,17 @@ describe('bundleForm', () => {
     expect(validateBundle('COMBO', v, items, prev).items).toBeUndefined()
   })
 
-  it('bắt lỗi tên, giá, chưa chọn món', () => {
+  it('bắt lỗi tên, giá, chưa chọn món và không cho giảm tổng gói nhỏ hơn số đã bán', () => {
     const e = validateBundle('MYSTERY_BOX', { ...emptyBundleForm('MYSTERY_BOX'), name: 'x'.repeat(51), price: '0', totalQuantity: '10' }, [])
     expect(Object.keys(e).sort()).toEqual(['items', 'name', 'price'])
+
+    const soldErr = validateBundle(
+      'MYSTERY_BOX',
+      { ...emptyBundleForm('MYSTERY_BOX'), name: 'Túi mù test', price: '79000', totalQuantity: '3' },
+      [{ productId: 701, productName: 'Cà chua', unit: 'kg', stockAvailable: 20, price: 20000, quantity: 1 }],
+      { totalQuantity: 10, soldQuantity: 5, items: [{ productId: 701, productQuantity: 1 }] },
+    )
+    expect(soldErr.totalQuantity).toMatch(/5 gói/)
   })
 
   it('đổi sang request đúng của BE', () => {

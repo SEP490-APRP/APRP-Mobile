@@ -143,7 +143,7 @@ export default function ShopAccountTab() {
       iconBg: 'bg-leaf-50',
       iconColor: '#326318',
       label: 'Ví tiền & Quyết toán',
-      desc: 'Số dư khả dụng, lịch sử tiền về và rút tiền',
+      desc: 'Số dư khả dụng, nạp ví PayOS, rút tiền & lịch sử',
       href: '/shop/wallet',
     },
     {
