@@ -3,24 +3,68 @@ import * as Notifications from 'expo-notifications'
 import Constants from 'expo-constants'
 import { Platform } from 'react-native'
 import { router } from 'expo-router'
+import { getShipperSettings } from '@/features/shipper/utils/shipperSettings'
 import { deviceService } from './device.service'
 import { secureStorage } from '@/stores/storage'
 
 const PUSH_TOKEN_STORAGE_KEY = 'capnong_device_push_token'
 let isRegistering = false
+const recentlyShownLocal = new Map<string, number>()
+
+function buildNotifDedupeKey(title?: string | null, data?: Record<string, any>): string {
+  if (data?.id != null || data?.notificationId != null) {
+    return `id:${String(data.id ?? data.notificationId)}`
+  }
+  const type = String(data?.type ?? '').toUpperCase()
+  const ref = String(data?.referenceId ?? data?.orderId ?? '')
+  return `txt:${type}:${ref}:${String(title ?? '').trim()}`
+}
+
+function recordLocalNotification(title?: string | null, data?: Record<string, any>) {
+  const now = Date.now()
+  recentlyShownLocal.set(buildNotifDedupeKey(title, data), now)
+  if (recentlyShownLocal.size > 100) {
+    for (const [k, ts] of recentlyShownLocal) {
+      if (now - ts > 60_000) recentlyShownLocal.delete(k)
+    }
+  }
+}
+
+function wasShownLocallyRecently(title?: string | null, data?: Record<string, any>): boolean {
+  const ts = recentlyShownLocal.get(buildNotifDedupeKey(title, data))
+  if (!ts) return false
+  return Date.now() - ts < 30_000
+}
 
 /**
  * Cấu hình hiển thị thông báo khi ứng dụng đang chạy ở Foreground (màn hình đang mở).
+ * Chống trùng giữa thông báo local phát từ STOMP WebSocket và Remote Push từ Expo.
  */
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-    priority: Notifications.AndroidNotificationPriority.MAX,
-  }),
+  handleNotification: async (notification) => {
+    const content = notification.request.content
+    const data = (content.data ?? {}) as Record<string, any>
+    const isLocal = Boolean(data._localSource)
+    if (!isLocal && wasShownLocallyRecently(content.title, data)) {
+      return {
+        shouldShowAlert: false,
+        shouldPlaySound: false,
+        shouldSetBadge: true,
+        shouldShowBanner: false,
+        shouldShowList: false,
+        priority: Notifications.AndroidNotificationPriority.DEFAULT,
+      }
+    }
+    const settings = await getShipperSettings().catch(() => ({ sound: true, vibration: true, newOrderNotif: true }))
+    return {
+      shouldShowAlert: true,
+      shouldPlaySound: data.sound === false ? false : settings.sound,
+      shouldSetBadge: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
+      priority: Notifications.AndroidNotificationPriority.MAX,
+    }
+  },
 })
 
 /**
@@ -148,14 +192,17 @@ export async function showLocalNotificationAsync(
   body: string,
   data?: Record<string, any>,
   channelId: string = 'order_updates',
+  options?: { sound?: boolean },
 ): Promise<void> {
   try {
+    const payload = { ...(data ?? {}), _localSource: true }
+    recordLocalNotification(title, payload)
     await Notifications.scheduleNotificationAsync({
       content: {
         title,
         body,
-        data,
-        sound: true,
+        data: payload,
+        sound: options?.sound ?? true,
         priority: Notifications.AndroidNotificationPriority.MAX,
         ...(Platform.OS === 'android' ? { channelId } : {}),
       },
@@ -286,7 +333,11 @@ export function handleNotificationDeepLink(
             router.push('/shop/messages' as any)
           }
         } else if (role === 'shipper') {
-          router.push('/shipper/messages' as any)
+          if (conversationId) {
+            router.push(`/shipper/messages/${conversationId}` as any)
+          } else {
+            router.push('/shipper/messages' as any)
+          }
         } else {
           fallbackNotificationScreen(role)
         }

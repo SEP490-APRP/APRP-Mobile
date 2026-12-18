@@ -81,12 +81,15 @@ export interface OrderResponse {
   shopPhone?: string
   /** Số tiền shipper thu của khách khi giao (đơn COD) */
   codAmount?: number
+  /** Số tiền còn phải thanh toán nếu BE trả amountDue */
+  amountDue?: number | null
   /** Phần tiền khách đã thanh toán qua ví CapNong */
   walletPaidAmount?: number | null
   shipperId?: number
   shipperName?: string
   createdAt: string
   pickedUpAt?: string
+  pickupProofUrls?: string[]
   items: OrderItem[]
   shopOwner?: OrderShopInfo
   /** Quãng đường shipper → nhà vườn (km), chỉ có ở danh sách đơn mới của shipper */

@@ -28,6 +28,7 @@ export const WALLET_TX_LABEL: Record<string, string> = {
   PLATFORM_INCOME_HOLD: 'Tạm giữ phần sàn',
   PLATFORM_FARMER_FEE: 'Phí dịch vụ nông dân',
   PLATFORM_SHIPPER_FEE: 'Phí dịch vụ giao hàng',
+  RETURN_SHIPPER_SERVICE_FEE: 'Phí sàn cước đơn hoàn trả',
   PLATFORM_VOUCHER_SUBSIDY: 'Sàn bù voucher',
   PLATFORM_FREESHIP_SUBSIDY: 'Sàn bù cước hoàn / freeship',
   HOLD_RELEASED: 'Mở tạm giữ (đơn hoàn tất)',

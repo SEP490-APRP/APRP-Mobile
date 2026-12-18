@@ -459,22 +459,40 @@ export default function ShipperEarnings() {
                     <AppText weight="extrabold" className="text-base text-sun-300">
                       {s.value}
                     </AppText>
-                    <AppText className="text-[11px] text-leaf-100">{s.label}</AppText>
+                    <AppText className="text-xs text-leaf-100">{s.label}</AppText>
                   </View>
                 ))}
               </View>
             </View>
 
-            {/* Số dư ví & Cước tạm giữ */}
+            {/* Số dư ví, Ký quỹ COD & Cước tạm giữ */}
             <Pressable
               onPress={() => router.push('/shipper/wallet' as any)}
               className="flex-row items-center justify-between rounded-panel border border-leaf-200 bg-white p-4 active:bg-slate-50"
             >
-              <View className="flex-1 gap-0.5">
+              <View className="flex-1 gap-0.5 pr-2">
                 <AppText className="text-xs text-ink-muted">Số dư khả dụng trong ví</AppText>
-                <AppText weight="extrabold" className="text-lg text-leaf-700">
-                  {money(Number(wallet.data?.availableBalance ?? wallet.data?.balance ?? 0))}
+                <AppText
+                  weight="extrabold"
+                  className={cn(
+                    'text-lg',
+                    Number(wallet.data?.availableBalance ?? Number(wallet.data?.balance ?? 0) - Number(wallet.data?.codReserved ?? 0)) < 0
+                      ? 'text-sale'
+                      : 'text-leaf-700',
+                  )}
+                >
+                  {money(
+                    Number(
+                      wallet.data?.availableBalance ??
+                        Number(wallet.data?.balance ?? 0) - Number(wallet.data?.codReserved ?? 0),
+                    ),
+                  )}
                 </AppText>
+                {Number(wallet.data?.codReserved ?? 0) > 0 && (
+                  <AppText className="text-xs text-indigo-800">
+                    Đang ký quỹ COD: {money(Number(wallet.data?.codReserved ?? 0))}
+                  </AppText>
+                )}
                 {Number(wallet.data?.frozenBalance ?? 0) > 0 && (
                   <View className="flex-row items-center gap-1 pt-0.5">
                     <Clock size={12} color={colors.soil600} />

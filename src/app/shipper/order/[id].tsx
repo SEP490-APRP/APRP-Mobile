@@ -3,6 +3,7 @@ import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import {
   ChevronRight,
+  Copy,
   MapPin,
   MessageSquare,
   Navigation,
@@ -15,16 +16,17 @@ import {
 import { useState } from 'react'
 import { Linking, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, BottomSheet, Button, CapNongLoading, ErrorState } from '@/components/ui'
+import { AppText, BottomSheet, Button, CapNongLoading, ErrorState, FallbackImage } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import { useHubTrips, useShipperPreOrders } from '@/features/campaign'
 import { useStartConversation } from '@/features/chat'
-import { orderIdOf, OrderStatusBadge, useOrder } from '@/features/order'
+import { orderIdOf, OrderStatusBadge, PickupCodeTag, useOrder } from '@/features/order'
 import { money } from '@/features/product'
 import {
   codReserveCheck,
+  codToCollect,
+  directionsUrl,
   failReasonLabel,
-  isCod,
   isExecutingHubTrip,
   netShipperFee,
   ShipperDeliveryActions,
@@ -35,6 +37,7 @@ import {
   useActiveOrders,
   useShipperMyReturns,
 } from '@/features/shipper'
+import { copyToClipboard } from '@/utils/clipboard'
 import { shipperService } from '@/services/shipper.service'
 import { walletService } from '@/services/wallet.service'
 import { TopupSheet, useMyWallet } from '@/features/wallet'
@@ -83,7 +86,8 @@ export default function ShipperOrderDetailScreen() {
   const settlementQuery = useQuery({
     queryKey: ['order-settlement', orderId],
     queryFn: () => walletService.getOrderSettlement(orderId),
-    enabled: Number.isFinite(orderId) && orderId > 0 && Boolean(order),
+    enabled: Number.isFinite(orderId) && orderId > 0 && Boolean(order) && order?.status !== 'READY' && Boolean(order?.shipperId),
+    retry: false,
   })
   const accept = useAcceptOrder()
   const active = useActiveOrders()
@@ -96,6 +100,8 @@ export default function ShipperOrderDetailScreen() {
   const [previewImage, setPreviewImage] = useState<string | null>(null)
   const [acceptOpen, setAcceptOpen] = useState(false)
   const [topupOpen, setTopupOpen] = useState(false)
+  const [topupMissing, setTopupMissing] = useState(0)
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/shipper/delivering' as any))
 
   if ((orderQuery.isPending && !cachedReady) || (orderQuery.isError && !cachedReady && readyFallback.isFetching)) {
     return (
@@ -117,7 +123,7 @@ export default function ShipperOrderDetailScreen() {
     return (
       <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
         <View className="flex-row items-center gap-2 px-4 py-3">
-          <BackButton onPress={() => router.back()} />
+          <BackButton onPress={goBack} />
           <AppText weight="extrabold" className="text-base">
             Chi tiết đơn hàng
           </AppText>
@@ -133,7 +139,8 @@ export default function ShipperOrderDetailScreen() {
     )
   }
 
-  const cod = isCod(order) ? Number(order.codAmount ?? order.totalAmount ?? 0) : 0
+  const cod = codToCollect(order)
+  const dirUrl = directionsUrl(order)
   const shipFee = Number(order.shippingFee ?? 0)
   const netIncome = netShipperFee(shipFee)
   const isReady = order.status === 'READY'
@@ -223,15 +230,21 @@ export default function ShipperOrderDetailScreen() {
       {/* Header */}
       <View className="flex-row items-center justify-between gap-2 border-b border-line bg-white px-4 py-3">
         <View className="min-w-0 flex-1 flex-row items-center gap-2">
-          <BackButton onPress={() => router.back()} />
-          <View className="min-w-0 flex-1">
-            <AppText weight="extrabold" numberOfLines={1} className="text-base">
-              Đơn hàng #{orderIdOf(order)}
-            </AppText>
+          <BackButton onPress={goBack} />
+          <Pressable
+            onPress={() => void copyToClipboard(`#${orderIdOf(order)}`, `Đã sao chép mã đơn #${orderIdOf(order)}`)}
+            className="min-w-0 flex-1"
+          >
+            <View className="flex-row items-center gap-1.5">
+              <AppText weight="extrabold" numberOfLines={1} className="text-base">
+                Đơn hàng #{orderIdOf(order)}
+              </AppText>
+              <Copy size={13} color={colors.inkSubtle} />
+            </View>
             <AppText numberOfLines={1} className="text-xs text-ink-muted">
               Tạo lúc {formatDateTime(order.createdAt)}
             </AppText>
-          </View>
+          </Pressable>
         </View>
         <OrderStatusBadge status={order.status} />
       </View>
@@ -247,6 +260,8 @@ export default function ShipperOrderDetailScreen() {
           />
         }
       >
+        {order.status === 'SHIPPING' && <PickupCodeTag orderId={orderIdOf(order)} variant="shipper" />}
+
         {/* Banner trạng thái hoàn hàng / giao thất bại */}
         {order.status === 'RETURNING_TO_SHOP' && (
           <View className="rounded-panel border border-amber-300 bg-amber-50 p-4">
@@ -326,13 +341,13 @@ export default function ShipperOrderDetailScreen() {
               <AppText className="mt-0.5 text-xs leading-snug text-ink-muted">
                 {order.shopAddress || 'Chưa có địa chỉ vườn'}
               </AppText>
-              <View className="mt-2 flex-row items-center gap-2">
+              <View className="mt-2 flex-row flex-wrap items-center gap-2">
                 {Boolean(order.shopPhone) && (
                   <Pressable
                     onPress={() => callPhone(order.shopPhone)}
-                    className="h-8 flex-row items-center gap-1.5 rounded-full border border-leaf-600/40 bg-leaf-50/70 px-3 active:bg-leaf-100"
+                    className="h-10 flex-row items-center gap-1.5 rounded-full border border-leaf-600/40 bg-leaf-50/70 px-3.5 active:bg-leaf-100"
                   >
-                    <Phone size={13} color={colors.leaf700} />
+                    <Phone size={14} color={colors.leaf700} />
                     <AppText weight="bold" className="text-xs text-leaf-800">
                       Gọi vườn
                     </AppText>
@@ -341,13 +356,24 @@ export default function ShipperOrderDetailScreen() {
                 <Pressable
                   disabled={startChat.isPending}
                   onPress={() => openDirectChat(shopChatUserId)}
-                  className="h-8 flex-row items-center gap-1.5 rounded-full border border-line bg-white px-3 active:bg-slate-50"
+                  className="h-10 flex-row items-center gap-1.5 rounded-full border border-line bg-white px-3.5 active:bg-slate-50"
                 >
-                  <MessageSquare size={13} color={colors.ink} />
+                  <MessageSquare size={14} color={colors.ink} />
                   <AppText weight="bold" className="text-xs text-ink">
                     {startChat.isPending && startChat.variables === shopChatUserId ? 'Đang mở...' : 'Nhắn tin'}
                   </AppText>
                 </Pressable>
+                {Boolean(order.shopAddress) && (
+                  <Pressable
+                    onPress={() => void copyToClipboard(order.shopAddress!, 'Đã sao chép địa chỉ vườn')}
+                    className="h-10 flex-row items-center gap-1 rounded-full border border-line bg-paper px-3 active:bg-slate-100"
+                  >
+                    <Copy size={13} color={colors.inkMuted} />
+                    <AppText weight="semibold" className="text-xs text-ink-muted">
+                      Chép
+                    </AppText>
+                  </Pressable>
+                )}
               </View>
             </View>
           </View>
@@ -366,13 +392,13 @@ export default function ShipperOrderDetailScreen() {
               <AppText className="mt-0.5 text-xs leading-snug text-ink-muted">
                 {order.shippingAddress}
               </AppText>
-              <View className="mt-2 flex-row items-center gap-2">
+              <View className="mt-2 flex-row flex-wrap items-center gap-2">
                 {Boolean(order.recipientPhone) && (
                   <Pressable
                     onPress={() => callPhone(order.recipientPhone)}
-                    className="h-8 flex-row items-center gap-1.5 rounded-full border border-leaf-600/40 bg-leaf-50/70 px-3 active:bg-leaf-100"
+                    className="h-10 flex-row items-center gap-1.5 rounded-full border border-leaf-600/40 bg-leaf-50/70 px-3.5 active:bg-leaf-100"
                   >
-                    <Phone size={13} color={colors.leaf700} />
+                    <Phone size={14} color={colors.leaf700} />
                     <AppText weight="bold" className="text-xs text-leaf-800">
                       Gọi khách
                     </AppText>
@@ -381,13 +407,35 @@ export default function ShipperOrderDetailScreen() {
                 <Pressable
                   disabled={startChat.isPending}
                   onPress={() => openDirectChat(buyerChatUserId)}
-                  className="h-8 flex-row items-center gap-1.5 rounded-full border border-line bg-white px-3 active:bg-slate-50"
+                  className="h-10 flex-row items-center gap-1.5 rounded-full border border-line bg-white px-3.5 active:bg-slate-50"
                 >
-                  <MessageSquare size={13} color={colors.ink} />
+                  <MessageSquare size={14} color={colors.ink} />
                   <AppText weight="bold" className="text-xs text-ink">
                     {startChat.isPending && startChat.variables === buyerChatUserId ? 'Đang mở...' : 'Nhắn tin'}
                   </AppText>
                 </Pressable>
+                {Boolean(dirUrl) && (
+                  <Pressable
+                    onPress={() => void Linking.openURL(dirUrl!)}
+                    className="h-10 flex-row items-center gap-1.5 rounded-full border border-leaf-200 bg-leaf-50 px-3.5 active:bg-leaf-100"
+                  >
+                    <Navigation size={13} color={colors.leaf700} />
+                    <AppText weight="bold" className="text-xs text-leaf-800">
+                      Chỉ đường
+                    </AppText>
+                  </Pressable>
+                )}
+                {Boolean(order.shippingAddress) && (
+                  <Pressable
+                    onPress={() => void copyToClipboard(order.shippingAddress, 'Đã sao chép địa chỉ giao')}
+                    className="h-10 flex-row items-center gap-1 rounded-full border border-line bg-paper px-3 active:bg-slate-100"
+                  >
+                    <Copy size={13} color={colors.inkMuted} />
+                    <AppText weight="semibold" className="text-xs text-ink-muted">
+                      Chép
+                    </AppText>
+                  </Pressable>
+                )}
               </View>
             </View>
           </View>
@@ -426,11 +474,12 @@ export default function ShipperOrderDetailScreen() {
               return (
                 <View key={item.id ?? item.orderDetailId ?? idx} className="flex-row gap-3 py-3">
                   <View className="h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-card bg-slate-100">
-                    {item.imageUrl ? (
-                      <Image source={{ uri: item.imageUrl }} style={{ width: 56, height: 56 }} contentFit="cover" />
-                    ) : (
-                      <Package size={21} color={colors.inkSubtle} />
-                    )}
+                    <FallbackImage
+                      uri={item.imageUrl}
+                      style={{ width: 56, height: 56 }}
+                      fallback={<Package size={21} color={colors.inkSubtle} />}
+                      className="h-14 w-14 items-center justify-center"
+                    />
                   </View>
                   <View className="min-w-0 flex-1">
                     <AppText weight="bold" className="text-sm leading-snug text-ink">
@@ -484,7 +533,7 @@ export default function ShipperOrderDetailScreen() {
             >
               <AppText
                 weight="bold"
-                className={cn('text-[10px]', cod > 0 ? 'text-amber-900' : 'text-leaf-900')}
+                className={cn('text-xs', cod > 0 ? 'text-amber-900' : 'text-leaf-900')}
               >
                 {paymentMethodLabel}
               </AppText>
@@ -700,6 +749,7 @@ export default function ShipperOrderDetailScreen() {
         {/* Ảnh bằng chứng đã chụp (nhấn để phóng to) */}
         {(() => {
           const allProofs = [
+            ...(order.pickupProofUrls ?? []),
             ...(order.deliveryProofUrls ?? []),
             ...(order.failProofUrls ?? []),
             ...(order.returnToShopProofUrls ?? []),
@@ -750,6 +800,7 @@ export default function ShipperOrderDetailScreen() {
               <ShipperDeliveryActions
                 order={order}
                 showQuickContact={false}
+                hidePickupCode
                 onSuccess={() => void orderQuery.refetch()}
               />
             </View>
@@ -773,7 +824,17 @@ export default function ShipperOrderDetailScreen() {
               textClassName="text-sm"
             />
             {reserve.missing > 0 ? (
-              <Button title="Nạp ví" variant="primary" onPress={() => setTopupOpen(true)} className="min-h-[48px] flex-[1.4] px-3" textClassName="text-sm" />
+              <Button
+                title="Nạp ví"
+                variant="primary"
+                onPress={() => {
+                  setTopupMissing(reserve.missing)
+                  setAcceptOpen(false)
+                  setTopupOpen(true)
+                }}
+                className="min-h-[48px] flex-[1.4] px-3"
+                textClassName="text-sm"
+              />
             ) : (
               <Button
                 title={reserve.required > 0 ? 'Ký quỹ & nhận' : 'Nhận đơn'}
@@ -823,7 +884,7 @@ export default function ShipperOrderDetailScreen() {
 
       <TopupSheet
         visible={topupOpen}
-        missing={reserve.missing}
+        missing={topupMissing}
         onClose={() => setTopupOpen(false)}
         onPaid={() => void wallet.refetch()}
       />

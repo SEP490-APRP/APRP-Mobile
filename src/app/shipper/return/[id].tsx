@@ -16,7 +16,7 @@ import {
 import { useState } from 'react'
 import { Linking, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, ErrorState, Skeleton } from '@/components/ui'
+import { AppText, Button, ConfirmDialog, ErrorState, FallbackImage, Skeleton } from '@/components/ui'
 import { useMyHubTrips, useMyShipperPreOrders } from '@/features/campaign'
 import { OrderStatusBadge } from '@/features/order'
 import { money } from '@/features/product'
@@ -63,6 +63,7 @@ export default function ShipperReturnDetailScreen() {
   const myPreOrders = useMyShipperPreOrders()
   const [refreshing, setRefreshing] = useState(false)
   const [previewUri, setPreviewUri] = useState<string | null>(null)
+  const [acceptConfirmOpen, setAcceptConfirmOpen] = useState(false)
 
   const busy =
     (activeOrders.data?.length ?? 0) > 0 ||
@@ -86,7 +87,7 @@ export default function ShipperReturnDetailScreen() {
   const r = detail.data
   if (detail.isPending || detail.isError || !r) {
     return (
-      <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+      <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
         <View className="flex-row items-center px-3 pb-2">
           <Pressable
             onPress={goBack}
@@ -194,11 +195,12 @@ export default function ShipperReturnDetailScreen() {
 
           <View className="flex-row items-center gap-3">
             <View className="h-14 w-14 items-center justify-center overflow-hidden rounded-xl border border-line bg-paper">
-              {r.productImage ? (
-                <Image source={{ uri: r.productImage }} style={{ width: 56, height: 56 }} contentFit="cover" />
-              ) : (
-                <Package size={20} color={colors.leaf700} />
-              )}
+              <FallbackImage
+                uri={r.productImage}
+                style={{ width: 56, height: 56 }}
+                fallback={<Package size={20} color={colors.leaf700} />}
+                className="h-14 w-14 items-center justify-center"
+              />
             </View>
             <View className="min-w-0 flex-1">
               <AppText weight="bold" numberOfLines={2} className="text-sm text-ink">
@@ -380,15 +382,7 @@ export default function ShipperReturnDetailScreen() {
               icon={busy ? undefined : CheckCircle2}
               disabled={busy}
               loading={acceptReturn.isPending}
-              onPress={() => {
-                acceptReturn.mutate(r.id, {
-                  onSuccess: () => {
-                    showToast(`Đã nhận đơn hoàn #${r.id}. Hãy liên hệ người mua để lấy hàng!`)
-                    router.replace('/shipper/delivering' as any)
-                  },
-                  onError: (e) => showToast(shipperErrorMessage(e, 'Chưa nhận được đơn hoàn.')),
-                })
-              }}
+              onPress={() => setAcceptConfirmOpen(true)}
               className="min-h-[48px] w-full"
             />
           )}
@@ -435,6 +429,25 @@ export default function ShipperReturnDetailScreen() {
           )}
         </View>
       </Modal>
+
+      <ConfirmDialog
+        visible={acceptConfirmOpen}
+        title={`Nhận đơn hoàn trả #${r.id}?`}
+        message="Sau khi nhận, bạn sẽ đi lấy hàng từ người mua và giao trả lại cho nhà vườn."
+        confirmLabel="Xác nhận nhận"
+        loading={acceptReturn.isPending}
+        onConfirm={() => {
+          setAcceptConfirmOpen(false)
+          acceptReturn.mutate(r.id, {
+            onSuccess: () => {
+              showToast(`Đã nhận đơn hoàn #${r.id}. Hãy liên hệ người mua để lấy hàng!`)
+              router.replace('/shipper/delivering' as any)
+            },
+            onError: (e) => showToast(shipperErrorMessage(e, 'Chưa nhận được đơn hoàn.')),
+          })
+        }}
+        onCancel={() => setAcceptConfirmOpen(false)}
+      />
     </SafeAreaView>
   )
 }

@@ -31,10 +31,20 @@ export function useBroadcastPreOrderLocation(orders: PreOrderResponse[]) {
   const activeTargets = useMemo(
     () =>
       orders
-        .filter((o) => o.status === 'READY' || o.status === 'SHIPPING')
+        .filter(
+          (o) =>
+            o.status === 'READY' ||
+            o.status === 'SHIPPING' ||
+            (o.status === 'FAILED' && Boolean(o.returnToHubRequired) && !o.returnedToHubAt && !o.returnHandedOverAt),
+        )
         .map((o) => ({
           id: o.preOrderId,
-          phase: o.status === 'SHIPPING' || Boolean(o.pickedUpAt) ? 'TO_BUYER' : 'TO_SHOP',
+          phase:
+            o.status === 'FAILED'
+              ? 'RETURN_TO_HUB'
+              : o.status === 'SHIPPING' || Boolean(o.pickedUpAt)
+                ? 'TO_BUYER'
+                : 'TO_SHOP',
         })),
     [orders],
   )

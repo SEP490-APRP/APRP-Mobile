@@ -188,7 +188,7 @@ export function NotificationsView({
   const unreadCount = notifications.filter((n) => !n.isRead).length
 
   return (
-    <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+    <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
       {/* Top Header */}
       <View className="flex-row items-center justify-between border-b border-line bg-paper px-4 pb-3 pt-2">
         <View className="flex-1 flex-row items-center gap-2 pr-2">
@@ -261,17 +261,27 @@ export function NotificationsView({
       ) : isError ? (
         <ErrorState onRetry={() => void refetch()} />
       ) : filteredItems.length === 0 ? (
-        <View className="flex-1 justify-center px-5">
+        <ScrollView
+          contentContainerClassName="flex-1 justify-center px-5"
+          refreshControl={
+            <RefreshControl
+              refreshing={pullRefreshing}
+              onRefresh={handlePullRefresh}
+              tintColor={colors.leaf700}
+              colors={[colors.leaf700]}
+            />
+          }
+        >
           <EmptyState
             icon={<Bell size={36} color={colors.leaf600} />}
             title={tab === 'UNREAD' ? 'Không có thông báo chưa đọc' : 'Chưa có thông báo nào'}
             description={
               tab === 'UNREAD'
                 ? 'Bạn đã đọc tất cả thông báo.'
-                : 'Các cập nhật về đơn hàng, vận chuyển và thông tin từ Cáp Nông sẽ xuất hiện tại đây.'
+                : 'Các cập nhật về đơn hàng, vận chuyển và thông tin từ CapNong sẽ xuất hiện tại đây.'
             }
           />
-        </View>
+        </ScrollView>
       ) : (
         <FlatList<NotificationItem>
           data={filteredItems}
@@ -293,7 +303,7 @@ export function NotificationsView({
               <Pressable
                 onPress={() => handleItemPress(item)}
                 className={cn(
-                  'flex-row items-start gap-3.5 rounded-2xl border p-4 shadow-xs active:opacity-85',
+                  'flex-row items-start gap-3.5 rounded-2xl border p-4 shadow-sm active:opacity-85',
                   isRead
                     ? 'border-line bg-white'
                     : 'border-leaf-300 bg-leaf-50/70',
@@ -310,7 +320,7 @@ export function NotificationsView({
                     <AppText
                       weight={isRead ? 'bold' : 'extrabold'}
                       numberOfLines={2}
-                      className={cn('text-sm flex-1', isRead ? 'text-ink' : 'text-leaf-950')}
+                      className={cn('text-sm flex-1', isRead ? 'text-ink' : 'text-leaf-900')}
                     >
                       {item.title}
                     </AppText>
@@ -329,7 +339,7 @@ export function NotificationsView({
                   </AppText>
 
                   <View className="mt-2.5 flex-row items-center justify-between">
-                    <AppText className="text-[11px] text-ink-subtle">
+                    <AppText className="text-xs text-ink-subtle">
                       {fmtRelativeTime(item.createAt || item.createdAt)}
                     </AppText>
 

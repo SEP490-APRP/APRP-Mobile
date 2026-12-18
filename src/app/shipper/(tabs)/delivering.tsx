@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { ChevronRight, CircleCheck, CircleX, Map, Navigation, PackageCheck, Phone, Search, Truck, X } from 'lucide-react-native'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
@@ -46,7 +46,7 @@ import type { OrderResponse } from '@/types/order.types'
 import { cn } from '@/utils/helpers'
 
 const ASK: Record<DeliveryAction, { title: string; confirm: string; done: string }> = {
-  pickup: { title: 'Đối soát mã đơn', confirm: 'Mã trùng', done: 'Đã lấy hàng. Giao cho khách nhé!' },
+  pickup: { title: 'Đối soát mã đơn', confirm: 'Xác nhận đã lấy hàng', done: 'Đã lấy hàng. Giao cho khách nhé!' },
   deliver: {
     title: 'Đã giao cho khách?',
     confirm: 'Giao thành công',
@@ -96,11 +96,17 @@ export default function ShipperDelivering() {
   const preOrderSharing = useBroadcastState((s) => s.preOrderState)
   const showToast = useUiStore((s) => s.showToast)
   const [ask, setAsk] = useState<{ order: OrderResponse; action: DeliveryAction } | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  const submittingRef = useRef(false)
   const [geoPrompt, setGeoPrompt] = useState<{ orderId: number; title: string; message: string } | null>(null)
   const [campaignHistoryDetail, setCampaignHistoryDetail] = useState<CampaignHistoryTarget | null>(null)
 
   const run = async (proof?: DeliveryProof) => {
-    if (!ask) return
+    if (!ask || submittingRef.current) return
+    submittingRef.current = true
+    setPreparing(true)
+    setSubmitError(null)
     const { order, action } = ask
     const orderId = orderIdOf(order)
     const { fakeScope, fakeCoords } = useBroadcastState.getState()
@@ -112,6 +118,7 @@ export default function ShipperDelivering() {
         actionCoords = null
       }
     }
+    setPreparing(false)
     act.mutate(
       {
         orderId,
@@ -120,27 +127,33 @@ export default function ShipperDelivering() {
         coords: actionCoords,
       },
       {
-        onSuccess: () => showToast(ASK[action].done),
+        onSuccess: () => {
+          submittingRef.current = false
+          setAsk(null)
+          showToast(ASK[action].done)
+        },
         onError: (e) => {
+          submittingRef.current = false
           const code = shipperErrorCode(e)
           const msg = shipperErrorMessage(e, 'Chưa cập nhật được đơn, thử lại nhé.')
           if (code === 7011) {
+            setAsk(null)
             setGeoPrompt({
               orderId,
               title: 'Ngoài bán kính cho phép (>500m)',
               message: msg,
             })
           } else if (code === 7012) {
+            setAsk(null)
             setGeoPrompt({
               orderId,
               title: 'Không xác định được vị trí GPS',
               message: 'Vui lòng bật GPS trên điện thoại, hoặc mở Bản đồ dùng Demo Fake GPS để đối soát.',
             })
           } else {
-            showToast(msg)
+            setSubmitError(msg)
           }
         },
-        onSettled: () => setAsk(null),
       },
     )
   }
@@ -277,7 +290,7 @@ export default function ShipperDelivering() {
         <View className="flex-row rounded-xl bg-slate-200/70 p-1">
           <Pressable
             onPress={() => setSubTab('active')}
-            className={cn('flex-1 items-center rounded-lg py-2', subTab === 'active' && 'bg-white shadow-xs')}
+            className={cn('flex-1 items-center rounded-lg py-2', subTab === 'active' && 'bg-white shadow-sm')}
           >
             <AppText
               weight={subTab === 'active' ? 'bold' : 'regular'}
@@ -288,7 +301,7 @@ export default function ShipperDelivering() {
           </Pressable>
           <Pressable
             onPress={() => setSubTab('history')}
-            className={cn('flex-1 items-center rounded-lg py-2', subTab === 'history' && 'bg-white shadow-xs')}
+            className={cn('flex-1 items-center rounded-lg py-2', subTab === 'history' && 'bg-white shadow-sm')}
           >
             <AppText
               weight={subTab === 'history' ? 'bold' : 'regular'}
@@ -537,23 +550,32 @@ export default function ShipperDelivering() {
                           <Button
                             title="Đã trả hàng về nhà vườn"
                             icon={PackageCheck}
-                            onPress={() => setAsk({ order: o, action: 'return_shop' })}
+                            onPress={() => {
+                              setSubmitError(null)
+                              setAsk({ order: o, action: 'return_shop' })
+                            }}
                             className="min-h-[48px] w-full"
                           />
                         ) : picked ? (
                           <View className="flex-row gap-2">
                             <Button
                               title="Thất bại"
-                              variant="outline"
+                              variant="danger-outline"
                               icon={CircleX}
-                              onPress={() => setAsk({ order: o, action: 'fail' })}
+                              onPress={() => {
+                                setSubmitError(null)
+                                setAsk({ order: o, action: 'fail' })
+                              }}
                               className="min-h-[48px] flex-1 px-2.5"
                               textClassName="text-sm"
                             />
                             <Button
                               title="Giao thành công"
                               icon={CircleCheck}
-                              onPress={() => setAsk({ order: o, action: 'deliver' })}
+                              onPress={() => {
+                                setSubmitError(null)
+                                setAsk({ order: o, action: 'deliver' })
+                              }}
                               className="min-h-[48px] flex-1 px-2.5"
                               textClassName="text-sm"
                             />
@@ -562,15 +584,21 @@ export default function ShipperDelivering() {
                           <View className="flex-row gap-2">
                             <Button
                               title="Không lấy được"
-                              variant="outline"
-                              onPress={() => setAsk({ order: o, action: 'fail' })}
+                              variant="danger-outline"
+                              onPress={() => {
+                                setSubmitError(null)
+                                setAsk({ order: o, action: 'fail' })
+                              }}
                               className="min-h-[48px] flex-1 px-2.5"
                               textClassName="text-sm"
                             />
                             <Button
                               title="Đã lấy hàng"
                               icon={PackageCheck}
-                              onPress={() => setAsk({ order: o, action: 'pickup' })}
+                              onPress={() => {
+                                setSubmitError(null)
+                                setAsk({ order: o, action: 'pickup' })
+                              }}
                               className="min-h-[48px] flex-1 px-2.5"
                               textClassName="text-sm"
                             />
@@ -612,9 +640,13 @@ export default function ShipperDelivering() {
         codAmount={ask ? codToCollect(ask.order) : 0}
         paymentMethod={ask?.order.paymentMethod}
         stage={ask?.action === 'return_shop' ? 'return_shop' : ask?.order.status === 'PICKED_UP' ? 'delivery' : 'pickup'}
-        loading={act.isPending}
-        onSubmit={(proof) => run(proof)}
-        onClose={() => setAsk(null)}
+        loading={act.isPending || preparing}
+        error={submitError}
+        onSubmit={(proof) => void run(proof)}
+        onClose={() => {
+          setSubmitError(null)
+          setAsk(null)
+        }}
       />
 
       <ConfirmDialog
@@ -703,7 +735,7 @@ function CallButton({ label, phone }: { label: string; phone?: string }) {
       accessibilityRole="button"
       accessibilityLabel={phone ? `${label} ${phone}` : `${label} (chưa có số)`}
       className={cn(
-        'h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 active:bg-leaf-100',
+        'h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-leaf-50 active:bg-leaf-100',
         !phone && 'opacity-40',
       )}
     >
@@ -720,7 +752,7 @@ function SmallButton({ label, icon, onPress }: { label: string; icon: React.Reac
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white active:bg-leaf-50"
+      className="h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-leaf-200 bg-white active:bg-leaf-50"
     >
       {icon}
       <AppText weight="bold" className="text-sm text-leaf-700">

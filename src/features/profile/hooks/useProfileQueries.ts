@@ -7,16 +7,31 @@ import type { UploadFile } from '@/types/upload.types'
 export const profileKeys = { me: ['profile', 'me'] as const }
 
 export type ProfileUpdate = {
-  fullName: string
-  phoneNumber: string
-  address: string
+  fullName?: string
+  phoneNumber?: string
+  address?: string
   dietPreference?: UserResponse['dietPreference']
+  vehicleType?: string
+  vehicleNumber?: string
+  licenseClass?: string
+  license?: string
+  cccd?: string
+  licenseImageUrl?: string
+  vehicleDocImageUrl?: string
 }
 
-/** Đồng bộ tên, số điện thoại, ảnh vào phiên đăng nhập để các màn khác thấy ngay. */
+/** Đồng bộ tên, số điện thoại, ảnh và trạng thái KYC vào phiên đăng nhập để các màn khác thấy ngay. */
 function syncSession(u: UserResponse) {
   const { user, setUser } = useAuthStore.getState()
   if (!user) return
+  const nextKyc =
+    u.kycStatus === 'APPROVED' || u.kycStatus === 'ACTIVE' || u.status === 'ACTIVE'
+      ? 'APPROVED'
+      : u.kycStatus === 'REJECTED'
+        ? 'REJECTED'
+        : u.status === 'PENDING' || u.kycStatus === 'PENDING'
+          ? 'PENDING'
+          : user.kycStatus
   setUser({
     ...user,
     name: u.fullName || user.name,
@@ -25,6 +40,7 @@ function syncSession(u: UserResponse) {
     phoneNumber: u.phoneNumber || u.phone || user.phoneNumber,
     address: u.address ?? user.address,
     avatar: u.logoUrl || u.avatar || user.avatar,
+    kycStatus: nextKyc,
   })
 }
 

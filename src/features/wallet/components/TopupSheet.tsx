@@ -32,6 +32,7 @@ export function TopupSheet({
   useEffect(() => {
     if (!visible) return
     setTouched(false)
+    flow.clearError()
     const s = suggestTopup(missing)
     setText(s ? String(s) : '')
   }, [visible, missing])
@@ -55,6 +56,7 @@ export function TopupSheet({
       onClose={() => !flow.isPending && onClose()}
       title="Nạp tiền vào ví"
       subtitle={subtitle ?? 'Thanh toán qua PayOS (chuyển khoản / QR), tiền vào ví ngay'}
+      error={flow.error}
       footer={
         <>
           <Button title="Huỷ" variant="outline" disabled={flow.isPending} onPress={onClose} className="min-h-[48px] flex-1 px-3" textClassName="text-sm" />
@@ -69,14 +71,21 @@ export function TopupSheet({
       }
     >
       <View className="gap-4">
-        <View className="flex-row flex-wrap gap-2">
+        {missing != null && missing > 0 && (
+          <View className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5">
+            <AppText weight="semibold" className="text-xs leading-relaxed text-amber-900">
+              Cần nạp thêm tối thiểu {money(missing)} để đủ điều kiện ký quỹ COD cho đơn này.
+            </AppText>
+          </View>
+        )}
+        <View className="flex-row flex-wrap justify-between gap-y-2">
           {QUICK_TOPUP_AMOUNTS.map((v) => (
             <Pressable
               key={v}
               onPress={() => setText(String(v))}
               accessibilityRole="button"
               className={cn(
-                'min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3',
+                'min-h-[44px] w-[48.5%] items-center justify-center rounded-xl border px-3',
                 amount === v ? 'border-leaf-600 bg-leaf-50' : 'border-line bg-white',
               )}
             >

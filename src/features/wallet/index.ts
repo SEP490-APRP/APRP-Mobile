@@ -1,12 +1,16 @@
 export {
   walletKeys,
+  useAddBankAccount,
   useConfirmTopup,
   useCreateTopup,
+  useDeleteBankAccount,
+  useMyBankAccounts,
   useMyTopups,
   useMyWallet,
   useMyWalletTransactions,
   useMyWithdrawals,
   useRequestWithdraw,
+  useSetDefaultBankAccount,
 } from './hooks/useWalletQueries'
 export { useTopupFlow } from './hooks/useTopupFlow'
 export { TopupSheet } from './components/TopupSheet'

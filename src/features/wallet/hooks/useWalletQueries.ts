@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { walletApi } from '@/services/wallet.service'
+import { walletApi, type BankAccountCreateRequest } from '@/services/wallet.service'
 
 export const walletKeys = {
   all: ['wallet'] as const,
@@ -7,6 +7,7 @@ export const walletKeys = {
   transactions: (page: number, size: number) => [...walletKeys.all, 'me', 'tx', page, size] as const,
   topups: () => [...walletKeys.all, 'me', 'topups'] as const,
   withdrawals: () => [...walletKeys.all, 'me', 'withdrawals'] as const,
+  bankAccounts: () => [...walletKeys.all, 'me', 'bank-accounts'] as const,
 }
 
 /** Ví của tôi (Shipper / Shop) */
@@ -61,5 +62,38 @@ export function useRequestWithdraw() {
   return useMutation({
     mutationFn: walletApi.requestWithdraw,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: walletKeys.all }),
+  })
+}
+
+/** Tài khoản ngân hàng đã lưu của tôi */
+export function useMyBankAccounts(enabled = true) {
+  return useQuery({
+    queryKey: walletKeys.bankAccounts(),
+    queryFn: walletApi.getMyBankAccounts,
+    enabled,
+  })
+}
+
+export function useAddBankAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: BankAccountCreateRequest) => walletApi.addBankAccount(body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: walletKeys.bankAccounts() }),
+  })
+}
+
+export function useSetDefaultBankAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => walletApi.setDefaultBankAccount(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: walletKeys.bankAccounts() }),
+  })
+}
+
+export function useDeleteBankAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => walletApi.deleteBankAccount(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: walletKeys.bankAccounts() }),
   })
 }

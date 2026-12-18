@@ -51,7 +51,10 @@ export default function VerifyOtpScreen() {
               () =>
                 router.replace({
                   pathname: '/pending-approval',
-                  params: { email: trimmedEmail, role: params.role ?? 'shop' },
+                  params: {
+                    email: trimmedEmail,
+                    role: params.role ?? response.result?.role?.name?.toLowerCase() ?? 'shop',
+                  },
                 }),
               1500,
             )

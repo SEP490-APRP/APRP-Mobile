@@ -52,7 +52,12 @@ axiosInstance.interceptors.response.use(
     const status = error.response?.status ?? 0
     const data = error.response?.data
 
-    if (status === 401) authEvents.emit('unauthorized')
+    if (status === 401) {
+      authEvents.emit('unauthorized')
+    } else if (status === 403 && tokenGetter()) {
+      const code = data?.code
+      if (code === 1026 || code === 1034) authEvents.emit('unauthorized')
+    }
 
     const apiError: ApiError = { status, data, message: data?.message || error.message }
     return Promise.reject(apiError)

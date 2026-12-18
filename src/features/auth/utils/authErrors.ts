@@ -9,6 +9,7 @@ export const AUTH_ERROR_CODE = {
   PENDING_APPROVAL: 1025,
   LOCKED: 1026,
   CCCD_EXISTED: 1032,
+  ACCOUNT_DEACTIVATED: 1034,
 } as const
 
 export function getErrorCode(error: unknown): number | undefined {
@@ -32,7 +33,8 @@ export function loginErrorMessage(error: unknown): string {
     case AUTH_ERROR_CODE.PENDING_APPROVAL:
       return 'Tài khoản đang chờ Ban Quản Trị phê duyệt trước khi có thể đăng nhập.'
     case AUTH_ERROR_CODE.LOCKED:
-      return 'Tài khoản đã bị khóa. Vui lòng liên hệ hỗ trợ.'
+    case AUTH_ERROR_CODE.ACCOUNT_DEACTIVATED:
+      return 'Tài khoản đã bị khóa hoặc vô hiệu hóa. Vui lòng liên hệ hỗ trợ.'
     case AUTH_ERROR_CODE.UNAUTHENTICATED:
       return 'Email hoặc mật khẩu không chính xác.'
   }

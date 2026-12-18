@@ -104,12 +104,26 @@ export function ShipperOrderCard({
               {money(netFee)}
             </AppText>
             {grossFee > 0 && (
-              <AppText className="text-[11px] text-ink-muted">
+              <AppText className="text-xs text-ink-muted">
                 Cước {money(grossFee)} · -3% phí sàn
               </AppText>
             )}
           </View>
         </View>
+
+        {cod > 0 && (
+          <View className="mx-4 mt-3 flex-row items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+            <View className="flex-row items-center gap-1.5">
+              <Banknote size={15} color="#b45309" />
+              <AppText weight="bold" className="text-xs text-amber-900">
+                Thu hộ COD từ khách
+              </AppText>
+            </View>
+            <AppText weight="extrabold" className="text-sm text-amber-900">
+              {money(cod)}
+            </AppText>
+          </View>
+        )}
 
         <View className="gap-3 px-4 py-4">
           <Stop

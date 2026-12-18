@@ -22,6 +22,18 @@ class SoundService {
     return this.player
   }
 
+  async playAlertSoundOnly(): Promise<void> {
+    try {
+      const p = await this.getPlayer()
+      if (p) {
+        await p.seekTo(0)
+        p.play()
+      }
+    } catch {
+      // Bỏ qua lỗi audio nếu thiết bị đang bận hoặc hạn chế quyền
+    }
+  }
+
   /**
    * Báo hiệu tin nhắn mới bằng âm thanh chime và rung phản hồi haptic
    */
@@ -36,15 +48,7 @@ class SoundService {
     }
 
     // 2. Phát âm thanh chuông chime
-    try {
-      const p = await this.getPlayer()
-      if (p) {
-        await p.seekTo(0)
-        p.play()
-      }
-    } catch {
-      // Bỏ qua lỗi audio nếu thiết bị đang bận hoặc hạn chế quyền
-    }
+    await this.playAlertSoundOnly()
   }
 }
 
