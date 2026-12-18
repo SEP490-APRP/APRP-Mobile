@@ -175,7 +175,10 @@ export function useHubTrips() {
 
 export function useHubTripAction() {
   const qc = useQueryClient()
-  const refresh = () => qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] })
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] })
+    void qc.invalidateQueries({ queryKey: walletKeys.all })
+  }
   return useMutation({
     mutationFn: ({ id, kind }: { id: number; kind: 'accept' | 'decline' | 'release' }) => shipperHubTripService[kind](id),
     onSettled: refresh,
@@ -188,7 +191,10 @@ export function useArriveSite() {
   return useMutation({
     mutationFn: ({ id, latitude, longitude }: { id: number; latitude?: number; longitude?: number }) =>
       shipperHubTripService.arriveSite(id, latitude, longitude),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] })
+      void qc.invalidateQueries({ queryKey: walletKeys.all })
+    },
   })
 }
 
@@ -211,7 +217,10 @@ export function useStartTrip() {
   return useMutation({
     mutationFn: ({ id, photoUrl, latitude, longitude }: { id: number; photoUrl: string; latitude?: number; longitude?: number }) =>
       shipperHubTripService.start(id, photoUrl, latitude, longitude),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] })
+      void qc.invalidateQueries({ queryKey: walletKeys.all })
+    },
   })
 }
 
@@ -220,7 +229,10 @@ export function useReportTripShortage() {
   return useMutation({
     mutationFn: ({ id, note, photoUrl, latitude, longitude }: { id: number; note: string; photoUrl: string; latitude?: number; longitude?: number }) =>
       shipperHubTripService.reportShortage(id, note, photoUrl, latitude, longitude),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['shipper-hub-trips'] })
+      void qc.invalidateQueries({ queryKey: walletKeys.all })
+    },
   })
 }
 
@@ -254,12 +266,12 @@ export function useShipperPreOrderAction() {
     void qc.invalidateQueries({ queryKey: campaignKeys.shipperAll })
     void qc.invalidateQueries({ queryKey: walletKeys.all })
   }
-  const accept = useMutation({ mutationFn: (id: number) => shipperPreOrderService.accept(id), onSuccess: refresh })
+  const accept = useMutation({ mutationFn: (id: number) => shipperPreOrderService.accept(id), onSettled: refresh })
   const acceptBatch = useMutation({ mutationFn: (ids: number[]) => shipperPreOrderService.acceptBatch(ids), onSettled: refresh })
   const deliver = useMutation({
     mutationFn: ({ id, pod, latitude, longitude }: { id: number; pod?: string; latitude?: number; longitude?: number }) =>
       shipperPreOrderService.deliver(id, pod, latitude != null && longitude != null ? { latitude, longitude } : undefined),
-    onSuccess: refresh,
+    onSettled: refresh,
   })
   const fail = useMutation({
     mutationFn: ({
@@ -282,7 +294,7 @@ export function useShipperPreOrderAction() {
         damagedReturn,
         ...(latitude != null && longitude != null ? { latitude, longitude } : {}),
       }),
-    onSuccess: refresh,
+    onSettled: refresh,
   })
   const pickup = useMutation({
     mutationFn: ({ id, crates, latitude, longitude }: { id: number; crates: number[]; latitude?: number; longitude?: number }) =>
@@ -298,7 +310,7 @@ export function useShipperPreOrderAction() {
   const handoverReturn = useMutation({
     mutationFn: ({ id, latitude, longitude }: { id: number; latitude?: number; longitude?: number }) =>
       shipperPreOrderService.handoverReturn(id, latitude != null && longitude != null ? { latitude, longitude } : undefined),
-    onSuccess: refresh,
+    onSettled: refresh,
   })
   return { accept, acceptBatch, deliver, fail, pickup, release, rejectAtHub, handoverReturn }
 }

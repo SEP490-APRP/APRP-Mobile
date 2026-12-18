@@ -1,7 +1,7 @@
-import { Camera, CheckCircle2, Clock, Map as MapIcon, MapPin, Navigation, Phone, Warehouse, X, XCircle } from 'lucide-react-native'
+import { Camera, CheckCircle2, Clock, ImagePlus, Map as MapIcon, MapPin, Navigation, Phone, Warehouse, X, XCircle } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Image, Linking, Pressable, View } from 'react-native'
-import { AppText, Button } from '@/components/ui'
+import { AppText, BottomSheet, Button } from '@/components/ui'
 import { ImageSourceSheet, uploadImageUrl, usePickProductImage, type ImageSource } from '@/features/shop'
 import type { PreOrderResponse, PriorityLevel } from '@/services'
 import { useUiStore } from '@/stores'
@@ -64,10 +64,13 @@ export function ShipperPreOrderCard({
           </View>
         </View>
         <View className="items-end">
-          <AppText weight="bold" className="text-[11px] uppercase text-ink-subtle">
+          <AppText weight="bold" className="text-xs uppercase text-ink-subtle">
             Thu khi giao
           </AppText>
-          <AppText weight="extrabold" className="text-xl text-leaf-700">
+          <AppText
+            weight="extrabold"
+            className={cn('text-xl', Number(o.remainingAmount ?? 0) > 0 ? 'text-amber-800' : 'text-leaf-700')}
+          >
             {formatVnd(o.remainingAmount)}
           </AppText>
           {shipperEarn(o) > 0 && (
@@ -241,97 +244,10 @@ export function DeliveringActions({
     </View>
   ) : null
 
-  if (failing) {
-    return (
-      <View className="gap-2">
-        {FAIL_REASONS.map((r) => (
-          <Pressable
-            key={r}
-            disabled={busy || uploading}
-            onPress={() => setReason(r)}
-            className={cn(
-              'rounded-xl border px-3 py-2',
-              reason === r ? 'border-sale bg-rose-50' : 'border-line',
-              (busy || uploading) && 'opacity-60',
-            )}
-          >
-            <AppText className={cn('text-xs', reason === r ? 'font-bold text-rose-700' : 'text-ink')}>{r}</AppText>
-          </Pressable>
-        ))}
-        {isDamagedReason && (
-          <View className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2">
-            <AppText weight="semibold" className="text-xs leading-snug text-amber-900">
-              Đơn hàng hỏng cần mang hoàn về Hub. Ký quỹ COD sẽ giữ nguyên cho tới khi Admin Hub xác nhận đã nhận lại hàng.
-            </AppText>
-          </View>
-        )}
-        <Pressable
-          disabled={busy || uploading}
-          onPress={() => setSourceOpen(true)}
-          accessibilityRole="button"
-          className={cn(
-            'h-11 flex-row items-center justify-center gap-1.5 rounded-xl border px-3',
-            photo ? 'border-leaf-200 bg-leaf-50 active:bg-leaf-100' : 'border-rose-300 bg-white active:bg-rose-50',
-            (busy || uploading) && 'opacity-50',
-          )}
-        >
-          {uploading ? (
-            <ActivityIndicator size="small" color={colors.sale} />
-          ) : (
-            <Camera size={15} color={photo ? colors.leaf800 : colors.sale} />
-          )}
-          <AppText weight="bold" numberOfLines={1} className={cn('text-sm', photo ? 'text-leaf-800' : 'text-rose-700')}>
-            {photo ? 'Đã chụp ảnh bằng chứng (bấm để đổi)' : 'Chụp ảnh bằng chứng (bắt buộc)'}
-          </AppText>
-        </Pressable>
-        {photoPreview}
-        {!photo && (
-          <AppText className="text-[11px] text-amber-700">
-            {isDamagedReason
-              ? 'Chụp ảnh tình trạng hàng hỏng trước khi xác nhận để hoàn về Hub.'
-              : 'Chụp ảnh bằng chứng tại địa chỉ khách (cửa đóng, lịch sử gọi…) trước khi xác nhận thất bại.'}
-          </AppText>
-        )}
-        <View className="flex-row gap-2">
-          <View className="flex-[1.5]">
-            <Button
-              title="Xác nhận thất bại"
-              variant="danger"
-              lines={1}
-              className="min-h-[46px] px-3"
-              textClassName="text-sm"
-              disabled={!photo || uploading}
-              loading={busy}
-              onPress={() => photo && onFail({ reason, podImageUrl: photo, damagedReturn: isDamagedReason })}
-            />
-          </View>
-          <View className="flex-1">
-            <Button
-              title="Huỷ"
-              variant="outline"
-              lines={1}
-              disabled={busy || uploading}
-              className="min-h-[46px] border-line-strong bg-white px-3 active:bg-paper"
-              textClassName="text-sm text-ink-muted"
-              onPress={() => setFailing(false)}
-            />
-          </View>
-        </View>
-        <ImageSourceSheet
-          visible={sourceOpen}
-          title="Ảnh bằng chứng thất bại"
-          subtitle={isDamagedReason ? 'Chụp rõ phần hàng hư hỏng để hoàn về Hub' : 'Chụp bằng chứng tại địa chỉ giao hàng'}
-          onClose={() => setSourceOpen(false)}
-          onPick={(s) => void onPick(s)}
-        />
-      </View>
-    )
-  }
-
   return (
     <View className="gap-2">
       {distanceMeters != null && (
-        <AppText className="text-[11px] font-semibold text-ink-muted">
+        <AppText className="text-xs font-semibold text-ink-muted">
           Hiện cách {o.recipientName || 'khách'} ~{distanceMeters}m (yêu cầu ≤ 500m để xác nhận)
         </AppText>
       )}
@@ -371,7 +287,7 @@ export function DeliveringActions({
         </Pressable>
       </View>
       {photoPreview}
-      {!photo && <AppText className="text-[11px] text-amber-700">Chụp ảnh giao hàng trước khi bấm Giao xong.</AppText>}
+      {!photo && <AppText className="text-xs text-amber-700">Chụp ảnh giao hàng trước khi bấm Giao xong.</AppText>}
       <Button
         title={`Giao xong · đã thu ${formatVnd(o.remainingAmount)}`}
         icon={CheckCircle2}
@@ -389,6 +305,95 @@ export function DeliveringActions({
         onClose={() => setSourceOpen(false)}
         onPick={(s) => void onPick(s)}
       />
+
+      <BottomSheet
+        visible={failing}
+        onClose={() => !busy && !uploading && setFailing(false)}
+        title={`Báo giao thất bại · ${o.code || `#${o.preOrderId}`}`}
+        subtitle="Chọn lý do và chụp ảnh bằng chứng tại địa chỉ giao hàng"
+        footer={
+          <>
+            <Button
+              title="Huỷ"
+              variant="outline"
+              lines={1}
+              disabled={busy || uploading}
+              onPress={() => setFailing(false)}
+              className="min-h-[46px] flex-1 px-3"
+              textClassName="text-sm"
+            />
+            <Button
+              title="Xác nhận thất bại"
+              variant="danger"
+              lines={1}
+              disabled={!photo || uploading}
+              loading={busy}
+              onPress={() => {
+                if (!photo) return
+                setFailing(false)
+                onFail({ reason, podImageUrl: photo, damagedReturn: isDamagedReason })
+              }}
+              className="min-h-[46px] flex-[1.5] px-3"
+              textClassName="text-sm"
+            />
+          </>
+        }
+      >
+        <View className="gap-2.5 pb-1">
+          {FAIL_REASONS.map((r) => (
+            <Pressable
+              key={r}
+              disabled={busy || uploading}
+              onPress={() => setReason(r)}
+              className={cn(
+                'rounded-xl border px-3 py-2.5',
+                reason === r ? 'border-sale bg-rose-50' : 'border-line bg-white',
+                (busy || uploading) && 'opacity-60',
+              )}
+            >
+              <AppText className={cn('text-xs', reason === r ? 'font-bold text-rose-700' : 'text-ink')}>{r}</AppText>
+            </Pressable>
+          ))}
+          {isDamagedReason && (
+            <View className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5">
+              <AppText weight="semibold" className="text-xs leading-snug text-amber-900">
+                Đơn hàng hỏng cần mang hoàn về Hub. Ký quỹ COD sẽ giữ nguyên cho tới khi Admin Hub xác nhận đã nhận lại hàng.
+              </AppText>
+            </View>
+          )}
+          {photoPreview}
+          <View className="flex-row gap-2">
+            <Button
+              title="Chụp ảnh"
+              icon={Camera}
+              variant="outline"
+              lines={1}
+              disabled={busy || uploading}
+              loading={uploading}
+              onPress={() => void onPick('camera')}
+              className="min-h-[44px] flex-1 bg-white px-2.5"
+              textClassName="text-sm"
+            />
+            <Button
+              title="Chọn ảnh"
+              icon={ImagePlus}
+              variant="outline"
+              lines={1}
+              disabled={busy || uploading}
+              onPress={() => void onPick('library')}
+              className="min-h-[44px] flex-1 bg-white px-2.5"
+              textClassName="text-sm"
+            />
+          </View>
+          {!photo && (
+            <AppText className="text-xs text-amber-700">
+              {isDamagedReason
+                ? 'Chụp ảnh tình trạng hàng hỏng trước khi xác nhận để hoàn về Hub.'
+                : 'Chụp ảnh bằng chứng tại địa chỉ khách (cửa đóng, lịch sử gọi…) trước khi xác nhận thất bại.'}
+            </AppText>
+          )}
+        </View>
+      </BottomSheet>
     </View>
   )
 }

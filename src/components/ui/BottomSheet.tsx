@@ -10,6 +10,7 @@ export function BottomSheet({
   visible,
   title,
   subtitle,
+  error,
   onClose,
   children,
   footer,
@@ -17,6 +18,7 @@ export function BottomSheet({
   visible: boolean
   title: string
   subtitle?: string
+  error?: string | null
   onClose: () => void
   children: ReactNode
   /** Vùng nút cố định ở đáy tấm */
@@ -32,7 +34,7 @@ export function BottomSheet({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 justify-end bg-black/40">
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined} className="flex-1 justify-end bg-black/40">
         <Pressable accessibilityLabel={`Đóng ${title}`} className="flex-1" onPress={onClose} />
         <View
           className="w-full max-w-lg mx-auto max-h-[85%] rounded-t-panel bg-white shadow-2xl overflow-hidden"
@@ -60,6 +62,13 @@ export function BottomSheet({
             showsVerticalScrollIndicator={false}
             contentContainerClassName="gap-2.5 px-4 py-3 sm:px-5 sm:py-4"
           >
+            {!!error && (
+              <View className="rounded-xl border border-sale/30 bg-rose-50 px-3 py-2.5">
+                <AppText weight="semibold" className="text-xs leading-snug text-sale">
+                  {error}
+                </AppText>
+              </View>
+            )}
             {children}
           </ScrollView>
           {footer && <View className="flex-row items-center gap-2.5 border-t border-line px-4 pt-2.5 sm:px-5 sm:pt-3">{footer}</View>}

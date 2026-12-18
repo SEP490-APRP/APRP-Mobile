@@ -10,14 +10,14 @@ import {
   XCircle,
 } from 'lucide-react-native'
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, CapNongLoading, ErrorState } from '@/components/ui'
+import { AppText, Button, CapNongLoading, ConfirmDialog, ErrorState } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import { useMyProfile, useUpdateProfile } from '@/features/profile'
 import { ImageSourceSheet, usePickProductImage, type ImageSource } from '@/features/shop'
 import { uploadService } from '@/services/upload.service'
-import { useUiStore } from '@/stores'
+import { useAuthStore, useUiStore } from '@/stores'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
 
@@ -32,6 +32,7 @@ export default function ShipperVerificationScreen() {
   const [uploadingLicense, setUploadingLicense] = useState(false)
   const [uploadingVehicleDoc, setUploadingVehicleDoc] = useState(false)
   const [pickerTarget, setPickerTarget] = useState<'license' | 'vehicleDoc' | null>(null)
+  const [reverifyConfirmOpen, setReverifyConfirmOpen] = useState(false)
 
   const p = profile.data
 
@@ -73,27 +74,53 @@ export default function ShipperVerificationScreen() {
     }
   }
 
-  const handleSaveDocuments = () => {
-    if (!currentLicense && !currentVehicleDoc) {
-      showToast('Vui lòng tải lên ít nhất một loại giấy tờ để gửi xác minh.')
+  const submitDocuments = () => {
+    if (!currentLicense || !currentVehicleDoc) {
+      showToast('Vui lòng tải đủ cả ảnh GPLX và Giấy đăng ký xe để gửi xác minh.')
       return
     }
 
     update.mutate(
       {
-        licenseImageUrl: currentLicense ?? undefined,
-        vehicleDocImageUrl: currentVehicleDoc ?? undefined,
-      } as any,
+        licenseImageUrl: currentLicense,
+        vehicleDocImageUrl: currentVehicleDoc,
+      },
       {
-        onSuccess: () => {
+        onSuccess: (res) => {
+          if (res.result?.status === 'PENDING') {
+            showToast('Đã gửi giấy tờ xác minh. Hồ sơ đang chờ Quản trị viên duyệt lại.')
+            useAuthStore.getState().logout()
+            router.replace({
+              pathname: '/pending-approval',
+              params: { email: p?.email ?? '', role: 'shipper' },
+            })
+            return
+          }
           showToast('Đã gửi thông tin xác minh tài xế.')
           router.back()
         },
-        onError: () => {
-          showToast('Không thể cập nhật giấy tờ xác minh, vui lòng thử lại sau.')
+        onError: (err: any) => {
+          const code = err?.data?.code
+          if (code === 18093) {
+            showToast('Vui lòng hoàn tất các đơn/chuyến đang thực hiện trước khi gửi duyệt lại giấy tờ.')
+          } else {
+            showToast('Không thể cập nhật giấy tờ xác minh, vui lòng thử lại sau.')
+          }
         },
       },
     )
+  }
+
+  const handleSaveDocuments = () => {
+    if (!currentLicense || !currentVehicleDoc) {
+      showToast('Vui lòng tải đủ cả ảnh GPLX và Giấy đăng ký xe để gửi xác minh.')
+      return
+    }
+    if (p?.status === 'ACTIVE') {
+      setReverifyConfirmOpen(true)
+      return
+    }
+    submitDocuments()
   }
 
   if (profile.isPending) return <CapNongLoading message="Đang tải thông tin xác minh..." />
@@ -118,7 +145,7 @@ export default function ShipperVerificationScreen() {
   const isPending = p.status === 'PENDING'
 
   return (
-    <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+    <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
       {/* Header */}
       <View className="flex-row items-center gap-2 border-b border-line bg-white px-4 py-3">
         <BackButton onPress={() => router.back()} />
@@ -127,7 +154,18 @@ export default function ShipperVerificationScreen() {
         </AppText>
       </View>
 
-      <ScrollView contentContainerClassName="gap-4 p-4 pb-12" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerClassName="gap-4 p-4 pb-12"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={profile.isRefetching}
+            onRefresh={() => void profile.refetch()}
+            tintColor={colors.leaf700}
+            colors={[colors.leaf700]}
+          />
+        }
+      >
         {/* Status card */}
         <View
           className={cn(
@@ -193,7 +231,7 @@ export default function ShipperVerificationScreen() {
             </View>
             {currentLicense && (
               <View className="rounded bg-leaf-100 px-2 py-0.5">
-                <AppText weight="bold" className="text-[10px] text-leaf-800">
+                <AppText weight="bold" className="text-xs text-leaf-800">
                   Đã tải lên
                 </AppText>
               </View>
@@ -218,7 +256,7 @@ export default function ShipperVerificationScreen() {
                 <Image source={{ uri: currentLicense }} style={{ width: '100%', height: '100%' }} contentFit="contain" />
                 <View className="absolute bottom-2 right-2 flex-row items-center gap-1 rounded-md bg-black/60 px-2 py-1">
                   <Camera size={12} color="#fff" />
-                  <AppText weight="bold" className="text-[11px] text-white">
+                  <AppText weight="bold" className="text-xs text-white">
                     Chụp lại
                   </AppText>
                 </View>
@@ -231,7 +269,7 @@ export default function ShipperVerificationScreen() {
                 <AppText weight="bold" className="text-sm text-leaf-700">
                   Chọn hoặc chụp ảnh GPLX
                 </AppText>
-                <AppText className="text-[11px] text-ink-muted">Hỗ trợ JPG, PNG (tối đa 10MB)</AppText>
+                <AppText className="text-xs text-ink-muted">Hỗ trợ JPG, PNG (tối đa 10MB)</AppText>
               </View>
             )}
           </Pressable>
@@ -248,7 +286,7 @@ export default function ShipperVerificationScreen() {
             </View>
             {currentVehicleDoc && (
               <View className="rounded bg-leaf-100 px-2 py-0.5">
-                <AppText weight="bold" className="text-[10px] text-leaf-800">
+                <AppText weight="bold" className="text-xs text-leaf-800">
                   Đã tải lên
                 </AppText>
               </View>
@@ -273,7 +311,7 @@ export default function ShipperVerificationScreen() {
                 <Image source={{ uri: currentVehicleDoc }} style={{ width: '100%', height: '100%' }} contentFit="contain" />
                 <View className="absolute bottom-2 right-2 flex-row items-center gap-1 rounded-md bg-black/60 px-2 py-1">
                   <Camera size={12} color="#fff" />
-                  <AppText weight="bold" className="text-[11px] text-white">
+                  <AppText weight="bold" className="text-xs text-white">
                     Chụp lại
                   </AppText>
                 </View>
@@ -286,7 +324,7 @@ export default function ShipperVerificationScreen() {
                 <AppText weight="bold" className="text-sm text-leaf-700">
                   Chọn hoặc chụp ảnh Cà vẹt xe
                 </AppText>
-                <AppText className="text-[11px] text-ink-muted">Hỗ trợ JPG, PNG (tối đa 10MB)</AppText>
+                <AppText className="text-xs text-ink-muted">Hỗ trợ JPG, PNG (tối đa 10MB)</AppText>
               </View>
             )}
           </Pressable>
@@ -308,6 +346,19 @@ export default function ShipperVerificationScreen() {
         subtitle="Chụp ảnh rõ nét đủ góc hoặc chọn từ thư viện"
         onClose={() => setPickerTarget(null)}
         onPick={(source) => pickerTarget && void pickDocument(pickerTarget, source)}
+      />
+
+      <ConfirmDialog
+        visible={reverifyConfirmOpen}
+        title="Gửi duyệt lại giấy tờ tài xế?"
+        message="Tài khoản đang hoạt động khi gửi lại giấy tờ mới sẽ tạm chuyển về trạng thái Chờ Quản trị viên duyệt lại. Bạn muốn tiếp tục?"
+        confirmLabel="Xác nhận gửi"
+        loading={update.isPending}
+        onConfirm={() => {
+          setReverifyConfirmOpen(false)
+          submitDocuments()
+        }}
+        onCancel={() => setReverifyConfirmOpen(false)}
       />
     </SafeAreaView>
   )

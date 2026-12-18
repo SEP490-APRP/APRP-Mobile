@@ -40,7 +40,9 @@ export function useShipperLocation(orderId: number) {
         data?.trackingActive === false ||
         data?.orderStatus === 'DELIVERED' ||
         data?.orderStatus === 'COMPLETED' ||
-        data?.orderStatus === 'FAILED'
+        data?.orderStatus === 'FAILED' ||
+        data?.orderStatus === 'CANCELLED' ||
+        data?.orderStatus === 'RETURNED_TO_SHOP'
       return connected || done ? false : POLL_MS
     },
     retry: 1,
@@ -50,7 +52,9 @@ export function useShipperLocation(orderId: number) {
     snapshot.data?.trackingActive === false ||
     snapshot.data?.orderStatus === 'DELIVERED' ||
     snapshot.data?.orderStatus === 'COMPLETED' ||
-    snapshot.data?.orderStatus === 'FAILED'
+    snapshot.data?.orderStatus === 'FAILED' ||
+    snapshot.data?.orderStatus === 'CANCELLED' ||
+    snapshot.data?.orderStatus === 'RETURNED_TO_SHOP'
 
   useEffect(() => {
     if (!Number.isFinite(orderId) || orderId <= 0 || isFinished) return
@@ -72,7 +76,14 @@ export function useShipperLocation(orderId: number) {
             }
             setGpsPaused(false)
             setLive((prev) => ({ ...prev, ...body }))
-            if (body.trackingActive === false || body.orderStatus === 'DELIVERED' || body.orderStatus === 'FAILED') {
+            if (
+              body.trackingActive === false ||
+              body.orderStatus === 'DELIVERED' ||
+              body.orderStatus === 'COMPLETED' ||
+              body.orderStatus === 'FAILED' ||
+              body.orderStatus === 'CANCELLED' ||
+              body.orderStatus === 'RETURNED_TO_SHOP'
+            ) {
               void client.deactivate()
             }
           } catch {

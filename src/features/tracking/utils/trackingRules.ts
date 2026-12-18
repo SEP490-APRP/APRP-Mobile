@@ -173,8 +173,8 @@ const JOURNEY: Record<TrackingRole, Record<DeliveryPhase, string>> = {
     FAILED: 'Giao hàng không thành công',
   },
   SHIPPER: {
-    TO_SHOP: 'Bạn đang di chuyển đến quán lấy hàng',
-    AT_SHOP: 'Bạn đã tới quán, đang nhận hàng',
+    TO_SHOP: 'Bạn đang di chuyển đến nhà vườn lấy hàng',
+    AT_SHOP: 'Bạn đã tới nhà vườn, đang nhận hàng',
     TO_BUYER: 'Bạn đang giao hàng đến khách',
     RETURN_TO_SHOP: 'Đơn giao thất bại · Mang hàng hoàn về nhà vườn',
     DELIVERED: 'Bạn đã giao hàng thành công',
@@ -182,13 +182,23 @@ const JOURNEY: Record<TrackingRole, Record<DeliveryPhase, string>> = {
   },
 }
 
-export const journeyText = (role: TrackingRole, phase: DeliveryPhase) => JOURNEY[role][phase]
+const RETURN_SHIPPER_JOURNEY: Record<DeliveryPhase, string> = {
+  TO_SHOP: 'Bạn đang đến điểm lấy hàng hoàn từ khách',
+  AT_SHOP: 'Bạn đã tới chỗ khách, đang lấy hàng hoàn',
+  TO_BUYER: 'Bạn đang trả hàng hoàn về nhà vườn',
+  RETURN_TO_SHOP: 'Bạn đang trả hàng hoàn về nhà vườn',
+  DELIVERED: 'Đã trả hàng hoàn về nhà vườn thành công',
+  FAILED: 'Thu hồi hàng hoàn không thành công',
+}
+
+export const journeyText = (role: TrackingRole, phase: DeliveryPhase, mode: 'DELIVERY' | 'RETURN' = 'DELIVERY') =>
+  mode === 'RETURN' && role === 'SHIPPER' ? RETURN_SHIPPER_JOURNEY[phase] : JOURNEY[role][phase]
 
 /** Dòng gợi ý khi xe đang bị ẩn với vai trò này */
 export function hiddenShipperHint(role: TrackingRole): string {
   return role === 'BUYER'
     ? 'Vị trí xe sẽ hiện khi tài xế lấy hàng rời nhà vườn'
-    : 'Tài xế đã lấy hàng tại quán và đang đi giao'
+    : 'Tài xế đã lấy hàng tại nhà vườn và đang đi giao'
 }
 
 /** Hướng xe (độ, 0 = Bắc) giữa hai điểm, để xoay icon */

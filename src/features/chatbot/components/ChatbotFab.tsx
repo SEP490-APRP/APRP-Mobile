@@ -15,8 +15,8 @@ const EDGE_GAP = 16
 /** Chừa chỗ cho thanh tab (cao khoảng 66). */
 const TAB_BAR_HEIGHT = 66
 
-/** Các màn không nên bị che hoặc thoát giữa chừng (ẩn ở màn toàn trang, form/editor, bản đồ và Chat P2P). */
-const HIDDEN_PATTERN = /^\/(?:buyer|shop|shipper)\/(?:chatbot|checkout|payment|campaign-orders|campaign-map|tracking\/|return-tracking\/|meal-plan(?:\/|$)|messages(?:\/|$)|chat(?:\/|$)|campaign\/|product\/|bundle|voucher-new|blog-editor|dispute\/|combo\/builder|story\/|verification|health-profile|profile-edit|profile$|password)/
+/** Các màn không nên bị che hoặc thoát giữa chừng (ẩn ở màn toàn trang, form/editor, bản đồ, thao tác giao/ví và Chat P2P). */
+const HIDDEN_PATTERN = /^\/(?:buyer|shop|shipper)\/(?:chatbot|checkout|payment|campaign-orders|campaign-map|tracking\/|return-tracking\/|order\/|return\/|wallet|wallet-tx\/|earnings|notifications|settings|support|meal-plan(?:\/|$)|messages(?:\/|$)|chat(?:\/|$)|campaign\/|product\/|bundle|voucher-new|blog-editor|dispute\/|combo\/builder|story\/|verification|health-profile|profile-edit|profile$|password)/
 
 /** Nút mở chat kéo được. Chuyển từ ChatBotFAB của app cũ, giao diện theo APRP-Mobile. */
 export function ChatbotFab({ role }: { role: ChatbotRole }) {

@@ -27,7 +27,9 @@ import { useLogout } from '@/features/auth'
 import { useMyHubTrips, useMyShipperPreOrders } from '@/features/campaign'
 import { useMyProfile } from '@/features/profile'
 import { useNotificationUnreadCount } from '@/features/notification'
+import { money } from '@/features/product'
 import { earningsSummary, useShipperHistory, useShipperMyReturns, useShipperStatus } from '@/features/shipper'
+import { useMyWallet } from '@/features/wallet'
 import { useAuth } from '@/stores'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
@@ -49,6 +51,7 @@ export default function ShipperAccount() {
   const { user } = useAuth()
   const profile = useMyProfile()
   const status = useShipperStatus()
+  const wallet = useMyWallet()
   const history = useShipperHistory()
   const myReturns = useShipperMyReturns()
   const myTrips = useMyHubTrips()
@@ -88,12 +91,19 @@ export default function ShipperAccount() {
 
   const refresh = () => {
     void profile.refetch()
+    void wallet.refetch()
     void history.refetch()
     void myReturns.refetch()
     void myTrips.refetch()
     void myPreOrders.refetch()
     void status.refetch()
   }
+
+  const walletAvail =
+    wallet.data != null
+      ? Number(wallet.data.availableBalance ?? Number(wallet.data.balance ?? 0) - Number(wallet.data.codReserved ?? 0))
+      : null
+  const isKycVerified = p?.kycStatus === 'APPROVED' || p?.kycStatus === 'ACTIVE' || p?.status === 'ACTIVE'
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
@@ -171,9 +181,28 @@ export default function ShipperAccount() {
                 </AppText>
                 <AppText className="text-xs text-ink-muted">{hint}</AppText>
               </View>
+              {label === 'Ví tài xế' && walletAvail != null && (
+                <View className="mr-1 rounded-full bg-leaf-50 px-2.5 py-0.5 border border-leaf-200">
+                  <AppText weight="bold" className={cn('text-xs', walletAvail < 0 ? 'text-sale' : 'text-leaf-800')}>
+                    {money(walletAvail)}
+                  </AppText>
+                </View>
+              )}
+              {label === 'Xác minh tài xế' && p != null && (
+                <View
+                  className={cn(
+                    'mr-1 rounded-full px-2.5 py-0.5',
+                    isKycVerified ? 'bg-emerald-50 border border-emerald-200' : 'bg-amber-50 border border-amber-200',
+                  )}
+                >
+                  <AppText weight="bold" className={cn('text-xs', isKycVerified ? 'text-emerald-800' : 'text-amber-800')}>
+                    {isKycVerified ? 'Đã duyệt' : 'Chờ duyệt'}
+                  </AppText>
+                </View>
+              )}
               {label === 'Thông báo' && unreadNotif > 0 && (
                 <View className="mr-1 h-5 min-w-[20px] items-center justify-center rounded-full bg-sale px-1.5">
-                  <AppText weight="bold" className="text-[10px] text-white">
+                  <AppText weight="bold" className="text-xs text-white">
                     {unreadNotif > 99 ? '99+' : unreadNotif}
                   </AppText>
                 </View>

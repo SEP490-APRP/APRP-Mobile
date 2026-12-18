@@ -1,9 +1,10 @@
-import { router, useLocalSearchParams } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ChevronRight, LocateOff, Power, RefreshCw, Truck, Zap } from 'lucide-react-native'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, BackHandler, FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, BottomSheet, Button, EmptyState, ErrorState, Skeleton } from '@/components/ui'
+import { AppText, BottomSheet, Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui'
 import { CampaignEntryCard, useMyHubTrips, useMyShipperPreOrders } from '@/features/campaign'
 import { orderIdOf } from '@/features/order/utils/orderStatus'
 import { money } from '@/features/product'
@@ -48,6 +49,8 @@ export default function ShipperHome() {
   const ready = useReadyOrders(online, gps.position)
   const wallet = useMyWallet()
   const [topupOpen, setTopupOpen] = useState(false)
+  const [topupMissing, setTopupMissing] = useState(0)
+  const [acceptReturnId, setAcceptReturnId] = useState<number | null>(null)
   const active = useActiveOrders()
   const accept = useAcceptOrder()
   const showToast = useUiStore((s) => s.showToast)
@@ -87,21 +90,23 @@ export default function ShipperHome() {
   const available = wallet.data?.availableBalance ?? wallet.data?.balance
   const reserve = picked ? codReserveCheck(picked, available) : { required: 0, missing: 0 }
 
-  useEffect(() => {
-    let lastBackPress = 0
-    const onBackPress = () => {
-      const now = Date.now()
-      if (now - lastBackPress < 2000) {
-        BackHandler.exitApp()
+  useFocusEffect(
+    useCallback(() => {
+      let lastBackPress = 0
+      const onBackPress = () => {
+        const now = Date.now()
+        if (now - lastBackPress < 2000) {
+          BackHandler.exitApp()
+          return true
+        }
+        lastBackPress = now
+        showToast('Nhấn lần nữa để thoát ứng dụng')
         return true
       }
-      lastBackPress = now
-      showToast('Nhấn lần nữa để thoát ứng dụng')
-      return true
-    }
-    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress)
-    return () => sub.remove()
-  }, [showToast])
+      const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress)
+      return () => sub.remove()
+    }, [showToast]),
+  )
 
   const switchOnline = async () => {
     if (online) {
@@ -334,6 +339,7 @@ export default function ShipperHome() {
 
   return (
     <SafeAreaView className="flex-1 bg-leaf-800" edges={['top']}>
+      <StatusBar style="light" />
       <FlatList
         className="bg-paper"
         data={online ? (orderType === 'DELIVERY' ? orders : returnsList) : []}
@@ -343,7 +349,7 @@ export default function ShipperHome() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={refresh}
-            tintColor={colors.white}
+            tintColor={colors.leaf700}
             colors={[colors.leaf700]}
           />
         }
@@ -360,7 +366,7 @@ export default function ShipperHome() {
                     onPress={() => setOrderType('DELIVERY')}
                     className={cn(
                       'flex-1 items-center rounded-lg py-2',
-                      orderType === 'DELIVERY' ? 'bg-white shadow-xs' : '',
+                      orderType === 'DELIVERY' ? 'bg-white shadow-sm' : '',
                     )}
                   >
                     <AppText
@@ -374,7 +380,7 @@ export default function ShipperHome() {
                     onPress={() => setOrderType('RETURNS')}
                     className={cn(
                       'flex-1 items-center rounded-lg py-2',
-                      orderType === 'RETURNS' ? 'bg-white shadow-xs' : '',
+                      orderType === 'RETURNS' ? 'bg-white shadow-sm' : '',
                     )}
                   >
                     <AppText
@@ -406,7 +412,7 @@ export default function ShipperHome() {
             const ret = item as any
             return (
               <View className={cn('px-4', index === 0 && 'pt-3')}>
-                <View className="gap-3 rounded-2xl border border-line bg-white p-4 shadow-2xs">
+                <View className="gap-3 rounded-2xl border border-line bg-white p-4 shadow-sm">
                   <Pressable
                     onPress={() => router.push({ pathname: '/shipper/return/[id]' as any, params: { id: String(ret.id) } })}
                     className="gap-3 active:opacity-80"
@@ -423,7 +429,7 @@ export default function ShipperHome() {
                           Thực nhận: {money(netShipperFee(Number(ret.returnShippingFee ?? 0)))}
                         </AppText>
                         {Number(ret.returnShippingFee ?? 0) > 0 && (
-                          <AppText className="text-[11px] text-ink-muted">
+                          <AppText className="text-xs text-ink-muted">
                             Cước {money(ret.returnShippingFee ?? 0)} · -3% phí sàn
                           </AppText>
                         )}
@@ -451,15 +457,7 @@ export default function ShipperHome() {
                     icon={busy ? undefined : ChevronRight}
                     disabled={busy || acceptReturn.isPending}
                     loading={acceptReturn.isPending && acceptReturn.variables === ret.id}
-                    onPress={() => {
-                      acceptReturn.mutate(ret.id, {
-                        onSuccess: () => {
-                          showToast(`Đã nhận đơn hoàn #${ret.id}. Hãy liên hệ người mua để lấy hàng!`)
-                          router.navigate('/shipper/delivering')
-                        },
-                        onError: (e) => showToast(shipperErrorMessage(e, 'Chưa nhận được đơn hoàn.')),
-                      })
-                    }}
+                    onPress={() => setAcceptReturnId(ret.id)}
                     className="min-h-[44px] px-3"
                     textClassName="text-sm"
                   />
@@ -505,7 +503,17 @@ export default function ShipperHome() {
               textClassName="text-sm"
             />
             {reserve.missing > 0 ? (
-              <Button title="Nạp ví" variant="primary" onPress={() => setTopupOpen(true)} className="min-h-[48px] flex-[1.4] px-3" textClassName="text-sm" />
+              <Button
+                title="Nạp ví"
+                variant="primary"
+                onPress={() => {
+                  setTopupMissing(reserve.missing)
+                  setPicked(null)
+                  setTopupOpen(true)
+                }}
+                className="min-h-[48px] flex-[1.4] px-3"
+                textClassName="text-sm"
+              />
             ) : (
               <Button
                 title={reserve.required > 0 ? 'Ký quỹ & nhận' : 'Nhận đơn'}
@@ -525,9 +533,29 @@ export default function ShipperHome() {
       </BottomSheet>
       <TopupSheet
         visible={topupOpen}
-        missing={reserve.missing}
+        missing={topupMissing}
         onClose={() => setTopupOpen(false)}
         onPaid={() => void wallet.refetch()}
+      />
+      <ConfirmDialog
+        visible={acceptReturnId != null}
+        title={`Nhận đơn hoàn trả #${acceptReturnId ?? ''}?`}
+        message="Sau khi nhận, bạn sẽ đi lấy hàng từ người mua và giao trả lại cho nhà vườn."
+        confirmLabel="Xác nhận nhận"
+        loading={acceptReturn.isPending}
+        onConfirm={() => {
+          const targetId = acceptReturnId
+          setAcceptReturnId(null)
+          if (!targetId) return
+          acceptReturn.mutate(targetId, {
+            onSuccess: () => {
+              showToast(`Đã nhận đơn hoàn #${targetId}. Hãy liên hệ người mua để lấy hàng!`)
+              router.navigate('/shipper/delivering')
+            },
+            onError: (e) => showToast(shipperErrorMessage(e, 'Chưa nhận được đơn hoàn.')),
+          })
+        }}
+        onCancel={() => setAcceptReturnId(null)}
       />
     </SafeAreaView>
   )

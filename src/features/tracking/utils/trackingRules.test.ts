@@ -4,7 +4,9 @@ import {
   DEFAULT_DEST,
   effectivePhase,
   formatUpdatedAt,
+  hiddenShipperHint,
   isShipperVisible,
+  journeyText,
   resolveEndpoints,
   routesForRole,
   shipperPosition,
@@ -62,6 +64,13 @@ describe('trackingRules', () => {
     expect(isShipperVisible('BUYER', 'TO_BUYER', true, 'DELIVERED')).toBe(false)
     expect(routesForRole('BUYER')).toEqual({ toShop: false, toBuyer: true })
     expect(routesForRole('SHOP')).toEqual({ toShop: true, toBuyer: false })
+  })
+
+  it('hiển thị đúng ngữ cảnh nhà vườn và đơn hoàn trả', () => {
+    expect(journeyText('SHIPPER', 'TO_SHOP')).toContain('nhà vườn')
+    expect(journeyText('SHIPPER', 'TO_SHOP', 'RETURN')).toContain('hàng hoàn')
+    expect(journeyText('SHIPPER', 'TO_BUYER', 'RETURN')).toContain('nhà vườn')
+    expect(hiddenShipperHint('SHOP')).toContain('nhà vườn')
   })
 
   it('tính hướng xe', () => {

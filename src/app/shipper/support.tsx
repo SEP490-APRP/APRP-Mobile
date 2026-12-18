@@ -26,11 +26,11 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Khách hàng không nghe máy hoặc thuê bao không liên lạc được?',
-    a: 'Theo quy định của sàn, bạn cần thực hiện tối thiểu 3 cuộc gọi cách nhau ít nhất 3 phút. Nếu khách vẫn không bắt máy, bấm "Báo thất bại" -> chọn "Không liên lạc được" (hệ thống sẽ tự đếm số cuộc gọi), sau đó mang hàng bàn giao lại cho nhà vườn.',
+    a: 'Theo quy định của sàn, bạn cần thực hiện tối thiểu 3 cuộc gọi trước khi báo thất bại. Khi mở màn "Báo thất bại" -> chọn "Không liên lạc được", bạn nhập số lần đã gọi (từ 3 lần trở lên) và chụp/chọn ảnh bằng chứng, sau đó mang hàng bàn giao lại cho nhà vườn hoặc Hub.',
   },
   {
     q: 'Tiền ký quỹ COD được hoàn lại vào ví khi nào?',
-    a: 'Ngay khi bạn xác nhận giao hàng thành công hoặc báo giao thất bại (hàng hoàn kho), số tiền ký quỹ sẽ được hệ thống tự động giải phóng và cộng lại ngay lập tức vào Số dư khả dụng của bạn.',
+    a: 'Khi bạn giao hàng thành công, hệ thống đối soát trừ đúng tiền mặt COD đã thu vào khoản ký quỹ. Nếu đơn COD giao thất bại, tiền ký quỹ COD được hoàn lại ngay sau khi Nhà vườn hoặc Quản lý Hub xác nhận đã nhận lại đủ hàng hoàn (hoặc sau thời hạn tự động xác nhận nếu có).',
   },
   {
     q: 'Khách hàng yêu cầu đổi địa chỉ giao hàng xa hơn?',
@@ -50,7 +50,7 @@ export default function ShipperSupportScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+    <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
       {/* Header */}
       <View className="flex-row items-center gap-2 border-b border-line bg-white px-4 py-3">
         <BackButton onPress={() => router.back()} />

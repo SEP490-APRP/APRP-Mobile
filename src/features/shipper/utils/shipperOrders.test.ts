@@ -64,8 +64,11 @@ describe('shipperOrders', () => {
     expect(sortReadyOrders([near, far]).map((o) => o.orderId)).toEqual([3, 2])
   })
 
-  it('chỉ đơn COD mới phải thu tiền', () => {
+  it('chỉ đơn COD mới phải thu tiền và không cộng nhầm totalAmount khi codAmount = 0', () => {
     expect(codToCollect(order({ codAmount: 244000 }))).toBe(244000)
+    expect(codToCollect(order({ paymentMethod: 'COD', codAmount: 0, totalAmount: 150000, walletPaidAmount: 150000 }))).toBe(0)
+    expect(codToCollect(order({ paymentMethod: 'COD', amountDue: 30000, totalAmount: 150000, walletPaidAmount: 120000 }))).toBe(30000)
+    expect(codToCollect(order({ paymentMethod: 'COD', totalAmount: 150000, walletPaidAmount: 100000 }))).toBe(50000)
     expect(codToCollect(order({ paymentMethod: 'PAYOS', codAmount: 0 }))).toBe(0)
   })
 

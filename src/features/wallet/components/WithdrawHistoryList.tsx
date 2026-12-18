@@ -1,6 +1,7 @@
-import { CheckCircle2, ChevronDown, ChevronUp, Clock, XCircle } from 'lucide-react-native'
+import { Image } from 'expo-image'
+import { CheckCircle2, ChevronDown, ChevronUp, Clock, ExternalLink, XCircle } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Linking, Pressable, ScrollView, View } from 'react-native'
 import { AppText, EmptyState, Skeleton } from '@/components/ui'
 import { money } from '@/features/product'
 import { WITHDRAW_STATUS_LABEL } from '@/services/wallet.service'
@@ -89,7 +90,7 @@ export function WithdrawHistoryList() {
       {/* Tóm tắt nhanh các lệnh rút */}
       <View className="flex-row gap-2.5">
         <View className="flex-1 rounded-card border border-leaf-200 bg-leaf-50/70 p-3">
-          <AppText className="text-[10px] font-semibold uppercase text-leaf-800">
+          <AppText className="text-xs font-semibold uppercase text-leaf-800">
             Đã chuyển khoản
           </AppText>
           <AppText weight="extrabold" className="mt-0.5 text-sm text-leaf-900">
@@ -97,7 +98,7 @@ export function WithdrawHistoryList() {
           </AppText>
         </View>
         <View className="flex-1 rounded-card border border-amber-200 bg-amber-50/70 p-3">
-          <AppText className="text-[10px] font-semibold uppercase text-amber-800">
+          <AppText className="text-xs font-semibold uppercase text-amber-800">
             Đang chờ duyệt ({counts.pending})
           </AppText>
           <AppText weight="extrabold" className="mt-0.5 text-sm text-amber-900">
@@ -210,7 +211,7 @@ export function WithdrawHistoryList() {
           return (
             <View
               key={item.id}
-              className="overflow-hidden rounded-2xl border border-line bg-white shadow-xs"
+              className="overflow-hidden rounded-2xl border border-line bg-white shadow-sm"
             >
               {/* Hàng thu gọn — bấm để mở/đóng chi tiết */}
               <Pressable
@@ -256,7 +257,7 @@ export function WithdrawHistoryList() {
                   >
                     <AppText
                       weight="bold"
-                      className="text-[11px]"
+                      className="text-xs"
                       style={{ color: meta.color }}
                     >
                       {shortStatusLabel}
@@ -359,6 +360,42 @@ export function WithdrawHistoryList() {
                       </AppText>
                     </View>
                   )}
+
+                  {(() => {
+                    const proofs = [
+                      ...(item.proofImageUrls ?? []),
+                      ...(item.proofImageUrl && !(item.proofImageUrls ?? []).includes(item.proofImageUrl) ? [item.proofImageUrl] : []),
+                    ].filter(Boolean)
+                    if (proofs.length === 0) return null
+                    return (
+                      <View className="gap-1.5 rounded-xl border border-leaf-200/70 bg-white p-2.5">
+                        <AppText weight="bold" className="text-xs text-leaf-800">
+                          Ảnh chứng từ chuyển khoản ({proofs.length})
+                        </AppText>
+                        <View className="flex-row flex-wrap gap-2">
+                          {proofs.map((url, idx) => (
+                            <Pressable
+                              key={`${url}-${idx}`}
+                              onPress={() => void Linking.openURL(url).catch(() => undefined)}
+                              className="overflow-hidden rounded-lg border border-line bg-slate-100"
+                            >
+                              <Image
+                                source={{ uri: url }}
+                                className="h-20 w-20"
+                                contentFit="cover"
+                              />
+                              <View className="flex-row items-center justify-center gap-1 bg-white/95 py-0.5">
+                                <ExternalLink size={10} color="#15803d" />
+                                <AppText weight="semibold" className="text-xs text-leaf-800">
+                                  Mở ảnh
+                                </AppText>
+                              </View>
+                            </Pressable>
+                          ))}
+                        </View>
+                      </View>
+                    )
+                  })()}
                 </View>
               )}
             </View>

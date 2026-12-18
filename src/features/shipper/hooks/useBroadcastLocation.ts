@@ -132,6 +132,19 @@ export function useBroadcastLocation(orderId: number | undefined, orderStatus?: 
         client.activate()
         return
       }
+      const seedPos =
+        (await Location.getLastKnownPositionAsync().catch(() => null)) ??
+        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null))
+      if (!cancelled && seedPos) {
+        last.current = { latitude: seedPos.coords.latitude, longitude: seedPos.coords.longitude }
+      }
+      client.onConnect = () => {
+        if (cancelled) return
+        set(useBroadcastState.getState().state === 'no-permission' ? 'no-permission' : 'live')
+        if (last.current && useBroadcastState.getState().fakeScope?.kind !== 'order') {
+          send({ ...last.current, deliveryPhase: phaseRef.current })
+        }
+      }
       client.activate()
       watch = await Location.watchPositionAsync(
         { accuracy: Location.Accuracy.High, timeInterval: SEND_MS, distanceInterval: 10 },
@@ -153,6 +166,10 @@ export function useBroadcastLocation(orderId: number | undefined, orderStatus?: 
     return () => {
       cancelled = true
       set('off')
+      const st = useBroadcastState.getState()
+      if (st.fakeScope?.kind === 'order') {
+        st.clearFakeGps()
+      }
       watch?.remove()
       if (timer) clearInterval(timer)
       void client.deactivate()
