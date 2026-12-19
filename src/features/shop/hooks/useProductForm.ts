@@ -46,7 +46,12 @@ export function useProductForm(initial: ProductFormValues) {
     }
     const category = rawCategories.find((c) => c.categoryId === values.categoryId)
     suggest.mutate(
-      { productName: name, categoryId: values.categoryId, categoryName: category?.name ?? 'Nông sản' },
+      {
+        productName: name,
+        categoryId: values.categoryId,
+        categoryName: category?.name ?? 'Nông sản',
+        origin: values.origin.trim() || undefined,
+      },
       {
         onSuccess: (res) => {
           if (!res?.suggestedDescription) return showToast('AI chưa nghĩ ra mô tả, thử lại sau nhé.')

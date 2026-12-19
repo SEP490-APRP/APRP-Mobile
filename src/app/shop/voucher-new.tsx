@@ -11,6 +11,9 @@ import {
   digitsOnly,
   emptyVoucherForm,
   estimateShopVoucherRevenue,
+  ExpiryCalendarSheet,
+  formatDigits,
+  isoToVnDate,
   normalizeVoucherCode,
   useCreateShopVoucher,
   validateVoucher,
@@ -33,6 +36,7 @@ export default function NewShopVoucher() {
   const showToast = useUiStore((s) => s.showToast)
   const [v, setV] = useState<VoucherFormValues>(() => emptyVoucherForm())
   const [errors, setErrors] = useState<VoucherFormErrors>({})
+  const [calendarOpen, setCalendarOpen] = useState(false)
 
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/shop/vouchers'))
   const change = (patch: Partial<VoucherFormValues>) => {
@@ -136,7 +140,7 @@ export default function NewShopVoucher() {
           <View className="flex-row gap-3">
             <TextField
               label={percent ? 'Giảm (%) *' : 'Giảm (đ) *'}
-              value={v.discountValue}
+              value={percent ? v.discountValue : formatDigits(v.discountValue)}
               onChangeText={(t) => change({ discountValue: digitsOnly(t).slice(0, percent ? 3 : 9) })}
               keyboardType="number-pad"
               error={errors.discountValue}
@@ -145,7 +149,7 @@ export default function NewShopVoucher() {
             {percent ? (
               <TextField
                 label="Giảm tối đa (đ)"
-                value={v.maxDiscount}
+                value={formatDigits(v.maxDiscount)}
                 onChangeText={(t) => change({ maxDiscount: digitsOnly(t).slice(0, 9) })}
                 keyboardType="number-pad"
                 placeholder="Không giới hạn"
@@ -155,7 +159,7 @@ export default function NewShopVoucher() {
             ) : (
               <TextField
                 label="Đơn tối thiểu (đ) *"
-                value={v.minOrderValue}
+                value={formatDigits(v.minOrderValue)}
                 onChangeText={(t) => change({ minOrderValue: digitsOnly(t).slice(0, 9) })}
                 keyboardType="number-pad"
                 error={errors.minOrderValue}
@@ -166,7 +170,7 @@ export default function NewShopVoucher() {
           {percent && (
             <TextField
               label="Đơn tối thiểu (đ) *"
-              value={v.minOrderValue}
+              value={formatDigits(v.minOrderValue)}
               onChangeText={(t) => change({ minOrderValue: digitsOnly(t).slice(0, 9) })}
               keyboardType="number-pad"
               error={errors.minOrderValue}
@@ -305,15 +309,29 @@ export default function NewShopVoucher() {
           </View>
 
           <View className="gap-2">
-            <TextField
-              label="Hết hạn ngày *"
-              icon={CalendarClock}
-              value={v.expiryDate}
-              onChangeText={(expiryDate) => change({ expiryDate })}
-              placeholder="NNNN-TT-NN"
-              maxLength={10}
-              error={errors.expiryDate}
-            />
+            <AppText weight="semibold" className="text-sm text-ink">
+              Hết hạn ngày *
+            </AppText>
+            <Pressable
+              onPress={() => setCalendarOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Chọn ngày hết hạn mã, hiện tại ${isoToVnDate(v.expiryDate)}`}
+              className={cn(
+                'min-h-[52px] flex-row items-center justify-between rounded-card border bg-white px-3.5 active:bg-leaf-50',
+                errors.expiryDate ? 'border-sale' : 'border-line-strong',
+              )}
+            >
+              <View className="flex-row items-center gap-2.5">
+                <CalendarClock size={18} color={colors.leaf700} />
+                <AppText weight="semibold" className="text-base text-ink">
+                  {isoToVnDate(v.expiryDate) || 'Chọn ngày hết hạn'}
+                </AppText>
+              </View>
+              <AppText weight="bold" className="text-xs text-leaf-700">
+                Chọn lịch
+              </AppText>
+            </Pressable>
+            {!!errors.expiryDate && <AppText className="text-caption text-sale">{errors.expiryDate}</AppText>}
             <View className="flex-row flex-wrap gap-2">
               {EXPIRY_PRESETS.map((d) => {
                 const date = addDays(d)
@@ -331,12 +349,20 @@ export default function NewShopVoucher() {
                     )}
                   >
                     <AppText weight="semibold" className={cn('text-sm', active ? 'text-leaf-800' : 'text-ink-muted')}>
-                      {d} ngày
+                      +{d} ngày
                     </AppText>
                   </Pressable>
                 )
               })}
             </View>
+            <ExpiryCalendarSheet
+              visible={calendarOpen}
+              selectedIso={v.expiryDate}
+              minIso={addDays(1)}
+              title="Chọn ngày hết hạn mã giảm giá"
+              onSelect={(expiryDate) => change({ expiryDate })}
+              onClose={() => setCalendarOpen(false)}
+            />
           </View>
 
           <View className="flex-row items-center rounded-card border border-line bg-white pr-3">

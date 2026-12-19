@@ -8,7 +8,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Text,
   TextInput,
   View,
 } from 'react-native'
@@ -153,7 +152,7 @@ export default function ShopBundleEditor() {
         productType: kind,
         mealType: isCombo ? values.mealType : undefined,
         categoryName: isCombo ? 'Combo món ăn tiện lợi' : 'Hộp mù nông sản',
-        origin: formatComboRegionLabel(values.region) || 'Miền Trung',
+        origin: formatComboRegionLabel(values.region) || undefined,
         includedItems: items.map((it) => it.productName),
         currentDescription: values.description || undefined,
       },
@@ -177,7 +176,7 @@ export default function ShopBundleEditor() {
       { id: id || undefined, values, items, image, imageUrl },
       {
         onSuccess: () => {
-          showToast(id ? `Đã lưu ${label} "${name}".` : `Đã tạo ${label} "${name}" và gửi duyệt.`)
+          showToast(id ? `Đã lưu ${label} "${name}".` : `Đã tạo và mở bán ${label} "${name}".`)
           goBack()
         },
         onError: (err) => {
@@ -314,6 +313,7 @@ export default function ShopBundleEditor() {
 
           <TextField
             label={isCombo ? 'Tên combo *' : 'Tên túi mù *'}
+            labelRight={`${values.name.length}/${BUNDLE_NAME_MAX[kind]} ký tự`}
             value={values.name}
             onChangeText={(name) => change({ name })}
             placeholder={isCombo ? 'VD: Combo lẩu nấm & rau vườn cuối tuần' : 'VD: Túi mù nông sản giải cứu 5kg'}
@@ -355,34 +355,66 @@ export default function ShopBundleEditor() {
             />
           </View>
 
-          {market > 0 && (
-            <View
-              className={cn('flex-row gap-2.5 rounded-card p-3.5', saving.overpriced ? 'bg-amber-50' : 'bg-leaf-50')}
-            >
-              {saving.overpriced ? (
-                <TriangleAlert size={17} color="#b45309" />
-              ) : (
-                <Info size={17} color={colors.leaf700} />
-              )}
-              <View className="flex-1 gap-0.5">
-                <AppText className="text-sm text-ink">
-                  Mua lẻ các món này hết <Text style={{ fontFamily: fontFamily.bold }}>{money(market)}</Text> mỗi gói.
+          {id > 0 && (detail.data?.previous?.soldQuantity ?? 0) > 0 && (
+            <AppText className="-mt-3 text-xs text-ink-muted">
+              Đã bán {detail.data?.previous?.soldQuantity} gói — tổng số gói phát hành phải từ mức này trở lên.
+            </AppText>
+          )}
+
+          {/* Tổng giá thị trường (Tự động tính) & so sánh tiết kiệm */}
+          <View
+            className={cn(
+              'gap-2 rounded-card border p-3.5',
+              market > 0 && saving.overpriced
+                ? 'border-amber-200 bg-amber-50'
+                : 'border-leaf-200 bg-leaf-50/80',
+            )}
+          >
+            <View className="flex-row items-center justify-between gap-2">
+              <View className="flex-row items-center gap-1.5">
+                {market > 0 && saving.overpriced ? (
+                  <TriangleAlert size={16} color="#b45309" />
+                ) : (
+                  <Info size={16} color={colors.leaf700} />
+                )}
+                <AppText weight="bold" className="text-xs text-ink">
+                  Tổng giá thị trường
                 </AppText>
-                <AppText
-                  weight="semibold"
-                  className={cn('text-sm', saving.overpriced ? 'text-amber-800' : 'text-leaf-800')}
-                >
-                  {price <= 0
-                    ? 'Nhập giá bán thấp hơn giá mua lẻ để thu hút khách.'
-                    : saving.overpriced
-                      ? `Giá ${label} đang cao hơn mua lẻ, khách sẽ khó chọn.`
-                      : saving.percent > 0
-                        ? `Khách tiết kiệm ${saving.percent}% so với mua lẻ.`
-                        : 'Giá bằng mua lẻ.'}
+              </View>
+              <View className="rounded-md bg-emerald-100 px-2 py-0.5">
+                <AppText weight="bold" className="text-[10px] text-emerald-800">
+                  Tự động tính
                 </AppText>
               </View>
             </View>
-          )}
+            <View className="flex-row items-baseline justify-between gap-2">
+              <AppText className="text-xs text-ink-muted">Ước tính khi mua lẻ từng món:</AppText>
+              <AppText weight="extrabold" className="text-base text-leaf-800">
+                {money(market)}
+              </AppText>
+            </View>
+            <AppText
+              weight={market > 0 ? 'semibold' : 'regular'}
+              className={cn(
+                'text-xs',
+                market <= 0
+                  ? 'text-ink-muted'
+                  : saving.overpriced
+                    ? 'text-amber-800'
+                    : 'text-leaf-800',
+              )}
+            >
+              {market <= 0
+                ? 'Chọn nông sản để tự cộng tổng giá mua lẻ.'
+                : price <= 0
+                  ? 'Nhập giá bán thấp hơn mua lẻ để dễ bán.'
+                  : saving.overpriced
+                    ? `Đang cao hơn mua lẻ ${money(price - market)}, khách dễ bỏ qua.`
+                    : saving.percent > 0
+                      ? `Khách tiết kiệm ${saving.percent}% (${money(market - price)}) so với mua lẻ.`
+                      : 'Giá bán bằng đúng tổng giá mua lẻ.'}
+            </AppText>
+          </View>
 
           {isCombo ? (
             <View className="rounded-card border border-line bg-white">
@@ -437,16 +469,16 @@ export default function ShopBundleEditor() {
           ) : (
             <View className="gap-1.5">
               <AppText weight="semibold" className="text-sm text-ink">
-                Khẩu phần, trọng lượng
+                Ghi chú & Trọng lượng
               </AppText>
               <TextInput
                 value={values.note}
                 onChangeText={(note) => change({ note })}
-                placeholder="VD: Khoảng 5kg, rau củ quả tươi thu hoạch trong ngày"
+                placeholder="VD: Trọng lượng ~5kg, gồm rau củ quả tươi trong ngày"
                 placeholderTextColor={colors.inkSubtle}
-                accessibilityLabel="Khẩu phần, trọng lượng"
+                accessibilityLabel="Ghi chú & Trọng lượng"
                 multiline
-                maxLength={200}
+                maxLength={255}
                 textAlignVertical="top"
                 className="min-h-[72px] rounded-card border border-line-strong bg-white px-3.5 py-2.5 text-base text-ink"
                 style={{ fontFamily: fontFamily.regular }}

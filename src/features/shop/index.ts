@@ -33,6 +33,7 @@ export * from './utils/shopStats'
 export { OrderItemRow, PaymentChip, ShopOrderCard, StageHint, WeightPledge } from './components/ShopOrderCard'
 export { ImageSourceSheet } from './components/ImageSourceSheet'
 export { ProductFormFields } from './components/ProductFormFields'
+export { ExpiryCalendarSheet } from './components/ExpiryCalendarSheet'
 export { ShopListingCard } from './components/ShopListingCard'
 export {
   useProductForm,

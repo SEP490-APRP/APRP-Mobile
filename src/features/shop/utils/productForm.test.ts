@@ -16,13 +16,21 @@ import {
 } from './productForm'
 
 const NOW = new Date(2026, 9, 23)
-const valid = { ...emptyProductForm(NOW), name: 'Cà chua bi Đà Lạt', categoryId: 2, price: '35000', stock: '40' }
+const valid = {
+  ...emptyProductForm(NOW),
+  name: 'Cà chua bi Đà Lạt',
+  categoryId: 2,
+  origin: 'Đà Lạt (Lâm Đồng)',
+  price: '35000',
+  stock: '40',
+}
 
 describe('productForm', () => {
-  it('mặc định hạn dùng 10 ngày, đơn vị kg', () => {
+  it('mặc định hạn dùng 10 ngày, đơn vị kg, vùng trồng rỗng để người bán tự chọn', () => {
     const f = emptyProductForm(NOW)
     expect(f.expiryDate).toBe('2026-11-02')
     expect(f.unit).toBe('kg')
+    expect(f.origin).toBe('')
     expect(addDays(3, NOW)).toBe('2026-10-26')
   })
 
@@ -33,6 +41,7 @@ describe('productForm', () => {
         ...valid,
         name: 'Cà',
         categoryId: undefined,
+        origin: '   ',
         price: '0',
         stock: '1.5',
         expiryDate: '2026-10-01',
@@ -40,15 +49,16 @@ describe('productForm', () => {
       },
       '2026-10-23',
     )
-    expect(Object.keys(e).sort()).toEqual(['categoryId', 'discountPercent', 'expiryDate', 'name', 'price', 'stock'])
+    expect(Object.keys(e).sort()).toEqual(['categoryId', 'discountPercent', 'expiryDate', 'name', 'origin', 'price', 'stock'])
     expect(validateProductForm({ ...valid, expiryDate: '23/10/2026' }, '2026-10-23').expiryDate).toMatch(/NNNN/)
   })
 
   it('đổi form thành request và ngược lại', () => {
-    const req = toProductRequest({ ...valid, description: '  ngọt  ', discountPercent: '15' })
+    const req = toProductRequest({ ...valid, origin: '  Bến Tre ', description: '  ngọt  ', discountPercent: '15' })
     expect(req).toEqual({
       productName: 'Cà chua bi Đà Lạt',
       categoryId: 2,
+      origin: 'Bến Tre',
       unit: 'kg',
       sellingPrice: 35000,
       stockQuantity: 40,
@@ -59,6 +69,7 @@ describe('productForm', () => {
     const back = productToForm({
       id: 7,
       productName: 'Bơ 034',
+      origin: 'Đắk Lắk',
       unit: 'kg',
       price: 0,
       sellingPrice: 60000,
@@ -68,7 +79,14 @@ describe('productForm', () => {
       category: { categoryId: 5, name: 'Trái cây' },
       expiryDate: '2026-11-01T00:00:00',
     } as ProductResponse)
-    expect(back).toMatchObject({ name: 'Bơ 034', categoryId: 5, price: '60000', stock: '12', expiryDate: '2026-11-01' })
+    expect(back).toMatchObject({
+      name: 'Bơ 034',
+      categoryId: 5,
+      origin: 'Đắk Lắk',
+      price: '60000',
+      stock: '12',
+      expiryDate: '2026-11-01',
+    })
   })
 
   it('tiện ích nhỏ', () => {

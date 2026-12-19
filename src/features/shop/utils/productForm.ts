@@ -3,12 +3,25 @@ import type { ProductCreationRequest, ProductResponse } from '@/services/product
 /** Form đăng bán nông sản, chuyển từ productForm.schema.ts (zod) bản web. */
 export const PRODUCT_UNITS = ['kg', 'hộp', 'bó', 'túi', 'trái', 'thùng'] as const
 
+export const PRODUCT_ORIGIN_PRESETS = [
+  'Đà Lạt (Lâm Đồng)',
+  'Gia Lai',
+  'Bến Tre',
+  'Đắk Lắk',
+  'Mộc Châu (Sơn La)',
+  'Tiền Giang',
+  'Đồng Nai',
+  'Bình Thuận',
+  'Miền Tây',
+] as const
+
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 export const IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
 
 export interface ProductFormValues {
   name: string
   categoryId?: number
+  origin: string
   unit: string
   price: string
   stock: string
@@ -38,6 +51,7 @@ export function emptyProductForm(now = new Date()): ProductFormValues {
   return {
     name: '',
     categoryId: undefined,
+    origin: '',
     unit: 'kg',
     price: '',
     stock: '',
@@ -53,6 +67,7 @@ export function productToForm(p: ProductResponse): ProductFormValues {
   return {
     name: p.productName || p.name || '',
     categoryId,
+    origin: (p.origin ?? p.region ?? '').trim(),
     unit: 'kg',
     price: String(p.sellingPrice ?? p.price ?? ''),
     stock: String(p.stockQuantity ?? p.stock ?? ''),
@@ -84,6 +99,8 @@ export function validateProductForm(v: ProductFormValues, today = isoDate(new Da
   if (v.name.trim().length < 3) e.name = 'Tên nông sản cần ít nhất 3 ký tự'
   else if (v.name.trim().length > 100) e.name = 'Tên nông sản tối đa 100 ký tự'
   if (!v.categoryId) e.categoryId = 'Chọn danh mục cho nông sản'
+  if (!v.origin.trim()) e.origin = 'Chọn hoặc nhập vùng trồng / xuất xứ'
+  else if (v.origin.trim().length > 100) e.origin = 'Vùng trồng tối đa 100 ký tự'
   if (!v.unit) e.unit = 'Chọn đơn vị bán'
   const price = Number(v.price)
   if (!v.price || !Number.isInteger(price) || price <= 0) e.price = 'Giá bán phải là số nguyên lớn hơn 0'
@@ -102,6 +119,7 @@ export function toProductRequest(v: ProductFormValues): ProductCreationRequest {
   return {
     productName: v.name.trim(),
     categoryId: Number(v.categoryId),
+    origin: v.origin.trim() || undefined,
     unit: v.unit,
     sellingPrice: Number(v.price),
     stockQuantity: Number(v.stock),

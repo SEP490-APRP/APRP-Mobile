@@ -8,6 +8,7 @@ import { AppText } from './AppText'
 
 export type TextFieldProps = TextInputProps & {
   label: string
+  labelRight?: string
   icon?: LucideIcon
   error?: string
   /** Hiện nút ẩn/hiện cho ô mật khẩu */
@@ -16,7 +17,7 @@ export type TextFieldProps = TextInputProps & {
 }
 
 export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function TextField(
-  { label, icon: Icon, error, password = false, className, editable = true, ...props },
+  { label, labelRight, icon: Icon, error, password = false, className, editable = true, ...props },
   ref,
 ) {
   const [hidden, setHidden] = useState(true)
@@ -24,9 +25,12 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
 
   return (
     <View className={cn('gap-1.5', className)}>
-      <AppText weight="semibold" className="text-sm text-ink">
-        {label}
-      </AppText>
+      <View className="flex-row items-center justify-between gap-2">
+        <AppText weight="semibold" className="text-sm text-ink">
+          {label}
+        </AppText>
+        {!!labelRight && <AppText className="text-xs text-ink-subtle">{labelRight}</AppText>}
+      </View>
       <View
         className={cn(
           'min-h-[52px] flex-row items-center rounded-card border bg-white px-3.5',

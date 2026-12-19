@@ -22,6 +22,7 @@ export function useMyWalletTransactions(page = 0, size = 10) {
   })
 }
 
+/** Lịch sử các lệnh nạp tiền vào ví của tôi */
 export function useMyTopups(enabled = true) {
   return useQuery({
     queryKey: walletKeys.topups(),
@@ -35,12 +36,15 @@ export function useCreateTopup() {
   return useMutation({ mutationFn: walletApi.createTopup })
 }
 
-/** Xác nhận lệnh nạp sau khi quay lại từ PayOS, tải lại ví */
+/** Xác nhận lệnh nạp sau khi quay lại từ PayOS, tải lại ví (kể cả ví Shop) */
 export function useConfirmTopup() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: walletApi.confirmTopup,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: walletKeys.all }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: walletKeys.all })
+      void queryClient.invalidateQueries({ queryKey: ['shop-wallet'] })
+    },
   })
 }
 

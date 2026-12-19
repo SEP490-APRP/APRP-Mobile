@@ -1,10 +1,10 @@
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
-import { Camera, FileBadge, Landmark, MapPin, Phone, Save, Store, UserRound } from 'lucide-react-native'
+import { Camera, Check, ChevronDown, FileBadge, Landmark, MapPin, Phone, Save, Store, UserRound } from 'lucide-react-native'
 import { useEffect, useState, type ReactNode } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Button, ErrorState, Skeleton, TextField } from '@/components/ui'
+import { AppText, BottomSheet, Button, ErrorState, Skeleton, TextField } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import { useMyProfile, useUpdateShopProfile } from '@/features/profile'
 import {
@@ -15,6 +15,7 @@ import {
   uploadImageUrl,
   usePickProductImage,
   validateShopProfile,
+  VN_BANKS,
   type ShopProfileErrors,
   type ShopProfileValues,
 } from '@/features/shop'
@@ -37,12 +38,16 @@ export default function EditShopProfile() {
   const [errors, setErrors] = useState<ShopProfileErrors>({})
   const [files, setFiles] = useState<Partial<Record<PickTarget, UploadFile>>>({})
   const [sheet, setSheet] = useState<PickTarget | null>(null)
+  const [bankSheet, setBankSheet] = useState(false)
+  const [customBankMode, setCustomBankMode] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     if (loaded || !profile.data) return
-    setV(profileToShopForm(profile.data))
+    const form = profileToShopForm(profile.data)
+    setV(form)
+    setCustomBankMode(Boolean(form.bankName) && !VN_BANKS.some((b) => b.name === form.bankName))
     setLoaded(true)
   }, [loaded, profile.data])
 
@@ -236,13 +241,38 @@ export default function EditShopProfile() {
           </Section>
 
           <Section title="Tài khoản nhận tiền">
-            <TextField
-              label="Ngân hàng"
-              icon={Landmark}
-              value={v.bankName}
-              onChangeText={(bankName) => change({ bankName })}
-              placeholder="VD: Vietcombank"
-            />
+            <View className="gap-1.5">
+              <AppText weight="semibold" className="text-sm text-ink">
+                Ngân hàng
+              </AppText>
+              <Pressable
+                onPress={() => setBankSheet(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Chọn ngân hàng nhận tiền"
+                className="min-h-[52px] flex-row items-center justify-between rounded-card border border-line-strong bg-white px-3.5 active:bg-leaf-50"
+              >
+                <View className="flex-row items-center gap-2.5 min-w-0 flex-1">
+                  <Landmark size={18} color={colors.inkSubtle} />
+                  <AppText
+                    weight={v.bankName ? 'semibold' : 'regular'}
+                    numberOfLines={1}
+                    className={cn('text-base', v.bankName ? 'text-ink' : 'text-ink-subtle')}
+                  >
+                    {v.bankName || 'Chọn ngân hàng nhận tiền'}
+                  </AppText>
+                </View>
+                <ChevronDown size={18} color={colors.inkSubtle} />
+              </Pressable>
+            </View>
+            {customBankMode && (
+              <TextField
+                label="Tên ngân hàng khác"
+                icon={Landmark}
+                value={v.bankName}
+                onChangeText={(bankName) => change({ bankName })}
+                placeholder="VD: HSBC, Shinhan Bank..."
+              />
+            )}
             <TextField
               label="Số tài khoản"
               value={v.bankAccount}
@@ -284,6 +314,55 @@ export default function EditShopProfile() {
           })
         }}
       />
+
+      <BottomSheet visible={bankSheet} title="Chọn ngân hàng nhận tiền" onClose={() => setBankSheet(false)}>
+        <ScrollView className="max-h-96" showsVerticalScrollIndicator={false}>
+          <View className="gap-2 pb-2">
+            {VN_BANKS.map((bank) => {
+              const selected = !customBankMode && v.bankName === bank.name
+              return (
+                <Pressable
+                  key={bank.code}
+                  onPress={() => {
+                    setCustomBankMode(false)
+                    change({ bankName: bank.name })
+                    setBankSheet(false)
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  className={cn(
+                    'flex-row items-center justify-between rounded-xl border px-3.5 py-3',
+                    selected ? 'border-leaf-700 bg-leaf-50' : 'border-line bg-white active:bg-paper',
+                  )}
+                >
+                  <AppText weight={selected ? 'bold' : 'medium'} className={cn('text-sm', selected ? 'text-leaf-800' : 'text-ink')}>
+                    {bank.name} ({bank.code})
+                  </AppText>
+                  {selected && <Check size={17} color={colors.leaf700} />}
+                </Pressable>
+              )
+            })}
+            <Pressable
+              onPress={() => {
+                setCustomBankMode(true)
+                if (VN_BANKS.some((b) => b.name === v.bankName)) change({ bankName: '' })
+                setBankSheet(false)
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: customBankMode }}
+              className={cn(
+                'flex-row items-center justify-between rounded-xl border px-3.5 py-3',
+                customBankMode ? 'border-leaf-700 bg-leaf-50' : 'border-dashed border-line-strong bg-paper active:bg-leaf-50',
+              )}
+            >
+              <AppText weight="bold" className="text-sm text-leaf-800">
+                Ngân hàng khác (tự nhập)
+              </AppText>
+              {customBankMode && <Check size={17} color={colors.leaf700} />}
+            </Pressable>
+          </View>
+        </ScrollView>
+      </BottomSheet>
     </SafeAreaView>
   )
 }
