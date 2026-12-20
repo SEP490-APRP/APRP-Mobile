@@ -25,7 +25,6 @@ import { money } from '@/features/product'
 import {
   codReserveCheck,
   codToCollect,
-  directionsUrl,
   failReasonLabel,
   isExecutingHubTrip,
   netShipperFee,
@@ -140,7 +139,6 @@ export default function ShipperOrderDetailScreen() {
   }
 
   const cod = codToCollect(order)
-  const dirUrl = directionsUrl(order)
   const shipFee = Number(order.shippingFee ?? 0)
   const netIncome = netShipperFee(shipFee)
   const isReady = order.status === 'READY'
@@ -188,14 +186,12 @@ export default function ShipperOrderDetailScreen() {
   const paymentMethodUpper = String(order.paymentMethod ?? '').toUpperCase()
   const paymentMethodLabel =
     cod > 0
-      ? 'Tiền mặt (COD)'
+      ? 'COD'
       : paymentMethodUpper === 'PAYOS'
-        ? 'PayOS (Đã thanh toán)'
+        ? 'PayOS'
         : paymentMethodUpper === 'WALLET'
-          ? 'Ví CapNong (Đã thanh toán)'
-          : paymentMethodUpper
-            ? `${paymentMethodUpper} (Đã thanh toán)`
-            : 'Đã thanh toán trước'
+          ? 'Ví CapNong'
+          : paymentMethodUpper || 'Đã trả trước'
   const shipperFee = Number(settlement?.shipperFee ?? shipFee * 0.03)
   const settlementNetIncome = Number(settlement?.shipperReceive ?? netIncome)
   const incomeReleased = order.status === 'DELIVERED' || order.status === 'COMPLETED' || Boolean(settlement?.settled)
@@ -414,17 +410,6 @@ export default function ShipperOrderDetailScreen() {
                     {startChat.isPending && startChat.variables === buyerChatUserId ? 'Đang mở...' : 'Nhắn tin'}
                   </AppText>
                 </Pressable>
-                {Boolean(dirUrl) && (
-                  <Pressable
-                    onPress={() => void Linking.openURL(dirUrl!)}
-                    className="h-10 flex-row items-center gap-1.5 rounded-full border border-leaf-200 bg-leaf-50 px-3.5 active:bg-leaf-100"
-                  >
-                    <Navigation size={13} color={colors.leaf700} />
-                    <AppText weight="bold" className="text-xs text-leaf-800">
-                      Chỉ đường
-                    </AppText>
-                  </Pressable>
-                )}
                 {Boolean(order.shippingAddress) && (
                   <Pressable
                     onPress={() => void copyToClipboard(order.shippingAddress, 'Đã sao chép địa chỉ giao')}
@@ -515,11 +500,11 @@ export default function ShipperOrderDetailScreen() {
             cod > 0 ? 'border-sun-500/50 bg-sun-300/20' : 'border-leaf-200 bg-leaf-50',
           )}
         >
-          <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row flex-wrap items-center justify-between gap-2">
             <AppText
               weight="bold"
               className={cn(
-                'text-xs uppercase tracking-wide',
+                'shrink text-xs uppercase tracking-wide',
                 cod > 0 ? 'text-amber-900' : 'text-leaf-800',
               )}
             >
@@ -527,12 +512,13 @@ export default function ShipperOrderDetailScreen() {
             </AppText>
             <View
               className={cn(
-                'rounded-full px-2.5 py-0.5',
+                'max-w-full rounded-full px-2.5 py-0.5',
                 cod > 0 ? 'bg-amber-200/80' : 'bg-leaf-200/80',
               )}
             >
               <AppText
                 weight="bold"
+                numberOfLines={1}
                 className={cn('text-xs', cod > 0 ? 'text-amber-900' : 'text-leaf-900')}
               >
                 {paymentMethodLabel}
