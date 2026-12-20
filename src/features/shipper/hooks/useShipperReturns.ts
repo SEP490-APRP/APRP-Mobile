@@ -39,8 +39,16 @@ export function useShipperReturnDetail(id: number, enabled = true) {
   return useQuery({
     queryKey: [...SHIPPER_RETURN_KEYS.all, 'detail', id] as const,
     queryFn: async () => {
-      const res = await returnService.getReturnById(id)
-      return res.result
+      try {
+        const res = await returnService.getReturnById(id)
+        if (res.result) return res.result
+      } catch (err) {
+        const avail = await returnService.getShipperAvailableReturns(0, 50)
+        const found = (avail.result?.content ?? []).find((r) => Number(r.id) === Number(id))
+        if (found) return found
+        throw err
+      }
+      throw new Error('Không tìm thấy đơn hoàn trả')
     },
     enabled: enabled && Number.isFinite(id) && id > 0,
     refetchInterval: enabled ? 10_000 : false,

@@ -127,6 +127,15 @@ export function NotificationDetailBottomSheet({
     enabled: isShipperReturnCheckEnabled,
     retry: false,
   })
+  const shipperAvailableReturnQuery = useQuery({
+    queryKey: ['shipper-returns', 'available-lookup', rawTargetOrderId ?? 0],
+    queryFn: async () => {
+      const res = await returnService.getShipperAvailableReturns(0, 50)
+      return (res.result?.content ?? []).find((r) => Number(r.id) === Number(rawTargetOrderId)) ?? null
+    },
+    enabled: isShipperReturnCheckEnabled && shipperReturnQuery.isError,
+    retry: false,
+  })
 
   if (!notification) return null
 
@@ -363,8 +372,10 @@ export function NotificationDetailBottomSheet({
     shipperOrderQuery.isError &&
     !shipperReadyQuery.isFetching
 
-  const liveReturn = shipperReturnQuery.data ?? null
-  const isCheckingReturn = isShipperReturnCheckEnabled && shipperReturnQuery.isFetching
+  const liveReturn = shipperReturnQuery.data ?? shipperAvailableReturnQuery.data ?? null
+  const isCheckingReturn =
+    isShipperReturnCheckEnabled &&
+    (shipperReturnQuery.isFetching || (shipperReturnQuery.isError && shipperAvailableReturnQuery.isFetching))
   const isShipperReturnAvailable =
     role === 'shipper' && isShipperReturnNotif && liveReturn?.status === 'RETURN_SHIPPING' && !liveReturn.shipperId
   const isShipperReturnActiveMine =
@@ -378,7 +389,8 @@ export function NotificationDetailBottomSheet({
     Boolean(targetOrderId) &&
     !isCheckingReturn &&
     !liveReturn &&
-    shipperReturnQuery.isError
+    shipperReturnQuery.isError &&
+    !shipperAvailableReturnQuery.isFetching
 
   const handleQuickAcceptReturn = () => {
     if (!targetOrderId) return
