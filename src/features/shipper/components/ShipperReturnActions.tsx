@@ -140,6 +140,7 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
           }}
           className="min-h-[48px] flex-1 px-2.5"
           textClassName="text-sm"
+          lines={1}
         />
         {isPickedUp ? (
           <Button
@@ -151,6 +152,7 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
             }}
             className="min-h-[48px] flex-1 px-2.5"
             textClassName="text-sm"
+            lines={1}
           />
         ) : (
           <Button
@@ -162,6 +164,7 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
             }}
             className="min-h-[48px] flex-1 px-2.5"
             textClassName="text-sm"
+            lines={1}
           />
         )}
       </View>

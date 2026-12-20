@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText } from '@/components/ui'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
+import { useBroadcastState } from '@/features/shipper/hooks/useBroadcastLocation'
 import { useShipperLocation } from '../hooks/useShipperLocation'
 import { haversineMeters } from '../utils/routeResample'
 import {
@@ -74,7 +75,15 @@ export function ShipperTrackingView({
         }
       : data
   const { shop, dest } = resolveEndpoints(endpointData, initial)
-  const pos = shipperPosition(data)
+  // Shipper đang chạy Demo Fake GPS: xe đi theo toạ độ giả ngay trên máy, không chờ BE phát lại.
+  // Buyer/Shop vẫn chỉ thấy vị trí BE broadcast.
+  const fakeScope = useBroadcastState((s) => s.fakeScope)
+  const fakeCoords = useBroadcastState((s) => s.fakeCoords)
+  const localFakePos =
+    role === 'SHIPPER' && fakeScope?.kind === 'order' && fakeCoords
+      ? { lat: fakeCoords.latitude, lng: fakeCoords.longitude }
+      : null
+  const pos = localFakePos ?? shipperPosition(data)
   const basePhase = effectivePhase(data, pos, shop, dest)
   const phase =
     overrideOrderStatus === 'SHIPPING'

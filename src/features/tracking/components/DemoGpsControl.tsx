@@ -448,7 +448,9 @@ export function DemoGpsControl({
                 loading={loadingRoute}
                 disabled={loadingRoute}
                 onPress={() => void startSimulation()}
-                className="min-h-[42px] flex-1 bg-amber-600 active:bg-amber-700"
+                lines={1}
+                className="min-h-[42px] flex-1 bg-amber-600 px-3 active:bg-amber-700"
+                textClassName="text-sm"
               />
             ) : (
               <Button
@@ -456,16 +458,21 @@ export function DemoGpsControl({
                 icon={Pause}
                 variant="outline"
                 onPress={pauseSimulation}
-                className="min-h-[42px] flex-1"
+                lines={1}
+                className="min-h-[42px] flex-1 px-3"
+                textClassName="text-sm"
               />
             )}
+            {/* Rộng theo nội dung (không cố định w-24) để chữ không bị xuống dòng khi máy đặt cỡ chữ lớn */}
             <Button
               title="Dừng"
               icon={Square}
               variant="outline"
               disabled={!running && currentStep === 0}
               onPress={stopSimulation}
-              className="min-h-[42px] w-24"
+              lines={1}
+              className="min-h-[42px] shrink-0 px-4"
+              textClassName="text-sm"
             />
           </View>
 
