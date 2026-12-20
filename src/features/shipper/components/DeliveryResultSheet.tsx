@@ -4,6 +4,7 @@ import { Camera, ImagePlus, Minus, Plus, X } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { AppText, BottomSheet, Button, ChoiceChips, TextField } from '@/components/ui'
+import { paymentMethodLabel } from '@/features/order/utils/orderStatus'
 import { money } from '@/features/product'
 import { MAX_PROOF_IMAGES, type DeliveryFailReason } from '@/services/shipper.service'
 import { useUiStore } from '@/stores'
@@ -178,7 +179,7 @@ export function DeliveryResultSheet({
             <View className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4">
               <View className="flex-row items-center justify-between">
                 <AppText weight="bold" className="text-xs uppercase tracking-wider text-emerald-700">
-                  Đã thanh toán online ({paymentMethod || 'VietQR / Ví'})
+                  Đã thanh toán online ({paymentMethod ? paymentMethodLabel(paymentMethod) : 'VietQR / Ví'})
                 </AppText>
                 <View className="rounded-md bg-emerald-200/80 px-2 py-0.5">
                   <AppText weight="extrabold" className="text-xs text-emerald-800">
