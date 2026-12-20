@@ -43,8 +43,13 @@ export function useShipperReturnDetail(id: number, enabled = true) {
         const res = await returnService.getReturnById(id)
         if (res.result) return res.result
       } catch (err) {
-        const avail = await returnService.getShipperAvailableReturns(0, 50)
-        const found = (avail.result?.content ?? []).find((r) => Number(r.id) === Number(id))
+        const [avail, mine] = await Promise.all([
+          returnService.getShipperAvailableReturns(0, 50).catch(() => null),
+          returnService.getShipperMyReturns(0, 50).catch(() => null),
+        ])
+        const found =
+          (avail?.result?.content ?? []).find((r) => Number(r.id) === Number(id)) ??
+          (mine?.result?.content ?? []).find((r) => Number(r.id) === Number(id))
         if (found) return found
         throw err
       }

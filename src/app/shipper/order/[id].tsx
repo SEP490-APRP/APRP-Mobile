@@ -388,14 +388,14 @@ export default function ShipperOrderDetailScreen() {
               <AppText className="mt-0.5 text-xs leading-snug text-ink-muted">
                 {order.shippingAddress}
               </AppText>
-              <View className="mt-2 flex-row flex-wrap items-center gap-2">
+              <View className="mt-2 flex-row items-center gap-1.5">
                 {Boolean(order.recipientPhone) && (
                   <Pressable
                     onPress={() => callPhone(order.recipientPhone)}
-                    className="h-10 flex-row items-center gap-1.5 rounded-full border border-leaf-600/40 bg-leaf-50/70 px-3.5 active:bg-leaf-100"
+                    className="h-10 flex-1 flex-row items-center justify-center gap-1 rounded-full border border-leaf-600/40 bg-leaf-50/70 px-2.5 active:bg-leaf-100"
                   >
                     <Phone size={14} color={colors.leaf700} />
-                    <AppText weight="bold" className="text-xs text-leaf-800">
+                    <AppText weight="bold" numberOfLines={1} className="text-xs text-leaf-800">
                       Gọi khách
                     </AppText>
                   </Pressable>
@@ -403,10 +403,10 @@ export default function ShipperOrderDetailScreen() {
                 <Pressable
                   disabled={startChat.isPending}
                   onPress={() => openDirectChat(buyerChatUserId)}
-                  className="h-10 flex-row items-center gap-1.5 rounded-full border border-line bg-white px-3.5 active:bg-slate-50"
+                  className="h-10 flex-1 flex-row items-center justify-center gap-1 rounded-full border border-line bg-white px-2.5 active:bg-slate-50"
                 >
                   <MessageSquare size={14} color={colors.ink} />
-                  <AppText weight="bold" className="text-xs text-ink">
+                  <AppText weight="bold" numberOfLines={1} className="text-xs text-ink">
                     {startChat.isPending && startChat.variables === buyerChatUserId ? 'Đang mở...' : 'Nhắn tin'}
                   </AppText>
                 </Pressable>
