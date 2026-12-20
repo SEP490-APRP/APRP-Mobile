@@ -17,7 +17,9 @@ import {
   DeliveryResultSheet,
   directionsUrl,
   isCod,
-  isDelivered,
+  isFinishedDelivery,
+  RETURN_TRIP_ID_OFFSET,
+  wasDelivered,
   isExecutingHubTrip,
   isPaidTrip,
   itemsSummary,
@@ -181,13 +183,13 @@ export default function ShipperDelivering() {
     [campaignOrders.data],
   )
   const historyOrders = useMemo(() => {
-    const forwardDone = (history.data ?? []).filter((o) =>
-      ['DELIVERED', 'COMPLETED', 'RETURNED_TO_SHOP', 'FAILED'].includes(o.status),
-    )
+    // Gồm cả đơn đã giao rồi bị yêu cầu hoàn (REFUND_REQUESTED/REFUNDED): chuyến giao gốc vẫn là một chuyến đã xong
+    const forwardDone = (history.data ?? []).filter(isFinishedDelivery)
     const returnDone: OrderResponse[] = (returns.data ?? [])
       .filter((r) => ['COMPLETED', 'RETURN_DELIVERED', 'RETURN_FAILED', 'DISPUTED'].includes(r.status))
       .map((r) => ({
-        id: r.orderId,
+        // Id riêng để dòng đơn hoàn không trùng với dòng đơn gốc cùng orderId
+        id: RETURN_TRIP_ID_OFFSET + r.id,
         orderId: r.orderId,
         status: r.status === 'RETURN_FAILED' || r.status === 'DISPUTED' ? 'FAILED' : 'COMPLETED',
         recipientName: r.buyerName || 'Khách hàng',
@@ -213,7 +215,7 @@ export default function ShipperDelivering() {
       const isReturnReq = Boolean(o.note?.startsWith('__RETURN__:'))
       const isReturnToShop = o.status === 'RETURNED_TO_SHOP' || (o.status === 'FAILED' && Boolean(o.shipperPaidAt || o.returnConfirmedAt))
       const isReturnAny = isReturnReq || isReturnToShop
-      const ok = isDelivered(o) && !isReturnReq
+      const ok = wasDelivered(o) && !isReturnReq
 
       if (historyFilter === 'DELIVERED' && !ok) return false
       if (historyFilter === 'RETURN' && !isReturnAny) return false
@@ -865,7 +867,7 @@ function CompletedTripCard({ order }: { order: OrderResponse }) {
   const returnId = isReturnReq ? Number(returnParts[1]) : null
   const rawReturnStatus = isReturnReq ? returnParts[2] : null
   const paid = isPaidTrip(order) && (!isReturnReq || rawReturnStatus === 'COMPLETED' || rawReturnStatus === 'RETURN_DELIVERED')
-  const ok = isDelivered(order) && !isReturnReq
+  const ok = wasDelivered(order) && !isReturnReq
   const isReturnedToShop = order.status === 'RETURNED_TO_SHOP' || (order.status === 'FAILED' && Boolean(order.shipperPaidAt || order.returnConfirmedAt))
   const netFee = netShipperFee(Number(order.shippingFee ?? 0))
   const doneTime = formatShortDateTime(workDate(order))

@@ -78,6 +78,8 @@ export interface WalletTransactionResponse {
   walletId: number
   walletType: WalletType
   orderId?: number | null
+  /** Mã yêu cầu hoàn trả nếu bút toán thuộc đơn hoàn (orderId khi đó là đơn gốc) */
+  returnId?: number | null
   type: WalletTransactionType
   /** Có dấu: dương = cộng, âm = trừ */
   amount: number

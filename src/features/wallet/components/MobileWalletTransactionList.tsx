@@ -19,6 +19,7 @@ import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
 import type { WalletTransactionResponse, WithdrawResponse } from '@/services/wallet.types'
 import { WALLET_TX_LABEL } from '../utils/topup'
+import { returnTxTitle, txRefLabel } from '../utils/txReturnRef'
 
 export type TransactionCategory = 'MAIN' | 'HOLD' | 'RESERVE' | 'COMMISSION' | 'WITHDRAW'
 
@@ -152,6 +153,8 @@ export function getTransactionCategory(tx: WalletTransactionResponse): Transacti
 }
 
 export function getTransactionTitle(tx: WalletTransactionResponse): string {
+  const returnTitle = returnTxTitle(tx)
+  if (returnTitle) return returnTitle
   const typeStr = String(tx.type || '')
   const descLower = (tx.description ?? '').toLowerCase()
   if (typeStr === 'REFERRAL_COMMISSION' || descLower.includes('hoa hồng')) {
@@ -849,7 +852,7 @@ export function MobileWalletTransactionList({
                     <View className="min-w-0 flex-1">
                       <AppText weight="bold" className="text-xs leading-snug text-ink">
                         {title}
-                        {tx.orderId ? ` · #${tx.orderId}` : ''}
+                        {txRefLabel(tx) ? ` · ${txRefLabel(tx)}` : ''}
                       </AppText>
                       <View className="mt-1 flex-row flex-wrap items-center gap-1.5">
                         <View className={cn('rounded px-1.5 py-0.5', badgeBg)}>
@@ -931,7 +934,7 @@ export function MobileWalletTransactionList({
                           {linkedWithdraw ? 'Mã lệnh rút' : 'Đơn hàng liên quan'}
                         </AppText>
                         <AppText weight="bold" className="mt-0.5 text-xs text-ink">
-                          {linkedWithdraw ? `#${linkedWithdraw.id}` : tx.orderId ? `#${tx.orderId}` : '—'}
+                          {linkedWithdraw ? `#${linkedWithdraw.id}` : (txRefLabel(tx) ?? '—')}
                         </AppText>
                       </View>
                     </View>
