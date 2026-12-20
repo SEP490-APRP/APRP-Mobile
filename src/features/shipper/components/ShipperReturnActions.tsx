@@ -139,8 +139,8 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
             setSubmitError(null)
             setAsk('fail')
           }}
-          className="min-h-[48px] flex-1 px-2.5"
-          textClassName="text-sm"
+          className="min-h-[48px] flex-1 px-2"
+          textClassName="text-xs"
         />
         {isPickedUp ? (
           <Button
