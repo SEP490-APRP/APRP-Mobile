@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button, ErrorState, Skeleton } from '@/components/ui'
 import { money } from '@/features/product'
 import { OrderSettlementCard } from '@/features/wallet/components/OrderSettlementCard'
-import { useMyWalletTransactions, WALLET_TX_LABEL } from '@/features/wallet'
+import { returnTxTitle, txRefLabel, useMyWalletTransactions, WALLET_TX_LABEL } from '@/features/wallet'
 import { colors } from '@/theme/colors'
 import { cn } from '@/utils/helpers'
 
@@ -135,7 +135,7 @@ export default function ShipperWalletTxDetailScreen() {
           </View>
 
           <AppText weight="bold" className="text-center text-sm text-ink">
-            {WALLET_TX_LABEL[tx.type] ?? tx.type}
+            {returnTxTitle(tx) ?? WALLET_TX_LABEL[tx.type] ?? tx.type}
           </AppText>
 
           <AppText
@@ -161,7 +161,8 @@ export default function ShipperWalletTxDetailScreen() {
           </AppText>
           <InfoLine label="Mã giao dịch" value={`#${tx.id}`} />
           <InfoLine label="Thời gian" value={formatTxTime(tx.createdAt)} />
-          <InfoLine label="Phân loại" value={WALLET_TX_LABEL[tx.type] ?? bucket.label} />
+          <InfoLine label="Phân loại" value={returnTxTitle(tx) ?? WALLET_TX_LABEL[tx.type] ?? bucket.label} />
+          {txRefLabel(tx) && <InfoLine label="Đơn liên quan" value={txRefLabel(tx)!} />}
           <InfoLine label="Tổng số dư sau giao dịch" value={money(Number(tx.balanceAfter ?? 0))} />
           {tx.frozenAfter != null && <InfoLine label="Cước tạm giữ sau giao dịch" value={money(Number(tx.frozenAfter))} />}
           {Boolean(tx.description) && (
@@ -171,8 +172,16 @@ export default function ShipperWalletTxDetailScreen() {
           )}
         </View>
 
-        {/* Bảng chia tiền đơn hàng nếu có orderId */}
-        {tx.orderId ? (
+        {/* Bút toán của đơn hoàn: mở đơn hoàn trả, không hiện bảng chia tiền của đơn gốc */}
+        {tx.returnId ? (
+          <Button
+            title={`Xem đơn hoàn trả #${tx.returnId}`}
+            icon={ExternalLink}
+            variant="outline"
+            onPress={() => router.push({ pathname: '/shipper/return/[id]', params: { id: String(tx.returnId) } })}
+            className="min-h-[46px]"
+          />
+        ) : tx.orderId ? (
           <View className="gap-3">
             <OrderSettlementCard orderId={tx.orderId} viewer="SHIPPER" />
             <Button
