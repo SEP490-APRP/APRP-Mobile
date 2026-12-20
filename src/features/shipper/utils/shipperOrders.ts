@@ -11,7 +11,14 @@ export const DEFAULT_SHIPPER_COORDS: LatLng = { latitude: 10.7769, longitude: 10
 
 /** Đơn shipper đang cầm: chặng 1 đến nhà vườn, chặng 2 đi giao, hoặc đang hoàn về vườn. */
 export const ACTIVE_STATUSES: OrderStatus[] = ['SHIPPING', 'PICKED_UP', 'RETURNING_TO_SHOP']
-export const DONE_STATUSES: OrderStatus[] = ['DELIVERED', 'COMPLETED', 'FAILED', 'RETURNED_TO_SHOP']
+export const DONE_STATUSES: OrderStatus[] = [
+  'DELIVERED',
+  'COMPLETED',
+  'FAILED',
+  'RETURNED_TO_SHOP',
+  'REFUND_REQUESTED',
+  'REFUNDED',
+]
 
 const isCoord = (lat?: number | null, lng?: number | null) =>
   typeof lat === 'number' &&
