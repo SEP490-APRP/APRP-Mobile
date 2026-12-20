@@ -4,7 +4,11 @@ const timeOf = (m: ChatMessage) => new Date(m.sentAt || m.createdAt || 0).getTim
 
 /** BE trả tin mới nhất trước; màn chat hiển thị từ cũ đến mới. */
 export function sortMessages(messages: ChatMessage[]): ChatMessage[] {
-  return [...messages].sort((a, b) => timeOf(a) - timeOf(b))
+  return [...messages].sort((a, b) => {
+    const diff = timeOf(a) - timeOf(b)
+    if (diff !== 0) return diff
+    return Number(a.id) - Number(b.id)
+  })
 }
 
 export const isMineMessage = (message: ChatMessage, userId?: string | number) =>
