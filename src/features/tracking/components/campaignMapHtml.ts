@@ -1,4 +1,5 @@
 import { ENV } from '@/utils/env'
+import { toJsStringLiteral } from '../utils/htmlEmbed'
 import { LEAFLET_CSS, LEAFLET_JS } from './leafletAssets'
 import type { LatLng } from '../utils/trackingRules'
 
@@ -60,6 +61,14 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
 </style>
 </head><body>
 <div id="map"></div>
+<script>
+// Khối riêng, đặt trước mọi script khác: lỗi cú pháp ở khối sau vẫn báo được về app.
+window.onerror = function (msg, url, line) {
+  var m = { type: 'error', message: 'Map JS: ' + msg + ' (L' + line + ')' };
+  if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(m));
+  else if (window.parent && window.parent !== window) window.parent.postMessage({ capnongCampaignMap: m }, '*');
+};
+</script>
 <script>${LEAFLET_JS}</script>
 <script>
 (function () {
@@ -71,7 +80,7 @@ export const CAMPAIGN_MAP_HTML = `<!doctype html>
   if (!window.L) { send({ type: 'error', message: 'Không tải được thư viện bản đồ' }); return; }
 
   var map = L.map('map', { zoomControl: false, attributionControl: true }).setView([10.78, 106.70], 13);
-  var gKey = '${ENV.GOOGLE_MAPS_API_KEY}';
+  var gKey = ${toJsStringLiteral(ENV.GOOGLE_MAPS_API_KEY)};
   var googleUrl = 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}' + (gKey ? '&key=' + encodeURIComponent(gKey) : '');
   var baseLayer = L.tileLayer(googleUrl, {
     maxZoom: 20,

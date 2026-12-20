@@ -110,5 +110,6 @@ export const ENV = {
   DEFAULT_WEB_URL,
   ALLOW_SERVER_OVERRIDE,
   /** Google Maps API Key đồng bộ từ bản Web */
-  GOOGLE_MAPS_API_KEY: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '',
+  // trim(): secret CI hay bị dán thừa xuống dòng/khoảng trắng ở cuối.
+  GOOGLE_MAPS_API_KEY: (process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '').trim(),
 } as const
