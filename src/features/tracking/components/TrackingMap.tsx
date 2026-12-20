@@ -11,7 +11,8 @@ const WebView = RNWebView as unknown as ComponentType<{
   originWhitelist: string[]
   source: { html: string; baseUrl?: string }
   onMessage: (e: WebViewMessageEvent) => void
-  onError?: () => void
+  onError?: (e: { nativeEvent?: { description?: string } }) => void
+  onHttpError?: (e: { nativeEvent?: { statusCode?: number; url?: string } }) => void
   javaScriptEnabled?: boolean
   domStorageEnabled?: boolean
   scrollEnabled?: boolean
@@ -62,7 +63,8 @@ export function TrackingMap({ state, onEvent }: Props) {
       originWhitelist={['*']}
       source={{ html: MAP_HTML }}
       onMessage={onMessage}
-      onError={() => onEvent?.({ type: 'error', message: 'Không mở được bản đồ' })}
+      onError={(e) => onEvent?.({ type: 'error', message: 'WebView: ' + (e?.nativeEvent?.description || 'Không mở được bản đồ') })}
+      onHttpError={(e) => onEvent?.({ type: 'error', message: 'HTTP ' + (e?.nativeEvent?.statusCode || '?') + ' khi tải bản đồ' })}
       javaScriptEnabled
       domStorageEnabled
       mixedContentMode="compatibility"

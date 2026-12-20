@@ -31,7 +31,8 @@ export function tripNetShipperFee(o: Pick<OrderResponse, 'shippingFee'> & { netS
   return netShipperFee(Number(o.shippingFee ?? 0))
 }
 
-export const isDelivered = (o: Pick<OrderResponse, 'status'>) => o.status === 'DELIVERED' || o.status === 'COMPLETED'
+export const isDelivered = (o: Pick<OrderResponse, 'status' | 'deliveredAt'>) =>
+  o.status === 'DELIVERED' || o.status === 'COMPLETED' || Boolean(o.deliveredAt)
 
 export const isCampaignEarningsTrip = (o: Pick<OrderResponse, 'note'>) =>
   Boolean(o.note?.startsWith('__CAMPAIGN_TRIP__:') || o.note?.startsWith('__CAMPAIGN_ORD__:'))
