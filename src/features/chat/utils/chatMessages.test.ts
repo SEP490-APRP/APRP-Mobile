@@ -9,6 +9,11 @@ describe('sortMessages', () => {
     expect(sortMessages(list).map((m) => m.id)).toEqual([1, 2])
     expect(list[0].id).toBe(2)
   })
+
+  it('khi cùng thời gian gửi thì xếp tăng dần theo id', () => {
+    const list = [message(15, '2026-12-20T12:52:00'), message(14, '2026-12-20T12:52:00')]
+    expect(sortMessages(list).map((m) => m.id)).toEqual([14, 15])
+  })
 })
 
 describe('isMineMessage', () => {

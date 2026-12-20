@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { chatService } from '@/services/chat.service'
 import type { ChatMessage } from '@/types/chat'
+import { sortMessages } from '../utils/chatMessages'
 
 export const chatKeys = {
   all: ['chat'] as const,
@@ -38,7 +39,7 @@ export function useChatMessages(conversationId: number) {
       if (!conversationId || conversationId <= 0) return []
       const res = await chatService.getMessages(conversationId, 0, 50)
       const data = res.result?.content ?? (res.result as any)?.data ?? []
-      return data as ChatMessage[]
+      return sortMessages(data as ChatMessage[])
     },
     enabled: Boolean(conversationId && conversationId > 0),
     refetchInterval: 3000, // Polling dự phòng 3s đảm bảo không bao giờ trễ tin nhắn
