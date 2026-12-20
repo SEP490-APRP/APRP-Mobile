@@ -147,6 +147,7 @@ export function ShipperDeliveryActions({
               onPress={() => void Linking.openURL(`tel:${contactPhone}`)}
               className="min-h-[42px] flex-1 px-3"
               textClassName="text-sm"
+              lines={1}
             />
           )}
           {Boolean(dirUrl) && (
@@ -157,6 +158,7 @@ export function ShipperDeliveryActions({
               onPress={() => void Linking.openURL(dirUrl!)}
               className="min-h-[42px] flex-1 px-3"
               textClassName="text-sm"
+              lines={1}
             />
           )}
         </View>
@@ -169,6 +171,7 @@ export function ShipperDeliveryActions({
           onPress={() => setAsk('return_shop')}
           className="min-h-[48px] w-full px-3"
           textClassName="text-sm"
+          lines={1}
         />
       ) : picked ? (
         <View className="gap-2">
@@ -188,6 +191,7 @@ export function ShipperDeliveryActions({
               }}
               className="min-h-[48px] flex-1 px-2.5"
               textClassName="text-sm"
+              lines={1}
             />
             <Button
               title="Giao thành công"
@@ -198,6 +202,7 @@ export function ShipperDeliveryActions({
               }}
               className="min-h-[48px] flex-1 px-2.5"
               textClassName="text-sm"
+              lines={1}
             />
           </View>
         </View>
@@ -212,6 +217,7 @@ export function ShipperDeliveryActions({
             }}
             className="min-h-[48px] flex-1 px-2.5"
             textClassName="text-sm"
+            lines={1}
           />
           <Button
             title="Đã lấy hàng"
@@ -222,6 +228,7 @@ export function ShipperDeliveryActions({
             }}
             className="min-h-[48px] flex-1 px-2.5"
             textClassName="text-sm"
+            lines={1}
           />
         </View>
       )}

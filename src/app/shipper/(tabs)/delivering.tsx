@@ -568,6 +568,7 @@ export default function ShipperDelivering() {
                               }}
                               className="min-h-[48px] flex-1 px-2.5"
                               textClassName="text-sm"
+                              lines={1}
                             />
                             <Button
                               title="Giao thành công"
@@ -578,6 +579,7 @@ export default function ShipperDelivering() {
                               }}
                               className="min-h-[48px] flex-1 px-2.5"
                               textClassName="text-sm"
+                              lines={1}
                             />
                           </View>
                         ) : (
@@ -591,6 +593,7 @@ export default function ShipperDelivering() {
                               }}
                               className="min-h-[48px] flex-1 px-2.5"
                               textClassName="text-sm"
+                              lines={1}
                             />
                             <Button
                               title="Đã lấy hàng"
@@ -601,6 +604,7 @@ export default function ShipperDelivering() {
                               }}
                               className="min-h-[48px] flex-1 px-2.5"
                               textClassName="text-sm"
+                              lines={1}
                             />
                           </View>
                         )}

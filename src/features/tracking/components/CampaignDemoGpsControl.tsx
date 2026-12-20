@@ -452,6 +452,8 @@ export function CampaignDemoGpsControl({
             disabled={targetLocked}
             onPress={() => void handleToggleRun()}
             loading={loadingRoute}
+            lines={1}
+            textClassName="text-sm"
           />
         </View>
         {(running ||
