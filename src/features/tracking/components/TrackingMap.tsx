@@ -13,6 +13,10 @@ const WebView = RNWebView as unknown as ComponentType<{
   onMessage: (e: WebViewMessageEvent) => void
   onError?: (e: { nativeEvent?: { description?: string } }) => void
   onHttpError?: (e: { nativeEvent?: { statusCode?: number; url?: string } }) => void
+  onLoadStart?: () => void
+  onLoadEnd?: () => void
+  onRenderProcessGone?: (e: { nativeEvent?: { didCrash?: boolean } }) => void
+  webviewDebuggingEnabled?: boolean
   javaScriptEnabled?: boolean
   domStorageEnabled?: boolean
   scrollEnabled?: boolean
@@ -43,6 +47,22 @@ export function TrackingMap({ state, onEvent }: Props) {
     push(state)
   }, [state])
 
+  // Chẩn đoán: ghi lại WebView đã tới bước nào. Nếu sau 10 giây trang chưa báo 'ready'
+  // thì báo lỗi kèm các bước để biết hỏng ở khâu nạp HTML hay khâu chạy JS.
+  const stage = useRef({ loadStart: false, loadEnd: false })
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (ready.current) return
+      const s = stage.current
+      onEvent?.({
+        type: 'error',
+        message: `Bản đồ không phản hồi (loadStart=${s.loadStart ? 'có' : 'không'}, loadEnd=${s.loadEnd ? 'có' : 'không'}, ready=không)`,
+      })
+    }, 10000)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const onMessage = (e: WebViewMessageEvent) => {
     let msg: MapEvent
     try {
@@ -65,6 +85,17 @@ export function TrackingMap({ state, onEvent }: Props) {
       onMessage={onMessage}
       onError={(e) => onEvent?.({ type: 'error', message: 'WebView: ' + (e?.nativeEvent?.description || 'Không mở được bản đồ') })}
       onHttpError={(e) => onEvent?.({ type: 'error', message: 'HTTP ' + (e?.nativeEvent?.statusCode || '?') + ' khi tải bản đồ' })}
+      onLoadStart={() => {
+        stage.current.loadStart = true
+      }}
+      onLoadEnd={() => {
+        stage.current.loadEnd = true
+      }}
+      onRenderProcessGone={(e) =>
+        onEvent?.({ type: 'error', message: 'WebView bị dừng' + (e?.nativeEvent?.didCrash ? ' (crash)' : '') })
+      }
+      // Cho phép mở chrome://inspect trên máy tính để xem console của trang bản đồ.
+      webviewDebuggingEnabled
       javaScriptEnabled
       domStorageEnabled
       mixedContentMode="compatibility"
