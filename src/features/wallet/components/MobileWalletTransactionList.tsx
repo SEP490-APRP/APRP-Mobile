@@ -849,6 +849,7 @@ export function MobileWalletTransactionList({
                     <View className="min-w-0 flex-1">
                       <AppText weight="bold" className="text-xs leading-snug text-ink">
                         {title}
+                        {tx.orderId ? ` · #${tx.orderId}` : ''}
                       </AppText>
                       <View className="mt-1 flex-row flex-wrap items-center gap-1.5">
                         <View className={cn('rounded px-1.5 py-0.5', badgeBg)}>

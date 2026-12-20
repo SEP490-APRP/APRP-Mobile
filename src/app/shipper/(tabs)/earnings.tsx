@@ -235,9 +235,9 @@ export default function ShipperEarnings() {
   const all = useMemo(() => {
     const base = history.data ?? []
     const returnTrips: (OrderResponse & { netShippingFee?: number })[] = (myReturns.data ?? [])
-      .filter((r) => Number(r.returnShippingFee ?? 0) > 0)
+      .filter((r) => r.status === 'COMPLETED' && Number(r.returnShippingFee ?? 0) > 0)
       .map((r) => ({
-        id: r.orderId,
+        id: 2_000_000 + r.id,
         orderId: r.orderId,
         status: 'COMPLETED',
         recipientName: r.buyerName || 'Khách hàng',

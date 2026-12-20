@@ -14,6 +14,7 @@ import { Linking, Pressable, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Button } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
+import { chatService } from '@/services/chat.service'
 import { colors } from '@/theme/colors'
 
 const HOTLINE = '1900636888'
@@ -87,7 +88,25 @@ export default function ShipperSupportScreen() {
         {/* Các kênh liên hệ nhanh */}
         <View className="rounded-panel border border-line bg-white">
           <Pressable
-            onPress={() => router.push('/shipper/messages' as any)}
+            onPress={async () => {
+              try {
+                const res = await chatService.getConversations()
+                const list = res.result ?? []
+                const adminConv = list.find(
+                  (c: any) =>
+                    String(c.partnerRole ?? '').toUpperCase() === 'ADMIN' ||
+                    String(c.partnerName ?? '').toLowerCase().includes('admin') ||
+                    String(c.partnerName ?? '').toLowerCase().includes('quản trị'),
+                )
+                if (adminConv?.id) {
+                  router.push(`/shipper/messages/${adminConv.id}` as any)
+                  return
+                }
+              } catch {
+                // fallback to list
+              }
+              router.push('/shipper/messages' as any)
+            }}
             className="flex-row items-center gap-3 p-4 border-b border-line active:bg-slate-50"
           >
             <View className="h-10 w-10 items-center justify-center rounded-full bg-leaf-50">
@@ -95,7 +114,7 @@ export default function ShipperSupportScreen() {
             </View>
             <View className="flex-1">
               <AppText weight="bold" className="text-sm">
-                Chat với Quản trị viên
+                Nhắn tin với Quản trị viên
               </AppText>
               <AppText className="text-xs text-ink-muted">
                 Gửi ảnh hóa đơn, khiếu nại cước hoặc phản ánh khách hàng
