@@ -1,5 +1,5 @@
 import { router } from 'expo-router'
-import { CircleCheck, CircleX, PackageCheck } from 'lucide-react-native'
+import { CircleCheck, PackageCheck } from 'lucide-react-native'
 import { useRef, useState } from 'react'
 import { View } from 'react-native'
 import { Button, ConfirmDialog } from '@/components/ui'
@@ -134,13 +134,11 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
         <Button
           title={isPickedUp ? 'Thất bại' : 'Không lấy được'}
           variant="danger-outline"
-          icon={CircleX}
           onPress={() => {
             setSubmitError(null)
             setAsk('fail')
           }}
-          className="min-h-[48px] flex-1 px-2"
-          textClassName="text-xs"
+          className="min-h-[48px] flex-1 px-2.5"
         />
         {isPickedUp ? (
           <Button
