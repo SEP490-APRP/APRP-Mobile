@@ -18,12 +18,12 @@ export function useMyCart<T = CartResponse>(select?: (cart: CartResponse) => T) 
   })
 }
 
-/** Tổng số lượng trong giỏ, cho badge ở thanh tab. */
+/** Tổng số mặt hàng trong giỏ, cho badge ở thanh tab. */
 export const useCartCount = () =>
   useMyCart(
     (cart) =>
       cart.shopCarts?.reduce(
-        (acc, sc) => acc + (sc.items?.reduce((sum, item) => sum + item.quantity, 0) ?? 0),
+        (acc, sc) => acc + (sc.items?.length ?? 0),
         0,
       ) ?? 0,
   ).data ?? 0

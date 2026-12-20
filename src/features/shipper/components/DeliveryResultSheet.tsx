@@ -163,32 +163,35 @@ export function DeliveryResultSheet({
         {!failed && stage === 'delivery' && (
           isCod ? (
             <View className="rounded-2xl border border-amber-300 bg-amber-50 p-4">
-              <View className="flex-row items-center justify-between">
-                <AppText weight="bold" className="text-xs uppercase tracking-wider text-amber-700">
-                  Đơn thu tiền mặt (COD)
+              <View className="flex-row items-center justify-between gap-2.5">
+                <AppText weight="bold" className="flex-1 text-sm text-amber-800">
+                  Thu tiền mặt (COD)
                 </AppText>
-                <AppText weight="extrabold" className="text-base text-amber-900">
+                <AppText weight="extrabold" className="shrink-0 text-base text-amber-900">
                   {money(codAmount)}
                 </AppText>
               </View>
-              <AppText className="mt-1 text-xs text-amber-800 leading-relaxed">
-                Vui lòng thu đủ <AppText weight="extrabold">{money(codAmount)}</AppText> tiền mặt của khách trước khi bàn giao hàng. Khoản tiền này đã được ký quỹ trong ví.
+              <AppText className="mt-1.5 text-xs leading-5 text-amber-800">
+                Vui lòng thu đủ <AppText weight="extrabold" className="text-amber-950">{money(codAmount)}</AppText> tiền mặt của khách trước khi bàn giao hàng. Khoản tiền này đã được ký quỹ trong ví.
               </AppText>
             </View>
           ) : (
             <View className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4">
-              <View className="flex-row items-center justify-between">
-                <AppText weight="bold" className="text-xs uppercase tracking-wider text-emerald-700">
-                  Đã thanh toán online ({paymentMethod ? paymentMethodLabel(paymentMethod) : 'VietQR / Ví'})
+              <View className="flex-row items-center justify-between gap-2.5">
+                <AppText weight="bold" className="flex-1 text-sm text-emerald-800">
+                  Đã thanh toán · {paymentMethod ? paymentMethodLabel(paymentMethod) : 'VietQR / Ví'}
                 </AppText>
-                <View className="rounded-md bg-emerald-200/80 px-2 py-0.5">
-                  <AppText weight="extrabold" className="text-xs text-emerald-800">
-                    0 đ
+                <View className="shrink-0 rounded-lg bg-emerald-200/80 px-2.5 py-1">
+                  <AppText weight="extrabold" className="text-xs text-emerald-900">
+                    Thu 0đ
                   </AppText>
                 </View>
               </View>
-              <AppText weight="semibold" className="mt-1 text-xs text-emerald-800 leading-relaxed">
-                Đơn hàng đã thanh toán 100% online. <AppText weight="extrabold" className="text-emerald-950 underline">TUYỆT ĐỐI KHÔNG THU TIỀN MẶT CỦA KHÁCH.</AppText>
+              <AppText className="mt-1.5 text-xs leading-5 text-emerald-800">
+                Khách đã thanh toán 100% online.{' '}
+                <AppText weight="bold" className="text-emerald-950">
+                  Không thu tiền mặt của khách.
+                </AppText>
               </AppText>
             </View>
           )
