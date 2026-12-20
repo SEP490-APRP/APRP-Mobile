@@ -139,6 +139,7 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
             setAsk('fail')
           }}
           className="min-h-[48px] flex-1 px-2.5"
+          textClassName="text-sm"
         />
         {isPickedUp ? (
           <Button
@@ -148,7 +149,7 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
               setSubmitError(null)
               setAsk('deliver')
             }}
-            className="min-h-[48px] flex-[1.3] px-2.5"
+            className="min-h-[48px] flex-1 px-2.5"
             textClassName="text-sm"
           />
         ) : (
@@ -159,7 +160,7 @@ export function ShipperReturnActions({ returnItem, inMap = false, onSuccess }: S
               setSubmitError(null)
               setAsk('pickup')
             }}
-            className="min-h-[48px] flex-[1.3] px-2.5"
+            className="min-h-[48px] flex-1 px-2.5"
             textClassName="text-sm"
           />
         )}
