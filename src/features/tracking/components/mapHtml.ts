@@ -50,6 +50,9 @@ export const MAP_HTML = `<!doctype html>
     if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(s);
     else if (window.parent && window.parent !== window) window.parent.postMessage({ capnongMap: msg }, '*');
   }
+  window.onerror = function (msg, url, line) {
+    send({ type: 'error', message: 'Map JS: ' + msg + ' (L' + line + ')' });
+  };
   if (!window.L) { send({ type: 'error', message: 'Không tải được thư viện bản đồ' }); return; }
 
   var map = L.map('map', { zoomControl: false, attributionControl: true }).setView([10.81, 106.71], 13);
