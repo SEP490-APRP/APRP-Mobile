@@ -9,6 +9,7 @@ export const chatKeys = {
   all: ['chat'] as const,
   conversations: () => [...chatKeys.all, 'conversations'] as const,
   messages: (conversationId: number) => [...chatKeys.all, 'messages', conversationId] as const,
+  unreadCount: () => [...chatKeys.all, 'unreadCount'] as const,
 }
 
 /** Tải lại định kỳ để vẫn nhận được tin khi WebSocket mất kết nối. */

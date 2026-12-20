@@ -2,8 +2,8 @@ import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Send } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppText, ErrorState, Skeleton } from '@/components/ui'
 import { BackButton } from '@/features/auth/components'
 import {
@@ -43,15 +43,56 @@ export default function ConversationScreen() {
   const conversationId = Number(params.id) || 0
   const otherUserId = Number(params.otherUserId) || 0
   const { user } = useAuth()
+  const insets = useSafeAreaInsets()
   const messages = useChatMessages(conversationId)
   const send = useSendChatMessage()
   const { mutate: markRead } = useMarkConversationRead()
   const showToast = useUiStore((s) => s.showToast)
   const listRef = useRef<FlatList<ChatMessage>>(null)
   const [text, setText] = useState('')
+  const [keyboardVisible, setKeyboardVisible] = useState(false)
+  const [webKeyboardOffset, setWebKeyboardOffset] = useState(0)
   const count = messages.data?.length ?? 0
   const canSend = canSendChat(text, send.isPending) && otherUserId > 0
   useChatSocket()
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      if (typeof window === 'undefined') return
+      const vv = window.visualViewport
+      const syncViewport = () => {
+        const offset = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0
+        setWebKeyboardOffset(offset)
+        if (window.scrollY !== 0) window.scrollTo(0, 0)
+        if (offset > 0) {
+          requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: false }))
+        }
+      }
+      syncViewport()
+      vv?.addEventListener('resize', syncViewport)
+      vv?.addEventListener('scroll', syncViewport)
+      window.addEventListener('resize', syncViewport)
+      return () => {
+        vv?.removeEventListener('resize', syncViewport)
+        vv?.removeEventListener('scroll', syncViewport)
+        window.removeEventListener('resize', syncViewport)
+      }
+    }
+
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
+    const showSub = Keyboard.addListener(showEvent, () => {
+      setKeyboardVisible(true)
+      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }))
+    })
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardVisible(false)
+    })
+    return () => {
+      showSub.remove()
+      hideSub.remove()
+    }
+  }, [])
 
   useEffect(() => {
     if (conversationId > 0 && count > 0) markRead(conversationId)
@@ -74,8 +115,20 @@ export default function ConversationScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-paper" edges={['top', 'bottom']}>
-      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <SafeAreaView
+      className="flex-1 bg-paper"
+      edges={['top']}
+      style={
+        Platform.OS === 'web'
+          ? { flex: 1, overflow: 'hidden', paddingBottom: webKeyboardOffset }
+          : { flex: 1 }
+      }
+    >
+      <KeyboardAvoidingView
+        className="flex-1"
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
+      >
         <View className="flex-row items-center gap-2 border-b border-line bg-white px-3 py-2">
           <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(messagesRoute[currentChatbotRole()]))} />
           <AppText accessibilityRole="header" weight="extrabold" numberOfLines={1} className="flex-1 text-base">
@@ -95,6 +148,7 @@ export default function ConversationScreen() {
         ) : (
           <FlatList
             ref={listRef}
+            style={{ flex: 1 }}
             data={messages.data}
             keyExtractor={(item) => String(item.id)}
             renderItem={({ item }) => <MessageBubble message={item} mine={isMineMessage(item, user?.id)} />}
@@ -108,7 +162,10 @@ export default function ConversationScreen() {
           />
         )}
 
-        <View className="flex-row items-end gap-2 border-t border-line bg-white px-3 py-2.5">
+        <View
+          className="flex-row items-end gap-2 border-t border-line bg-white px-3 pt-2.5"
+          style={{ paddingBottom: keyboardVisible ? 10 : Math.max(10, insets.bottom + 4) }}
+        >
           <TextInput
             value={text}
             onChangeText={setText}
