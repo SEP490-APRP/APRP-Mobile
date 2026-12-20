@@ -1,8 +1,10 @@
+import * as Clipboard from 'expo-clipboard'
 import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import {
   ArrowLeft,
   CheckCircle2,
+  Copy,
   Map as MapIcon,
   MapPin,
   Navigation,
@@ -130,9 +132,18 @@ export default function ShipperReturnDetailScreen() {
           <ArrowLeft size={20} color={colors.ink} />
         </Pressable>
         <View className="min-w-0 flex-1">
-          <AppText accessibilityRole="header" weight="extrabold" className="text-base">
-            Đơn hoàn trả #{r.id}
-          </AppText>
+          <Pressable
+            onPress={() => {
+              void Clipboard.setStringAsync(String(r.id))
+              showToast(`Đã chép mã đơn hoàn #${r.id}`)
+            }}
+            className="flex-row items-center gap-1.5 self-start active:opacity-70"
+          >
+            <AppText accessibilityRole="header" weight="extrabold" className="text-base">
+              Đơn hoàn trả #{r.id}
+            </AppText>
+            <Copy size={13} color={colors.inkMuted} />
+          </Pressable>
           <AppText className="text-xs text-ink-muted">
             Đơn gốc #{r.orderId} · {formatDateTime(r.createdAt)}
           </AppText>
@@ -251,7 +262,7 @@ export default function ShipperReturnDetailScreen() {
               <AppText className="mt-0.5 text-xs text-ink-muted">
                 {r.buyerAddress || 'Chưa có địa chỉ'}
               </AppText>
-              <View className="mt-2.5 flex-row gap-2">
+              <View className="mt-2.5 flex-row flex-wrap gap-2">
                 {Boolean(r.buyerPhone) && (
                   <Pressable
                     onPress={() => callPhone(r.buyerPhone)}
@@ -261,6 +272,21 @@ export default function ShipperReturnDetailScreen() {
                     <Phone size={14} color={colors.leaf700} />
                     <AppText weight="bold" numberOfLines={1} className="text-xs text-leaf-700">
                       Gọi khách
+                    </AppText>
+                  </Pressable>
+                )}
+                {Boolean(r.buyerAddress) && (
+                  <Pressable
+                    onPress={() => {
+                      void Clipboard.setStringAsync(r.buyerAddress!)
+                      showToast('Đã chép địa chỉ khách')
+                    }}
+                    accessibilityRole="button"
+                    className="h-10 flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-paper px-3 active:bg-black/5"
+                  >
+                    <Copy size={14} color={colors.inkMuted} />
+                    <AppText weight="bold" numberOfLines={1} className="text-xs text-ink">
+                      Chép
                     </AppText>
                   </Pressable>
                 )}

@@ -17,6 +17,7 @@ const WebView = RNWebView as unknown as ComponentType<{
   scrollEnabled?: boolean
   overScrollMode?: 'always' | 'content' | 'never'
   setSupportMultipleWindows?: boolean
+  mixedContentMode?: 'never' | 'always' | 'compatibility'
   style?: object
 }>
 
@@ -59,11 +60,12 @@ export function TrackingMap({ state, onEvent }: Props) {
     <WebView
       ref={ref}
       originWhitelist={['*']}
-      source={{ html: MAP_HTML, baseUrl: 'https://capnong.local/' }}
+      source={{ html: MAP_HTML }}
       onMessage={onMessage}
       onError={() => onEvent?.({ type: 'error', message: 'Không mở được bản đồ' })}
       javaScriptEnabled
       domStorageEnabled
+      mixedContentMode="compatibility"
       scrollEnabled={false}
       overScrollMode="never"
       setSupportMultipleWindows={false}
