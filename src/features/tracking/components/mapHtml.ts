@@ -1,5 +1,6 @@
 import { ENV } from '@/utils/env'
 import type { DeliveryPhase, LatLng } from '../utils/trackingRules'
+import { LEAFLET_CSS, LEAFLET_JS } from './leafletAssets'
 
 /** Trạng thái app gửi xuống trang bản đồ mỗi lần có thay đổi */
 export interface MapState {
@@ -29,7 +30,7 @@ export const MAP_HTML = `<!doctype html>
 <html><head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>${LEAFLET_CSS}</style>
 <style>
   html, body, #map { margin: 0; height: 100%; width: 100%; background: #eef2ea; }
   .pin { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px;
@@ -41,7 +42,7 @@ export const MAP_HTML = `<!doctype html>
 </style>
 </head><body>
 <div id="map"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>${LEAFLET_JS}</script>
 <script>
 (function () {
   function send(msg) {
